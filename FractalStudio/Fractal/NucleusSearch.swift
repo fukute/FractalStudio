@@ -96,7 +96,7 @@ enum NucleusSearch {
             if token?.isCancelled == true { break }
             let reached = baseLog - log10(cur.scale())
             progress?(min(1, max(0, reached / max(1, depth))),
-                      String(format: "周期 %d ／ ×%.3g", cur.period, pow(10, reached)))
+                      String(format: T("周期 %d ／ ×%.3g"), cur.period, pow(10, reached)))
             if reached >= depth { break }
             let size = pow(10, cur.sizeLog10)
             var best: Nucleus?

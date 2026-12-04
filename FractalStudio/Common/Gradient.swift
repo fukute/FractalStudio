@@ -176,10 +176,10 @@ struct GradientEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 Menu {
                     ForEach(GradientPalette.presets, id: \.name) { p in
-                        Button(p.name) { gradient = p }
+                        Button(T(p.name)) { gradient = p }
                     }
                 } label: {
-                    Text("プリセット: \(gradient.name)")
+                    Text(T("プリセット: ") + T(gradient.name))
                 }
                 GradientBar(palette: gradient).frame(height: 22)
                 ForEach($gradient.stops) { $stop in

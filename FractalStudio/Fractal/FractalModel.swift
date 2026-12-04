@@ -451,7 +451,7 @@ final class FractalModel: ObservableObject {
         settings2D = s
         baseRegion = Region2D(0, 0, 3.6)
         region = baseRegion
-        statusText = String(format: "ジュリア集合 c = %.8f %+.8fi", x, y)
+        statusText = String(format: T("ジュリア集合 c = %.8f %+.8fi"), x, y)
     }
 
     private func hitPoint(at n: CGPoint) -> SIMD3<Double>? {
@@ -707,7 +707,7 @@ final class FractalModel: ObservableObject {
                     DispatchQueue.main.async {
                         guard let self, self.token === tk else { return }
                         self.image = img
-                        self.statusText = String(format: "標本 %.1f / %.0f 百万  %.1f秒", Double(n) / 1e6, Double(target) / 1e6,
+                        self.statusText = String(format: T("標本 %.1f / %.0f 百万  %.1f秒"), Double(n) / 1e6, Double(target) / 1e6,
                                                  Date().timeIntervalSince(start))
                     }
                 }
@@ -754,12 +754,12 @@ final class FractalModel: ObservableObject {
                 self.lastMap = first
                 self.mapDirty = false
                 self.image = img1
-                self.methodText = "\(PrecisionMode.methodName(first.method))（有効桁 約\(first.digits)桁）・反復 \(it) 回" + (first.gpu ? "・GPU" : "")
+                self.methodText = T(PrecisionMode.methodName(first.method)) + String(format: T("（有効桁 約%d桁）・反復 %d 回"), first.digits, it) + (first.gpu ? T("・GPU") : "")
                 if want > 1 {
-                    self.statusText = String(format: "%d×%d  %.2f秒（なめらかに仕上げ中…）", w, h, el1)
+                    self.statusText = String(format: T("%d×%d  %.2f秒（なめらかに仕上げ中…）"), w, h, el1)
                 } else {
                     self.isRendering = false
-                    self.statusText = String(format: "%d×%d  %.2f秒", w, h, el1)
+                    self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el1)
                 }
             }
             guard want > 1, !tk.isCancelled else { return }
@@ -771,7 +771,7 @@ final class FractalModel: ObservableObject {
                 self.lastMap = full
                 self.image = img
                 self.isRendering = false
-                self.statusText = String(format: "%d×%d  %d×%d点/画素  %.2f秒", w, h, full.ss, full.ss, el)
+                self.statusText = String(format: T("%d×%d  %d×%d点/画素  %.2f秒"), w, h, full.ss, full.ss, el)
             }
         }
     }
@@ -830,8 +830,8 @@ final class FractalModel: ObservableObject {
                 guard let self, self.token === tk else { return }
                 self.image = img
                 self.isRendering = false
-                if let m = map { self.methodText = "\(PrecisionMode.methodName(m.method))・地形 \(gw)×\(gh)" }
-                self.statusText = String(format: "%d×%d  %.2f秒", w, h, el)
+                if let m = map { self.methodText = T(PrecisionMode.methodName(m.method)) + String(format: T("・地形 %d×%d"), gw, gh) }
+                self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el)
             }
         }
     }
@@ -839,7 +839,7 @@ final class FractalModel: ObservableObject {
     private func render3D(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
         guard metalAvailable else {
             isRendering = false
-            statusText = "Metal が利用できません"
+            statusText = T("Metal が利用できません")
             return
         }
         let s = settings3D, cam = camera
@@ -862,8 +862,8 @@ final class FractalModel: ObservableObject {
                 self.image = out.image
                 self.lastDepth = (out.depth, out.width, out.height)
                 self.isRendering = false
-                self.methodText = "GPU レイマーチング"
-                self.statusText = String(format: "%d×%d  %.2f秒", w, h, el)
+                self.methodText = T("GPU レイマーチング")
+                self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el)
             }
         }
     }
@@ -874,9 +874,9 @@ final class FractalModel: ObservableObject {
             let mag = baseRegion.scale / region.scale
             let shown = 20
             let cx = String(region.cx.prefix(shown + 3)), cy = String(region.cy.prefix(shown + 3))
-            return "中心 \(cx), \(cy)\n" + String(format: "幅 %.4g   倍率 ×%.4g", region.scale, mag)
+            return String(format: T("中心 %@, %@\n"), cx, cy) + String(format: T("幅 %.4g   倍率 ×%.4g"), region.scale, mag)
         case .space:
-            return String(format: "注視点 %.5g, %.5g, %.5g\n距離 %.4g  方位 %.1f°  仰角 %.1f°",
+            return String(format: T("注視点 %.5g, %.5g, %.5g\n距離 %.4g  方位 %.1f°  仰角 %.1f°"),
                           camera.tx, camera.ty, camera.tz, camera.distance, camera.yaw * 180 / .pi, camera.pitch * 180 / .pi)
         }
     }
@@ -904,13 +904,13 @@ final class FractalModel: ObservableObject {
             var wide = region
             wide.scale = max(region.scale, baseRegion.scale)
             keyframes2D = [wide, region]
-            statusText = String(format: "今の表示で終わる経路にしました（×1 → ×%.4g）",
+            statusText = String(format: T("今の表示で終わる経路にしました（×1 → ×%.4g）"),
                                 baseRegion.scale / region.scale)
         case .space:
             var wide = camera
             wide.distance = camera.distance * 20
             keyframes3D = [wide, camera]
-            statusText = "今の視点で終わる経路にしました"
+            statusText = T("今の視点で終わる経路にしました")
         }
     }
 
@@ -1005,7 +1005,7 @@ final class FractalModel: ObservableObject {
         let bs = buddha
         // 画素数に応じて標本を増やす（画面での目標を基準に）
         let bSamples = Int64(bs.targetMillions * 1_000_000 * max(1, Double(w * h) / max(1, Double(viewPixelSize.width * viewPixelSize.height))))
-        statusText = "画像を書き出し中…"
+        statusText = T("画像を書き出し中…")
         exportProgress = 0
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var img: CGImage?
@@ -1034,7 +1034,7 @@ final class FractalModel: ObservableObject {
             let ok = img.map { ImageSaver.savePNG($0, to: url) } ?? false
             DispatchQueue.main.async {
                 self?.exportProgress = nil
-                self?.statusText = ok ? "保存しました: \(url.lastPathComponent) (\(w)×\(h))" : "保存に失敗しました"
+                self?.statusText = ok ? String(format: T("保存しました: %@ (%d×%d)"), url.lastPathComponent, w, h) : T("保存に失敗しました")
             }
         }
     }
@@ -1079,20 +1079,20 @@ final class FractalModel: ObservableObject {
         history2D.removeAll()
         history3D.removeAll()
         region = s.region
-        statusText = "ライブラリから読み込みました"
+        statusText = T("ライブラリから読み込みました")
         scheduleRender()
     }
 
     /// 書き出す経路の要約。いま画面に出ているものと違うときは、そのことも返す
     var exportPathNote: (text: String, differs: Bool) {
         guard mode != .space else {
-            return ("キーフレーム \(keyframes3D.count) 個（3D）", false)
+            return (String(format: T("キーフレーム %d 個（3D）"), keyframes3D.count), false)
         }
         guard let first = keyframes2D.first, let last = keyframes2D.last, keyframes2D.count >= 2 else {
-            return ("キーフレームがありません", false)
+            return (T("キーフレームがありません"), false)
         }
         let base = baseRegion.scale
-        let text = String(format: "書き出す経路：×%.3g → ×%.3g（キーフレーム %d 個）",
+        let text = String(format: T("書き出す経路：×%.3g → ×%.3g（キーフレーム %d 個）"),
                           base / first.scale, base / last.scale, keyframes2D.count)
         // いまの表示が経路の出発点と離れていないか
         let dx = BigNum.diff(region.cx, first.cx), dy = BigNum.diff(region.cy, first.cy)
@@ -1107,7 +1107,7 @@ final class FractalModel: ObservableObject {
         let use2D = mode != .space
         let count = use2D ? keyframes2D.count : keyframes3D.count
         guard count >= 2 else {
-            statusText = "キーフレームを2つ以上追加してください"
+            statusText = T("キーフレームを2つ以上追加してください")
             return
         }
         var a = anim
@@ -1129,7 +1129,7 @@ final class FractalModel: ObservableObject {
         let tk = CancelToken()
         exportToken = tk
         exportProgress = 0
-        statusText = "所要時間を見積もっています…"
+        statusText = T("所要時間を見積もっています…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var times: [Double] = []
             for (i, t) in [0.2, 0.6, 1.0].enumerated() {
@@ -1172,10 +1172,10 @@ final class FractalModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.exportProgress = nil
-                if tk.isCancelled { self.statusText = "見積もりを中断しました"; return }
-                self.statusText = String(format: "見積もり：全体で約 %@（%d コマ × %d 枚合成%@、1コマあたり平均 %.1f 秒）",
+                if tk.isCancelled { self.statusText = T("見積もりを中断しました"); return }
+                self.statusText = String(format: T("見積もり：全体で約 %@（%d コマ × %d 枚合成%@、1コマあたり平均 %.1f 秒）"),
                                          Self.timeText(all), total, sub,
-                                         passes > 1 ? " × 2本" : "", per * Double(sub))
+                                         passes > 1 ? T(" × 2本") : "", per * Double(sub))
             }
         }
     }
@@ -1217,7 +1217,7 @@ final class FractalModel: ObservableObject {
         anim.draft = false
         settings2D.supersample = supersample
         stillSize = still
-        statusText = String(format: "高精細モード：%d×%d ／ %dfps ／ %d×%d 標本 ／ ブラー %d ／ 画質 ×%.1f",
+        statusText = String(format: T("高精細モード：%d×%d ／ %dfps ／ %d×%d 標本 ／ ブラー %d ／ 画質 ×%.1f"),
                             width, height, fps, supersample, supersample, blur, quality)
     }
 
@@ -1237,9 +1237,9 @@ final class FractalModel: ObservableObject {
     /// 秒数を「1分20秒」のような文字にする
     static func timeText(_ sec: Double) -> String {
         let s = Int(sec.rounded())
-        if s < 60 { return "\(s)秒" }
-        if s < 3600 { return "\(s / 60)分\(s % 60)秒" }
-        return "\(s / 3600)時間\(s % 3600 / 60)分"
+        if s < 60 { return String(format: T("%d秒"), s) }
+        if s < 3600 { return String(format: T("%d分%d秒"), s / 60, s % 60) }
+        return String(format: T("%d時間%d分"), s / 3600, s % 3600 / 60)
     }
 
     /// ファイル名の拡張子の前に文字を足す（fractal.mp4 → fractal-in.mp4）
@@ -1254,7 +1254,7 @@ final class FractalModel: ObservableObject {
     /// 計算式・配色をランダムに選び、集合の内部に落ちない拡大先を自動で探して連続ズームを作る
     func autoGenerate(thenExport: Bool) {
         guard mode != .space else {
-            statusText = "自動生成は平面・高低差・ブッダブロで使えます"
+            statusText = T("自動生成は平面・高低差・ブッダブロで使えます")
             return
         }
         var chosen: URL?
@@ -1270,7 +1270,7 @@ final class FractalModel: ObservableObject {
         let tk = CancelToken()
         exportToken = tk
         searchProgress = 0
-        statusText = "拡大先を探しています…"
+        statusText = T("拡大先を探しています…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var rng = AutoZoom.makeRNG(seed: o.seed)
             var choice = AutoZoom.randomize(current: cur, colors: c0, gradient: g0, region: r0,
@@ -1279,7 +1279,7 @@ final class FractalModel: ObservableObject {
             guard let f = CompiledFormula(formula: choice.settings.formula, z0: choice.settings.z0, error: &err) else {
                 DispatchQueue.main.async {
                     self?.searchProgress = nil
-                    self?.statusText = "式のエラー: \(err)"
+                    self?.statusText = String(format: T("式のエラー: %@"), err)
                 }
                 return
             }
@@ -1296,7 +1296,7 @@ final class FractalModel: ObservableObject {
             var path: [Region2D] = []
             var note = ""
             if o.useNucleus, let power = NucleusSearch.power(of: choice.settings) {
-                DispatchQueue.main.async { self?.statusText = "核（ミニマンデルブロの中心）を探しています…" }
+                DispatchQueue.main.async { self?.statusText = T("核（ミニマンデルブロの中心）を探しています…") }
                 // まず境界ぞいを少し降りて、核がありそうな場所まで行く
                 var seedOpts = opts
                 seedOpts.depthExponent = 3.0
@@ -1311,7 +1311,7 @@ final class FractalModel: ObservableObject {
                                                 rng: &rng, token: tk) { p, text in
                     DispatchQueue.main.async {
                         self?.searchProgress = p
-                        self?.statusText = "核を探しています… " + text
+                        self?.statusText = T("核を探しています… ") + text
                     }
                 }
                 if let last = NucleusSearch.pick(chain, baseScale: choice.start.scale,
@@ -1325,11 +1325,11 @@ final class FractalModel: ObservableObject {
                     let want = Double(last.period) * max(4, o.iterPerPeriod)
                     choice.settings.autoIter = true
                     choice.settings.maxIter = max(300, min(4_000_000, Int(want / (1 + 0.45 * depth))))
-                    note = String(format: "核：周期 %d ／ 反復 %d（%d 段）", last.period, Int(want), chain.count)
+                    note = String(format: T("核：周期 %d ／ 反復 %d（%d 段）"), last.period, Int(want), chain.count)
                 }
             }
             if path.isEmpty {
-                if o.useNucleus { note = "核が見つからず境界ぞいの探索に切り替えました" }
+                if o.useNucleus { note = T("核が見つからず境界ぞいの探索に切り替えました") }
                 path = AutoZoom.findPath(formula: f, settings: choice.settings, start: choice.start,
                                          baseScale: choice.start.scale, aspect: aspect, videoWidth: vw,
                                          options: opts, rng: &rng, token: tk) { p in
@@ -1340,11 +1340,11 @@ final class FractalModel: ObservableObject {
                 guard let self else { return }
                 self.searchProgress = nil
                 if tk.isCancelled {
-                    self.statusText = "自動生成を中断しました"
+                    self.statusText = T("自動生成を中断しました")
                     return
                 }
                 guard path.count >= 2 else {
-                    self.statusText = "拡大先が見つかりませんでした。もう一度試してください"
+                    self.statusText = T("拡大先が見つかりませんでした。もう一度試してください")
                     return
                 }
                 self.settings2D = choice.settings
@@ -1361,9 +1361,9 @@ final class FractalModel: ObservableObject {
                     self.anim.duration = min(300, max(6, (sec * 2).rounded() / 2))
                 }
                 let mag = choice.start.scale / path[path.count - 1].scale
-                self.statusText = String(format: "自動生成：%@ ／ %@ ／ ×%.3g%@",
+                self.statusText = String(format: T("自動生成：%@ ／ %@ ／ ×%.3g%@"),
                                          choice.formulaName, choice.colorName, mag,
-                                         note.isEmpty ? "（キーフレーム \(path.count)）" : " ／ " + note)
+                                         note.isEmpty ? String(format: T("（キーフレーム %d）"), path.count) : " ／ " + note)
                 if let outURL { self.exportAnimation(url: outURL) }
             }
         }
@@ -1384,7 +1384,7 @@ final class FractalModel: ObservableObject {
         let use2D = m != .space
         let count = use2D ? keyframes2D.count : keyframes3D.count
         guard count >= 2 else {
-            statusText = "キーフレームを2つ以上追加してください"
+            statusText = T("キーフレームを2つ以上追加してください")
             return
         }
         var target = given
@@ -1414,7 +1414,7 @@ final class FractalModel: ObservableObject {
         let tk = CancelToken()
         exportToken = tk
         exportProgress = 0
-        statusText = "動画を書き出し中…"
+        statusText = T("動画を書き出し中…")
         let started = Date()
         var lastPreview = Date.distantPast
         // 「イン・アウトを2本」のときは -in / -out の2ファイルに書き出す
@@ -1484,14 +1484,14 @@ final class FractalModel: ObservableObject {
                         let doneN = Double(pass * total + fr + 1)
                         let allN = Double(total * urls.count)
                         let prog = doneN / allN
-                        let name = urls.count > 1 ? "動画 \(pass + 1)/\(urls.count) を" : "動画を"
+                        let name = urls.count > 1 ? String(format: T("動画 %d/%d を"), pass + 1, urls.count) : T("動画を")
                         let elapsed = Date().timeIntervalSince(started)
                         let left = doneN > 2 ? elapsed / doneN * (allN - doneN) : -1
                         DispatchQueue.main.async {
                             self?.exportProgress = prog
                             if let preview { self?.exportPreview = preview }
-                            self?.statusText = "\(name)書き出し中… \(fr + 1)/\(total) フレーム"
-                                + (left >= 0 ? "（残り約 \(Self.timeText(left))）" : "")
+                            self?.statusText = name + String(format: T("書き出し中… %d/%d フレーム"), fr + 1, total)
+                                + (left >= 0 ? String(format: T("（残り約 %@）"), Self.timeText(left)) : "")
                         }
                     }
                     let done = DispatchSemaphore(value: 0)
@@ -1504,12 +1504,12 @@ final class FractalModel: ObservableObject {
                 DispatchQueue.main.async {
                     self?.exportProgress = nil
                     self?.exportPreview = nil
-                    self?.statusText = tk.isCancelled ? "書き出しを中断しました" : "動画を書き出しました（\(took)）: \(names)"
+                    self?.statusText = tk.isCancelled ? T("書き出しを中断しました") : String(format: T("動画を書き出しました（%@）: %@"), took, names)
                 }
             } catch {
                 DispatchQueue.main.async {
                     self?.exportProgress = nil
-                    self?.statusText = "書き出しエラー: \(error.localizedDescription)"
+                    self?.statusText = String(format: T("書き出しエラー: %@"), error.localizedDescription)
                 }
             }
         }
@@ -1517,10 +1517,10 @@ final class FractalModel: ObservableObject {
 
     /// GPU と CPU で同じ範囲を計算し、差と所要時間を測る（GPU カーネルの検証用）
     func compareGPU() {
-        gpuCompareNote = "比較中…"
+        gpuCompareNote = T("比較中…")
         var err = ""
         guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
-            gpuCompareNote = "式のエラー: " + err
+            gpuCompareNote = T("式のエラー: ") + err
             return
         }
         let s = settings2D, r = region, base = baseRegion.scale
@@ -1538,7 +1538,7 @@ final class FractalModel: ObservableObject {
             let tc = Date().timeIntervalSince(t1)
             var note: String
             if !used {
-                note = "この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）"
+                note = T("この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）")
             } else if let a = mg, let b = mc {
                 let n = min(a.values.count, b.values.count)
                 var bad = 0
@@ -1551,11 +1551,11 @@ final class FractalModel: ObservableObject {
                     if d > 0.5 { bad += 1 }
                     if d > maxd { maxd = d }
                 }
-                note = String(format: "差>0.5 の画素 %d / %d（%.3f%%）最大差 %.2f ／ GPU %.2f秒 CPU %.2f秒",
+                note = String(format: T("差>0.5 の画素 %d / %d（%.3f%%）最大差 %.2f ／ GPU %.2f秒 CPU %.2f秒"),
                               bad, n, 100 * Double(bad) / Double(max(n, 1)), maxd, tg, tc)
-                if tg > 0 { note += String(format: "（%.1f倍）", tc / tg) }
+                if tg > 0 { note += String(format: T("（%.1f倍）"), tc / tg) }
             } else {
-                note = "比較できませんでした"
+                note = T("比較できませんでした")
             }
             DispatchQueue.main.async { self?.gpuCompareNote = note }
         }

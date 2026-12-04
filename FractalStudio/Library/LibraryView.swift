@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// お気に入りの一覧。サムネイルを選んで、そのときの状態をまるごと呼び戻す
 struct LibraryView: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject var model: FractalModel
     @ObservedObject var nature: NatureModel
     @ObservedObject var store = LibraryStore.shared
@@ -15,6 +16,7 @@ struct LibraryView: View {
     @State private var newName = ""
     @State private var sortNewest = true
 
+    /// 絞り込みの値。保存データの kindName と突き合わせるので日本語のまま持つ
     private let kinds = ["すべて", "平面", "高低差", "3D", "ブッダブロ", "自然物"]
     private let columns = [GridItem(.adaptive(minimum: 190), spacing: 12)]
 
@@ -39,7 +41,7 @@ struct LibraryView: View {
             if store.items.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "star").font(.largeTitle).foregroundColor(.secondary)
-                    Text("まだ保存がありません。気に入った絵が出たら「現在の状態を保存」で追加してください。")
+                    Text(T("まだ保存がありません。気に入った絵が出たら「現在の状態を保存」で追加してください。"))
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,15 +63,15 @@ struct LibraryView: View {
 
     private var header: some View {
         HStack {
-            TextField("名前・覚え書き・式で検索", text: $search)
+            TextField(T("名前・覚え書き・式で検索"), text: $search)
                 .textFieldStyle(.roundedBorder).frame(width: 240)
             Picker("", selection: $kindFilter) {
-                ForEach(kinds, id: \.self) { Text($0).tag($0) }
+                ForEach(kinds, id: \.self) { Text(T($0)).tag($0) }
             }
             .pickerStyle(.segmented).frame(width: 380)
-            Toggle("新しい順", isOn: $sortNewest).toggleStyle(.checkbox)
+            Toggle(T("新しい順"), isOn: $sortNewest).toggleStyle(.checkbox)
             Spacer()
-            Text("\(shown.count) / \(store.items.count) 件").foregroundColor(.secondary).font(.caption)
+            Text(String(format: T("%d / %d 件"), shown.count, store.items.count)).foregroundColor(.secondary).font(.caption)
         }
         .padding(10)
     }
@@ -95,7 +97,7 @@ struct LibraryView: View {
 
             Text(item.name).font(.callout).lineLimit(1)
             HStack(spacing: 6) {
-                Text(item.snapshot.kindName)
+                Text(T(item.snapshot.kindName))
                     .font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Color.accentColor.opacity(0.18)).cornerRadius(4)
                 if item.snapshot.magnitude > 1.5 {
@@ -115,14 +117,14 @@ struct LibraryView: View {
         .onTapGesture(count: 2) { apply(item) }
         .onTapGesture { selection = item.id }
         .contextMenu {
-            Button("読み込む") { apply(item) }
-            Button("いまの状態で上書き") {
+            Button(T("読み込む")) { apply(item) }
+            Button(T("いまの状態で上書き")) {
                 store.update(item.id, snapshot: snapshot(), thumbnail: thumbnail())
             }
-            Button("複製") { store.duplicate(item.id) }
+            Button(T("複製")) { store.duplicate(item.id) }
             Divider()
-            Button("名前を変える…") { selection = item.id; newName = item.name }
-            Button("削除", role: .destructive) { store.remove(item.id) }
+            Button(T("名前を変える…")) { selection = item.id; newName = item.name }
+            Button(T("削除"), role: .destructive) { store.remove(item.id) }
         }
     }
 
@@ -131,45 +133,45 @@ struct LibraryView: View {
     private var footer: some View {
         VStack(spacing: 8) {
             HStack {
-                TextField("保存する名前", text: $newName).textFieldStyle(.roundedBorder).frame(width: 220)
-                Button("現在の状態を保存") {
+                TextField(T("保存する名前"), text: $newName).textFieldStyle(.roundedBorder).frame(width: 220)
+                Button(T("現在の状態を保存")) {
                     let name = newName.trimmingCharacters(in: .whitespaces)
                     let s = snapshot()
                     let auto = s.natureID.flatMap { NatureCatalog.byID[$0]?.name }
-                        ?? String(format: "%@ ×%.3g", s.kindName, s.magnitude)
+                        ?? String(format: "%@ ×%.3g", T(s.kindName), s.magnitude)
                     let item = store.add(name: name.isEmpty ? auto : name, snapshot: s, thumbnail: thumbnail())
                     selection = item.id
                     newName = ""
                 }
                 .buttonStyle(.borderedProminent)
                 if let id = selection, let item = store.items.first(where: { $0.id == id }) {
-                    Button("読み込む") { apply(item) }
-                    Button("名前を変える") {
+                    Button(T("読み込む")) { apply(item) }
+                    Button(T("名前を変える")) {
                         let n = newName.trimmingCharacters(in: .whitespaces)
                         if !n.isEmpty { store.rename(id, to: n); newName = "" }
                     }
-                    Button("削除", role: .destructive) { store.remove(id); selection = nil }
+                    Button(T("削除"), role: .destructive) { store.remove(id); selection = nil }
                 }
                 Spacer()
-                Button("閉じる") { dismiss() }
+                Button(T("閉じる")) { dismiss() }
             }
             HStack {
-                Button("書き出す（JSON）") {
+                Button(T("書き出す（JSON）")) {
                     if let url = ImageSaver.chooseURL(defaultName: "fractal_library.json", type: .json) {
                         store.exportAll(to: url)
                     }
                 }
-                Button("取り込む（JSON）") {
+                Button(T("取り込む（JSON）")) {
                     let p = NSOpenPanel()
                     p.allowedContentTypes = [.json]
                     if p.runModal() == .OK, let url = p.url { store.importFile(url) }
                 }
-                Button("保存先のフォルダを開く") { NSWorkspace.shared.open(store.folder) }
+                Button(T("保存先のフォルダを開く")) { NSWorkspace.shared.open(store.folder) }
                 if let e = store.lastError {
                     Text(e).font(.caption).foregroundColor(.orange)
                 }
                 Spacer()
-                Text("カードをダブルクリックでも読み込めます").font(.caption).foregroundColor(.secondary)
+                Text(T("カードをダブルクリックでも読み込めます")).font(.caption).foregroundColor(.secondary)
             }
         }
         .padding(10)

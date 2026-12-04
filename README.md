@@ -274,6 +274,15 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 
 まだ写真と差がある点：渓谷（写真は森の中の近景）、木の近接写真（花や葉のアップ）、三角州・河川（航空写真）、松ぼっくり・サボテン、雪結晶の透明な六角板の質感。
 
+## 表示言語（日本語 / English）
+
+メニューバーの **表示 → 言語** で日本語と English を切り替えられます。初回起動時は OS の言語に合わせます。
+画面の文字・パラメータ名・自然物のプリセット名・配色名まで切り替わります（約 800 項目）。
+
+> **Language** — Switch between Japanese and English from **View → Language** in the menu bar.
+> The app follows the system language on first launch. Labels, parameter names, nature presets and
+> palette names are all translated (about 800 strings).
+
 ## ロードマップ
 
 現在は **macOS 版のみ**です。今後、以下のプラットフォームへの移植を予定しています。

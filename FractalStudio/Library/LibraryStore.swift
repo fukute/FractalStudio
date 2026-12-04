@@ -33,7 +33,8 @@ struct FractalSnapshot: Codable, Equatable {
     var natureValues: [String: Double]?
     var naturePalette: [RGB]?
 
-    /// 一覧に出す種類の名前
+    /// 一覧に出す種類の名前。絞り込みの突き合わせにも使うので日本語のまま返し、
+    /// 表示するときに T() で訳す
     var kindName: String {
         if natureID != nil { return "自然物" }
         switch mode {
@@ -99,7 +100,7 @@ final class LibraryStore: ObservableObject {
             try data.write(to: indexURL, options: .atomic)
             lastError = nil
         } catch {
-            lastError = "ライブラリを保存できませんでした: \(error.localizedDescription)"
+            lastError = String(format: T("ライブラリを保存できませんでした: %@"), error.localizedDescription)
         }
     }
 
@@ -139,7 +140,7 @@ final class LibraryStore: ObservableObject {
         var copy = item
         copy.id = UUID()
         copy.created = Date()
-        copy.name = item.name + " のコピー"
+        copy.name = item.name + T(" のコピー")
         if let img = thumbnail(id)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             writeThumbnail(img, for: copy.id)
         }
@@ -202,7 +203,7 @@ final class LibraryStore: ObservableObject {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         guard let add = try? dec.decode([LibraryItem].self, from: data) else {
-            lastError = "取り込めませんでした（形式が違います）"
+            lastError = T("取り込めませんでした（形式が違います）")
             return
         }
         let have = Set(items.map(\.id))

@@ -10,6 +10,7 @@ final class AppUI: ObservableObject {
 @main
 struct FractalStudioApp: App {
     @ObservedObject private var ui = AppUI.shared
+    @ObservedObject private var l10n = L10n.shared
 
     var body: some Scene {
         WindowGroup("Fractal Studio") {
@@ -18,8 +19,15 @@ struct FractalStudioApp: App {
         }
         .commands {
             CommandGroup(after: .sidebar) {
-                Button("ライブラリ…") { ui.showLibrary = true }
+                Button(T("ライブラリ…")) { ui.showLibrary = true }
                     .keyboardShortcut("l", modifiers: .command)
+                Divider()
+                // 表示言語の切り替え
+                Picker(T("言語"), selection: Binding(
+                    get: { l10n.lang },
+                    set: { l10n.lang = $0 })) {
+                    ForEach(AppLanguage.allCases) { Text($0.nativeName).tag($0) }
+                }
             }
         }
     }
@@ -29,13 +37,14 @@ struct ContentView: View {
     @StateObject private var fractal = FractalModel()
     @StateObject private var nature = NatureModel()
     @ObservedObject private var ui = AppUI.shared
+    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         TabView {
             FractalView(model: fractal)
-                .tabItem { Label("マンデルブロ・ジュリア (2D/3D)", systemImage: "circle.hexagongrid") }
+                .tabItem { Label(T("マンデルブロ・ジュリア (2D/3D)"), systemImage: "circle.hexagongrid") }
             NatureView(model: nature)
-                .tabItem { Label("自然物フラクタル（\(NatureCatalog.all.count)種）", systemImage: "leaf") }
+                .tabItem { Label(String(format: T("自然物フラクタル（%d種）"), NatureCatalog.all.count), systemImage: "leaf") }
         }
         .padding(.top, 4)
         // シートはタブの外側に1つだけ置く（タブごとに置くと表示が競合する）

@@ -78,15 +78,15 @@ enum AutoZoom {
     /// バーニングシップ・ケルティック・ジュリア型は深部が砂嵐や平坦になりやすいので
     /// 自動のくじ引きからは外してある（手で選んだときは探索自体は働く）
     static let formulas: [ZoomFormula] = [
-        ZoomFormula(name: "マンデルブロ集合", formula: "z^2 + c", z0: "0", julia: false,
+        ZoomFormula(name: T("マンデルブロ集合"), formula: "z^2 + c", z0: "0", julia: false,
                     region: Region2D(-0.6, 0, 3.6), weight: 5.0),
-        ZoomFormula(name: "トリコーン（マンデルバー）", formula: "conj(z)^2 + c", z0: "0", julia: false,
+        ZoomFormula(name: T("トリコーン（マンデルバー）"), formula: "conj(z)^2 + c", z0: "0", julia: false,
                     region: Region2D(-0.3, 0, 4), weight: 1.5),
-        ZoomFormula(name: "マルチブロ 3次", formula: "z^3 + c", z0: "0", julia: false,
+        ZoomFormula(name: T("マルチブロ 3次"), formula: "z^3 + c", z0: "0", julia: false,
                     region: Region2D(0, 0, 3.2), weight: 2.0),
-        ZoomFormula(name: "マルチブロ 4次", formula: "z^4 + c", z0: "0", julia: false,
+        ZoomFormula(name: T("マルチブロ 4次"), formula: "z^4 + c", z0: "0", julia: false,
                     region: Region2D(0, 0, 3.0), weight: 1.5),
-        ZoomFormula(name: "マルチブロ 5次", formula: "z^5 + c", z0: "0", julia: false,
+        ZoomFormula(name: T("マルチブロ 5次"), formula: "z^5 + c", z0: "0", julia: false,
                     region: Region2D(0, 0, 3.0), weight: 1.5),
     ]
 
@@ -377,7 +377,7 @@ enum AutoZoom {
                           rng: inout SplitMix64) -> AutoChoice {
         var s = current
         var start = r0
-        var fname = "現在の式"
+        var fname = T("現在の式")
         if o.randomFormula {
             let fm = formulas[weightedIndex(formulas.map { $0.weight }, rng: &rng)]
             s.formula = fm.formula
@@ -395,7 +395,7 @@ enum AutoZoom {
         var c = c0
         var g = g0
         var cycle = 0.0
-        var cname = "現在の配色"
+        var cname = T("現在の配色")
         if o.randomColor {
             let m = methods[weightedIndex(methods.map { $0.1 }, rng: &rng)].0
             c.method = m
@@ -451,7 +451,7 @@ enum AutoZoom {
             }
             // 色はゆっくり流す（参考動画もゆっくり循環している）
             cycle = (Bool.random(using: &rng) ? 1 : -1) * Double.random(in: 0.015...0.08, using: &rng)
-            cname = "\(m.name)／\(g.name)"
+            cname = "\(T(m.name))／\(T(g.name))"
         }
         return AutoChoice(settings: s, colors: c, gradient: g, start: start,
                           colorCycle: cycle, formulaName: fname, colorName: cname)

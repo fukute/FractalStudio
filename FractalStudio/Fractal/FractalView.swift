@@ -3,13 +3,14 @@ import SwiftUI
 struct FractalView: View {
     @ObservedObject var model: FractalModel
     @ObservedObject private var ui = AppUI.shared
+    @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("", selection: $model.mode) {
-                        ForEach(FractalDimensionMode.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(FractalDimensionMode.allCases) { Text(T($0.rawValue)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -63,24 +64,24 @@ struct FractalView: View {
                         Button {
                             model.undoView()
                         } label: {
-                            Label("戻る", systemImage: "arrow.uturn.backward")
+                            Label(T("戻る"), systemImage: "arrow.uturn.backward")
                         }
                         .disabled(!model.canUndo)
                         .keyboardShortcut("z", modifiers: .command)
-                        .help("直前の拡大・移動を取り消します（⌘Z）")
+                        .help(T("直前の拡大・移動を取り消します（⌘Z）"))
                         Button {
                             ui.showLibrary = true
                         } label: {
-                            Label("ライブラリ", systemImage: "star")
+                            Label(T("ライブラリ"), systemImage: "star")
                         }
-                        .help("お気に入りの保存と呼び出し（⌘L）")
+                        .help(T("お気に入りの保存と呼び出し（⌘L）"))
                     }
                     .padding(8)
                 }
                 .overlay(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(model.coordinateText)
-                        if !model.methodText.isEmpty { Text("計算方式: " + model.methodText).foregroundColor(.cyan) }
+                        if !model.methodText.isEmpty { Text(T("計算方式: ") + model.methodText).foregroundColor(.cyan) }
                         Text(helpText).foregroundColor(.white.opacity(0.75))
                         if !model.statusText.isEmpty { Text(model.statusText).foregroundColor(.yellow) }
                     }
@@ -108,13 +109,13 @@ struct FractalView: View {
     private var helpText: String {
         switch model.mode {
         case .plane:
-            return "ドラッグ: 範囲を選択して拡大 / クリック: 2倍拡大 / ⇧クリック・右クリック: 縮小\n⌘ドラッグ・右ドラッグ: 移動 / ホイール: ズーム / ⌥クリック(マンデルブロ型): その点のジュリア集合へ"
+            return T("ドラッグ: 範囲を選択して拡大 / クリック: 2倍拡大 / ⇧クリック・右クリック: 縮小\n⌘ドラッグ・右ドラッグ: 移動 / ホイール: ズーム / ⌥クリック(マンデルブロ型): その点のジュリア集合へ")
         case .relief:
-            return "ドラッグ: 範囲を選んで拡大 / ダブルクリック: その点を2倍に拡大 / ⇧ドラッグ: 回転\nホイール: 拡大縮小 / 右ドラッグ: 平行移動 / 右クリック: 縮小 / ⌥クリック: その点を回転中心に"
+            return T("ドラッグ: 範囲を選んで拡大 / ダブルクリック: その点を2倍に拡大 / ⇧ドラッグ: 回転\nホイール: 拡大縮小 / 右ドラッグ: 平行移動 / 右クリック: 縮小 / ⌥クリック: その点を回転中心に")
         case .space:
-            return "ドラッグ: 回転 / ⇧ドラッグ: 範囲を選択して拡大 / ホイール: 前後移動\n右ドラッグ: 平行移動 / ⌥クリック: その点を回転中心に / 右クリック: 引く"
+            return T("ドラッグ: 回転 / ⇧ドラッグ: 範囲を選択して拡大 / ホイール: 前後移動\n右ドラッグ: 平行移動 / ⌥クリック: その点を回転中心に / 右クリック: 引く")
         case .buddha:
-            return "ドラッグ: 範囲を選択して拡大 / クリック: 2倍拡大 / 右クリック: 縮小 / ⌘ドラッグ: 移動\n標本が増えるにつれて像が細かくなります（拡大時はメトロポリス法で効率よく計算）"
+            return T("ドラッグ: 範囲を選択して拡大 / クリック: 2倍拡大 / 右クリック: 縮小 / ⌘ドラッグ: 移動\n標本が増えるにつれて像が細かくなります（拡大時はメトロポリス法で効率よく計算）")
         }
     }
 }
@@ -127,17 +128,17 @@ private struct FormulaSection: View {
     @State private var draftZ0 = ""
 
     private let juliaPresets: [(String, Double, Double)] = [
-        ("デンドライト", 0, 1), ("ドゥアディのウサギ", -0.123, 0.745), ("サン・マルコの竜", -0.75, 0.11),
-        ("渦巻き銀河", -0.8, 0.156), ("シーホース", -0.7454, 0.1130), ("稲妻", -0.4, 0.6),
-        ("塵", 0.285, 0.01), ("羽毛", -0.70176, -0.3842), ("渦", 0.355, 0.355),
+        (T("デンドライト"), 0, 1), (T("ドゥアディのウサギ"), -0.123, 0.745), (T("サン・マルコの竜"), -0.75, 0.11),
+        (T("渦巻き銀河"), -0.8, 0.156), (T("シーホース"), -0.7454, 0.1130), (T("稲妻"), -0.4, 0.6),
+        (T("塵"), 0.285, 0.01), (T("羽毛"), -0.70176, -0.3842), (T("渦"), 0.355, 0.355),
     ]
 
     var body: some View {
-        GroupBox("複素計算式（手入力）") {
+        GroupBox(T("複素計算式（手入力）")) {
             VStack(alignment: .leading, spacing: 8) {
-                Menu("数式のプリセット") {
+                Menu(T("数式のプリセット")) {
                     ForEach(FormulaPreset.all) { p in
-                        Button(p.name + "    " + p.formula) {
+                        Button(T(p.name) + "    " + p.formula) {
                             model.applyPreset(p)
                             draft = p.formula
                             draftZ0 = p.z0
@@ -146,14 +147,14 @@ private struct FormulaSection: View {
                 }
                 Text("zₙ₊₁ =").font(.caption)
                 HStack {
-                    TextField("例: z^2 + c", text: $draft, onCommit: commit)
+                    TextField(T("例: z^2 + c"), text: $draft, onCommit: commit)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(.body, design: .monospaced))
-                    Button("適用", action: commit)
+                    Button(T("適用"), action: commit)
                 }
                 if !model.settings2D.julia {
                     HStack {
-                        Text("初期値 z₀ =").font(.caption)
+                        Text(T("初期値 z₀ =")).font(.caption)
                         TextField("0", text: $draftZ0, onCommit: commit)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.caption, design: .monospaced))
@@ -162,61 +163,61 @@ private struct FormulaSection: View {
                 if !model.formulaError.isEmpty {
                     Text("⚠︎ " + model.formulaError).font(.caption).foregroundColor(.red)
                 }
-                Text("使える記号: z, c, zp(1つ前のz), i, pi, e, + − × ÷ ^, sin cos tan sinh cosh tanh exp log sqrt abs arg conj re im fold(=|re|+i|im|)")
+                Text(T("使える記号: z, c, zp(1つ前のz), i, pi, e, + − × ÷ ^, sin cos tan sinh cosh tanh exp log sqrt abs arg conj re im fold(=|re|+i|im|)"))
                     .font(.caption2).foregroundColor(.secondary)
-                Picker("画素の割り当て", selection: $model.settings2D.julia) {
-                    Text("c = 画素（マンデルブロ型）").tag(false)
-                    Text("z₀ = 画素（ジュリア型）").tag(true)
+                Picker(T("画素の割り当て"), selection: $model.settings2D.julia) {
+                    Text(T("c = 画素（マンデルブロ型）")).tag(false)
+                    Text(T("z₀ = 画素（ジュリア型）")).tag(true)
                 }
                 if model.settings2D.julia {
-                    ParamRow(label: "定数 c（実部）", value: $model.settings2D.cRe, range: -2...2, digits: 8)
-                    ParamRow(label: "定数 c（虚部）", value: $model.settings2D.cIm, range: -2...2, digits: 8)
-                    Menu("有名なジュリア集合の c") {
+                    ParamRow(label: T("定数 c（実部）"), value: $model.settings2D.cRe, range: -2...2, digits: 8)
+                    ParamRow(label: T("定数 c（虚部）"), value: $model.settings2D.cIm, range: -2...2, digits: 8)
+                    Menu(T("有名なジュリア集合の c")) {
                         ForEach(juliaPresets, id: \.0) { p in
                             Button(p.0) { model.settings2D.cRe = p.1; model.settings2D.cIm = p.2 }
                         }
                     }
                 }
-                Picker("判定", selection: $model.settings2D.convergence) {
-                    Text("発散（|z| が脱出半径を超える）").tag(false)
-                    Text("収束（ニュートン法など）").tag(true)
+                Picker(T("判定"), selection: $model.settings2D.convergence) {
+                    Text(T("発散（|z| が脱出半径を超える）")).tag(false)
+                    Text(T("収束（ニュートン法など）")).tag(true)
                 }
                 if model.settings2D.convergence {
-                    ParamRow(label: "収束の閾値 log₁₀ε", value: Binding(get: { log10(model.settings2D.epsilon) }, set: { model.settings2D.epsilon = pow(10, $0) }), range: -16 ... -3, digits: 1)
+                    ParamRow(label: T("収束の閾値 log₁₀ε"), value: Binding(get: { log10(model.settings2D.epsilon) }, set: { model.settings2D.epsilon = pow(10, $0) }), range: -16 ... -3, digits: 1)
                 } else {
-                    ParamRow(label: "脱出半径", value: $model.settings2D.bailout, range: 2...100000, digits: 0)
+                    ParamRow(label: T("脱出半径"), value: $model.settings2D.bailout, range: 2...100000, digits: 0)
                 }
-                ParamRow(label: "最大反復回数", value: intBinding($model.settings2D.maxIter), range: 20...20000, step: 10, digits: 0)
-                Toggle("拡大するほど反復回数を自動で増やす", isOn: $model.settings2D.autoIter)
-                Picker("なめらかさ（平面表示のざらつきを抑える）", selection: $model.settings2D.supersample) {
-                    Text("なし（最速）").tag(1)
-                    Text("2×2（標準）").tag(2)
+                ParamRow(label: T("最大反復回数"), value: intBinding($model.settings2D.maxIter), range: 20...20000, step: 10, digits: 0)
+                Toggle(T("拡大するほど反復回数を自動で増やす"), isOn: $model.settings2D.autoIter)
+                Picker(T("なめらかさ（平面表示のざらつきを抑える）"), selection: $model.settings2D.supersample) {
+                    Text(T("なし（最速）")).tag(1)
+                    Text(T("2×2（標準）")).tag(2)
                     Text("3×3").tag(3)
-                    Text("4×4（最もなめらか）").tag(4)
+                    Text(T("4×4（最もなめらか）")).tag(4)
                 }
-                Toggle("周期判定で内部の点を早く打ち切る（数倍速い）", isOn: $model.settings2D.periodicity)
-                Toggle("GPU で計算する（摂動法の深い拡大で速い）", isOn: Binding(
+                Toggle(T("周期判定で内部の点を早く打ち切る（数倍速い）"), isOn: $model.settings2D.periodicity)
+                Toggle(T("GPU で計算する（摂動法の深い拡大で速い）"), isOn: Binding(
                     get: { model.settings2D.useGPU },
                     set: { model.settings2D.useGPU = $0 }))
                     .disabled(!FractalGPU.shared.isAvailable)
                 if FractalGPU.shared.isAvailable {
                     HStack {
-                        Text("GPU が使えるのは摂動法・z^p + c 形・軌道統計を使わない着色のときだけです。それ以外は自動で CPU に戻ります。")
+                        Text(T("GPU が使えるのは摂動法・z^p + c 形・軌道統計を使わない着色のときだけです。それ以外は自動で CPU に戻ります。"))
                             .font(.caption2).foregroundColor(.secondary)
-                        Button("CPU と結果を比較") { model.compareGPU() }
+                        Button(T("CPU と結果を比較")) { model.compareGPU() }
                             .font(.caption2)
                     }
                     if !model.gpuCompareNote.isEmpty {
                         Text(model.gpuCompareNote).font(.caption2).foregroundColor(.secondary)
                     }
                 } else {
-                    Text("この環境では GPU 計算を使えません（\(FractalGPU.shared.setupError)）")
+                    Text(String(format: T("この環境では GPU 計算を使えません（%@）"), FractalGPU.shared.setupError))
                         .font(.caption2).foregroundColor(.secondary)
                 }
-                Picker("計算精度", selection: $model.settings2D.precision) {
-                    ForEach(PrecisionMode.allCases) { Text($0.name).tag($0) }
+                Picker(T("計算精度"), selection: $model.settings2D.precision) {
+                    ForEach(PrecisionMode.allCases) { Text(T($0.name)).tag($0) }
                 }
-                Text("深い拡大では「摂動法」で多倍長の参照軌道を使い、荒れずに約10³⁰⁰倍まで拡大できます（多項式・fold・conj を使う式）。sin などを含む式は4倍精度になります。")
+                Text(T("深い拡大では「摂動法」で多倍長の参照軌道を使い、荒れずに約10³⁰⁰倍まで拡大できます（多項式・fold・conj を使う式）。sin などを含む式は4倍精度になります。"))
                     .font(.caption2).foregroundColor(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -241,59 +242,59 @@ private struct ReliefSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("高低差（反復回数を高さに）") {
+        GroupBox(T("高低差（反復回数を高さに）")) {
             VStack(alignment: .leading, spacing: 8) {
-                Menu("おすすめのスタイルを適用") {
+                Menu(T("おすすめのスタイルを適用")) {
                     ForEach(ReliefStyle.allCases) { st in
-                        Button(st.rawValue) { model.applyReliefStyle(st) }
+                        Button(T(st.rawValue)) { model.applyReliefStyle(st) }
                     }
                 }
-                ParamRow(label: "高さ", value: $model.relief.heightScale, range: 0.01...1.5)
-                Picker("高さの対応", selection: $model.relief.mapping) {
-                    ForEach(HeightMapping.allCases) { Text($0.rawValue).tag($0) }
+                ParamRow(label: T("高さ"), value: $model.relief.heightScale, range: 0.01...1.5)
+                Picker(T("高さの対応"), selection: $model.relief.mapping) {
+                    ForEach(HeightMapping.allCases) { Text(T($0.rawValue)).tag($0) }
                 }
                 if model.relief.mapping == .potential || model.relief.mapping == .distance || model.relief.mapping == .saturate {
-                    ParamRow(label: "立ち上がりの急さ", value: $model.relief.steepness, range: 0.3...8)
+                    ParamRow(label: T("立ち上がりの急さ"), value: $model.relief.steepness, range: 0.3...8)
                 }
-                Toggle("高低を反転", isOn: $model.relief.invert)
-                ParamRow(label: "集合内部の高さ", value: $model.relief.interior, range: 0...1)
-                Text("尖りを抑える").font(.caption.bold()).padding(.top, 4)
-                ParamRow(label: "針状の突起を消す（中央値）", value: $model.relief.despike, range: 0...1)
-                ParamRow(label: "傾斜の上限（0=制限なし・小さいほどなだらか）", value: $model.relief.maxSlope, range: 0...6)
-                ParamRow(label: "頂上を丸める", value: $model.relief.topRound, range: 0...1)
-                ParamRow(label: "陰影のやわらかさ", value: $model.relief.shadeSoftness, range: 0...1)
-                ParamRow(label: "なめらかさ（ぼかし）", value: intBinding($model.relief.smoothing), range: 0...8, step: 1, digits: 0)
-                ParamRow(label: "段々（段丘の数, 0=なし）", value: intBinding($model.relief.terraces), range: 0...40, step: 1, digits: 0)
-                ParamRow(label: "メッシュ線の本数（ワイヤーフレーム, 0=なし）", value: intBinding($model.relief.wireframe), range: 0...200, step: 1, digits: 0)
-                Toggle("柱状にする（ビル群のような表現）", isOn: $model.relief.columns)
+                Toggle(T("高低を反転"), isOn: $model.relief.invert)
+                ParamRow(label: T("集合内部の高さ"), value: $model.relief.interior, range: 0...1)
+                Text(T("尖りを抑える")).font(.caption.bold()).padding(.top, 4)
+                ParamRow(label: T("針状の突起を消す（中央値）"), value: $model.relief.despike, range: 0...1)
+                ParamRow(label: T("傾斜の上限（0=制限なし・小さいほどなだらか）"), value: $model.relief.maxSlope, range: 0...6)
+                ParamRow(label: T("頂上を丸める"), value: $model.relief.topRound, range: 0...1)
+                ParamRow(label: T("陰影のやわらかさ"), value: $model.relief.shadeSoftness, range: 0...1)
+                ParamRow(label: T("なめらかさ（ぼかし）"), value: intBinding($model.relief.smoothing), range: 0...8, step: 1, digits: 0)
+                ParamRow(label: T("段々（段丘の数, 0=なし）"), value: intBinding($model.relief.terraces), range: 0...40, step: 1, digits: 0)
+                ParamRow(label: T("メッシュ線の本数（ワイヤーフレーム, 0=なし）"), value: intBinding($model.relief.wireframe), range: 0...200, step: 1, digits: 0)
+                Toggle(T("柱状にする（ビル群のような表現）"), isOn: $model.relief.columns)
                 if model.relief.columns {
-                    ParamRow(label: "柱の太さ（セル）", value: intBinding($model.relief.columnSize), range: 2...32, step: 1, digits: 0)
-                    ParamRow(label: "柱のすき間", value: $model.relief.columnGap, range: 0...0.8)
+                    ParamRow(label: T("柱の太さ（セル）"), value: intBinding($model.relief.columnSize), range: 2...32, step: 1, digits: 0)
+                    ParamRow(label: T("柱のすき間"), value: $model.relief.columnGap, range: 0...0.8)
                 }
-                ParamRow(label: "高さで色付け", value: $model.relief.heightTint, range: 0...1)
-                ParamRow(label: "地形の細かさ（画面の画素数に対する倍率）", value: $model.relief.detail, range: 0.25...3, step: 0.25)
-                Text("2.0 で画面の1画素あたり2×2点の高さを計算します（標準）。手前が拡大されても細部が崩れません。大きくするとメモリと時間を多く使います。")
+                ParamRow(label: T("高さで色付け"), value: $model.relief.heightTint, range: 0...1)
+                ParamRow(label: T("地形の細かさ（画面の画素数に対する倍率）"), value: $model.relief.detail, range: 0.25...3, step: 0.25)
+                Text(T("2.0 で画面の1画素あたり2×2点の高さを計算します（標準）。手前が拡大されても細部が崩れません。大きくするとメモリと時間を多く使います。"))
                     .font(.caption).foregroundColor(.secondary)
                 Divider()
-                Text("ライティング").font(.caption.bold())
-                ParamRow(label: "光源の方位(°)", value: $model.relief.lightAzimuth, range: -180...180, digits: 0)
-                ParamRow(label: "光源の高さ(°)", value: $model.relief.lightElevation, range: 3...90, digits: 0)
-                Toggle("影", isOn: $model.relief.shadows)
-                ParamRow(label: "環境光の遮蔽(AO)", value: $model.relief.ao, range: 0...1)
-                ParamRow(label: "つや", value: $model.relief.specular, range: 0...2)
-                ParamRow(label: "つやの鋭さ", value: $model.relief.shininess, range: 4...200, digits: 0)
-                ParamRow(label: "霧", value: $model.relief.fog, range: 0...1)
-                Toggle("水面", isOn: $model.relief.water)
+                Text(T("ライティング")).font(.caption.bold())
+                ParamRow(label: T("光源の方位(°)"), value: $model.relief.lightAzimuth, range: -180...180, digits: 0)
+                ParamRow(label: T("光源の高さ(°)"), value: $model.relief.lightElevation, range: 3...90, digits: 0)
+                Toggle(T("影"), isOn: $model.relief.shadows)
+                ParamRow(label: T("環境光の遮蔽(AO)"), value: $model.relief.ao, range: 0...1)
+                ParamRow(label: T("つや"), value: $model.relief.specular, range: 0...2)
+                ParamRow(label: T("つやの鋭さ"), value: $model.relief.shininess, range: 4...200, digits: 0)
+                ParamRow(label: T("霧"), value: $model.relief.fog, range: 0...1)
+                Toggle(T("水面"), isOn: $model.relief.water)
                 if model.relief.water {
-                    ParamRow(label: "水位", value: $model.relief.waterLevel, range: 0...1)
+                    ParamRow(label: T("水位"), value: $model.relief.waterLevel, range: 0...1)
                 }
                 HStack {
-                    ColorPicker("背景(上)", selection: colorBinding($model.relief.bgTop), supportsOpacity: false)
-                    ColorPicker("背景(下)", selection: colorBinding($model.relief.bgBottom), supportsOpacity: false)
+                    ColorPicker(T("背景(上)"), selection: colorBinding($model.relief.bgTop), supportsOpacity: false)
+                    ColorPicker(T("背景(下)"), selection: colorBinding($model.relief.bgBottom), supportsOpacity: false)
                 }
-                Toggle("アンチエイリアス", isOn: $model.relief.supersample)
-                ParamRow(label: "カメラ距離", value: $model.reliefCamera.distance, range: 0.05...10)
-                ParamRow(label: "視野角(°)", value: $model.reliefCamera.fov, range: 10...90, digits: 0)
+                Toggle(T("アンチエイリアス"), isOn: $model.relief.supersample)
+                ParamRow(label: T("カメラ距離"), value: $model.reliefCamera.distance, range: 0.05...10)
+                ParamRow(label: T("視野角(°)"), value: $model.reliefCamera.fov, range: 10...90, digits: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -306,40 +307,40 @@ private struct Space3DSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("立体フラクタル（GPU レイマーチング）") {
+        GroupBox(T("立体フラクタル（GPU レイマーチング）")) {
             VStack(alignment: .leading, spacing: 8) {
                 if !model.metalAvailable {
-                    Text("Metal が利用できないため 3D は描画できません").foregroundColor(.red)
+                    Text(T("Metal が利用できないため 3D は描画できません")).foregroundColor(.red)
                 }
-                Picker("種類", selection: Binding(get: { model.settings3D.type }, set: { model.selectType3D($0) })) {
-                    ForEach(Fractal3DType.allCases) { Text($0.name).tag($0) }
+                Picker(T("種類"), selection: Binding(get: { model.settings3D.type }, set: { model.selectType3D($0) })) {
+                    ForEach(Fractal3DType.allCases) { Text(T($0.name)).tag($0) }
                 }
                 typeParams
-                ParamRow(label: "反復回数", value: intBinding($model.settings3D.maxIter), range: 1...(model.settings3D.type.isRelief ? 1000 : 40), step: 1, digits: 0)
-                ParamRow(label: "最大ステップ数", value: intBinding($model.settings3D.maxSteps), range: 50...1000, step: 10, digits: 0)
-                ParamRow(label: "精度（ディテール）", value: $model.settings3D.detail, range: 0.2...4)
+                ParamRow(label: T("反復回数"), value: intBinding($model.settings3D.maxIter), range: 1...(model.settings3D.type.isRelief ? 1000 : 40), step: 1, digits: 0)
+                ParamRow(label: T("最大ステップ数"), value: intBinding($model.settings3D.maxSteps), range: 50...1000, step: 10, digits: 0)
+                ParamRow(label: T("精度（ディテール）"), value: $model.settings3D.detail, range: 0.2...4)
                 Divider()
-                Text("ライティング").font(.caption.bold())
-                ParamRow(label: "光源の方位(°)", value: $model.settings3D.lightAzimuth, range: -180...180, digits: 0)
-                ParamRow(label: "光源の仰角(°)", value: $model.settings3D.lightElevation, range: -90...90, digits: 0)
-                Toggle("光源をカメラに追従", isOn: $model.settings3D.lightFollowsCamera)
-                ParamRow(label: "鏡面反射", value: $model.settings3D.specular, range: 0...2)
-                ParamRow(label: "アンビエントオクルージョン", value: $model.settings3D.ao, range: 0...1)
-                Toggle("ソフトシャドウ", isOn: $model.settings3D.shadows)
-                ParamRow(label: "霧", value: $model.settings3D.fog, range: 0...2)
-                Picker("アンチエイリアス", selection: $model.settings3D.antialias) {
-                    Text("なし").tag(1)
+                Text(T("ライティング")).font(.caption.bold())
+                ParamRow(label: T("光源の方位(°)"), value: $model.settings3D.lightAzimuth, range: -180...180, digits: 0)
+                ParamRow(label: T("光源の仰角(°)"), value: $model.settings3D.lightElevation, range: -90...90, digits: 0)
+                Toggle(T("光源をカメラに追従"), isOn: $model.settings3D.lightFollowsCamera)
+                ParamRow(label: T("鏡面反射"), value: $model.settings3D.specular, range: 0...2)
+                ParamRow(label: T("アンビエントオクルージョン"), value: $model.settings3D.ao, range: 0...1)
+                Toggle(T("ソフトシャドウ"), isOn: $model.settings3D.shadows)
+                ParamRow(label: T("霧"), value: $model.settings3D.fog, range: 0...2)
+                Picker(T("アンチエイリアス"), selection: $model.settings3D.antialias) {
+                    Text(T("なし")).tag(1)
                     Text("2×2").tag(2)
                     Text("3×3").tag(3)
                 }
                 HStack {
-                    ColorPicker("背景(上)", selection: colorBinding($model.settings3D.bgTop), supportsOpacity: false)
-                    ColorPicker("背景(下)", selection: colorBinding($model.settings3D.bgBottom), supportsOpacity: false)
+                    ColorPicker(T("背景(上)"), selection: colorBinding($model.settings3D.bgTop), supportsOpacity: false)
+                    ColorPicker(T("背景(下)"), selection: colorBinding($model.settings3D.bgBottom), supportsOpacity: false)
                 }
                 Divider()
-                Text("カメラ").font(.caption.bold())
-                ParamRow(label: "距離", value: $model.camera.distance, range: 0.0001...20, digits: 6)
-                ParamRow(label: "視野角(°)", value: $model.camera.fov, range: 5...100, digits: 1)
+                Text(T("カメラ")).font(.caption.bold())
+                ParamRow(label: T("距離"), value: $model.camera.distance, range: 0.0001...20, digits: 6)
+                ParamRow(label: T("視野角(°)"), value: $model.camera.fov, range: 5...100, digits: 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -348,20 +349,20 @@ private struct Space3DSection: View {
     @ViewBuilder private var typeParams: some View {
         switch model.settings3D.type {
         case .mandelbulb:
-            ParamRow(label: "べき指数", value: $model.settings3D.power, range: 2...16)
+            ParamRow(label: T("べき指数"), value: $model.settings3D.power, range: 2...16)
         case .mandelbox:
-            ParamRow(label: "スケール", value: $model.settings3D.boxScale, range: -3...3)
+            ParamRow(label: T("スケール"), value: $model.settings3D.boxScale, range: -3...3)
         case .quaternionJulia:
             ParamRow(label: "c.x", value: $model.settings3D.qx, range: -1.5...1.5)
             ParamRow(label: "c.y", value: $model.settings3D.qy, range: -1.5...1.5)
             ParamRow(label: "c.z", value: $model.settings3D.qz, range: -1.5...1.5)
             ParamRow(label: "c.w", value: $model.settings3D.qw, range: -1.5...1.5)
         case .mandelbrotRelief:
-            ParamRow(label: "高さ", value: $model.settings3D.heightScale, range: 0.01...1.5)
+            ParamRow(label: T("高さ"), value: $model.settings3D.heightScale, range: 0.01...1.5)
         case .juliaRelief:
-            ParamRow(label: "高さ", value: $model.settings3D.heightScale, range: 0.01...1.5)
-            ParamRow(label: "c（実部）", value: $model.settings3D.reliefRe, range: -2...2, digits: 5)
-            ParamRow(label: "c（虚部）", value: $model.settings3D.reliefIm, range: -2...2, digits: 5)
+            ParamRow(label: T("高さ"), value: $model.settings3D.heightScale, range: 0.01...1.5)
+            ParamRow(label: T("c（実部）"), value: $model.settings3D.reliefRe, range: -2...2, digits: 5)
+            ParamRow(label: T("c（虚部）"), value: $model.settings3D.reliefIm, range: -2...2, digits: 5)
         case .menger, .sierpinski:
             EmptyView()
         }
@@ -380,17 +381,17 @@ struct ZoomBar: View {
             } label: {
                 Image(systemName: "minus.magnifyingglass").frame(width: 18, height: 18)
             }
-            .help("縮小（1/2）")
+            .help(T("縮小（1/2）"))
             Slider(value: Binding(get: { model.zoomSliderValue }, set: { model.zoomSliderValue = $0 }),
                    in: model.zoomSliderRange, onEditingChanged: { editing in model.zoomSliderEditing(editing) })
                 .frame(width: 220)
-                .help("拡大率（対数目盛）")
+                .help(T("拡大率（対数目盛）"))
             Button {
                 model.zoomStep(0.5)
             } label: {
                 Image(systemName: "plus.magnifyingglass").frame(width: 18, height: 18)
             }
-            .help("拡大（2倍）")
+            .help(T("拡大（2倍）"))
             Text(model.zoomLabel)
                 .font(.caption.monospacedDigit())
                 .frame(width: 92, alignment: .trailing)
@@ -399,7 +400,7 @@ struct ZoomBar: View {
             } label: {
                 Image(systemName: "arrow.counterclockwise").frame(width: 18, height: 18)
             }
-            .help("初期表示に戻す")
+            .help(T("初期表示に戻す"))
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)
@@ -415,47 +416,47 @@ private struct BuddhaSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("ブッダブロ（軌道の密度）") {
+        GroupBox(T("ブッダブロ（軌道の密度）")) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("発散する点 c の軌道 z₁, z₂, … が通った場所を数えて濃淡にします（Melinda Green, 1993）。上の数式・ジュリア型の設定がそのまま使われます。")
+                Text(T("発散する点 c の軌道 z₁, z₂, … が通った場所を数えて濃淡にします（Melinda Green, 1993）。上の数式・ジュリア型の設定がそのまま使われます。"))
                     .font(.caption).foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Menu("プリセット") {
+                Menu(T("プリセット")) {
                     ForEach(BuddhaPreset.allCases) { p in
-                        Button(p.rawValue) { var b = model.buddha; p.apply(&b); model.buddha = b }
+                        Button(T(p.rawValue)) { var b = model.buddha; p.apply(&b); model.buddha = b }
                     }
                 }
-                Toggle("ネビュラブロ（反復回数の異なる3層を赤・緑・青に）", isOn: $model.buddha.nebula)
+                Toggle(T("ネビュラブロ（反復回数の異なる3層を赤・緑・青に）"), isOn: $model.buddha.nebula)
                 if model.buddha.nebula {
-                    ParamRow(label: "赤の層の最大反復", value: intBinding($model.buddha.maxR), range: 10...50000, step: 10, digits: 0)
-                    ParamRow(label: "緑の層の最大反復", value: intBinding($model.buddha.maxG), range: 10...50000, step: 10, digits: 0)
-                    ParamRow(label: "青の層の最大反復", value: intBinding($model.buddha.maxB), range: 10...50000, step: 10, digits: 0)
-                    ColorPicker("赤の層の色", selection: colorBinding($model.buddha.colorR), supportsOpacity: false)
-                    ColorPicker("緑の層の色", selection: colorBinding($model.buddha.colorG), supportsOpacity: false)
-                    ColorPicker("青の層の色", selection: colorBinding($model.buddha.colorB), supportsOpacity: false)
+                    ParamRow(label: T("赤の層の最大反復"), value: intBinding($model.buddha.maxR), range: 10...50000, step: 10, digits: 0)
+                    ParamRow(label: T("緑の層の最大反復"), value: intBinding($model.buddha.maxG), range: 10...50000, step: 10, digits: 0)
+                    ParamRow(label: T("青の層の最大反復"), value: intBinding($model.buddha.maxB), range: 10...50000, step: 10, digits: 0)
+                    ColorPicker(T("赤の層の色"), selection: colorBinding($model.buddha.colorR), supportsOpacity: false)
+                    ColorPicker(T("緑の層の色"), selection: colorBinding($model.buddha.colorG), supportsOpacity: false)
+                    ColorPicker(T("青の層の色"), selection: colorBinding($model.buddha.colorB), supportsOpacity: false)
                 } else {
-                    ParamRow(label: "最大反復", value: intBinding($model.buddha.maxIter), range: 10...100000, step: 10, digits: 0)
-                    Toggle("グラデーションで着色", isOn: $model.buddha.useGradient)
+                    ParamRow(label: T("最大反復"), value: intBinding($model.buddha.maxIter), range: 10...100000, step: 10, digits: 0)
+                    Toggle(T("グラデーションで着色"), isOn: $model.buddha.useGradient)
                     if !model.buddha.useGradient {
-                        ColorPicker("色", selection: colorBinding($model.buddha.colorR), supportsOpacity: false)
+                        ColorPicker(T("色"), selection: colorBinding($model.buddha.colorR), supportsOpacity: false)
                     }
                 }
-                ParamRow(label: "最小反復（短い軌道を除く）", value: intBinding($model.buddha.minIter), range: 0...1000, step: 1, digits: 0)
-                Toggle("アンチブッダブロ（発散しない軌道）", isOn: $model.buddha.anti)
-                Picker("標本の取り方", selection: $model.buddha.sampling) {
-                    Text("自動").tag(0)
-                    Text("一様（全体表示向き）").tag(1)
-                    Text("メトロポリス法（拡大向き）").tag(2)
+                ParamRow(label: T("最小反復（短い軌道を除く）"), value: intBinding($model.buddha.minIter), range: 0...1000, step: 1, digits: 0)
+                Toggle(T("アンチブッダブロ（発散しない軌道）"), isOn: $model.buddha.anti)
+                Picker(T("標本の取り方"), selection: $model.buddha.sampling) {
+                    Text(T("自動")).tag(0)
+                    Text(T("一様（全体表示向き）")).tag(1)
+                    Text(T("メトロポリス法（拡大向き）")).tag(2)
                 }
-                ParamRow(label: "目標の標本数（百万）", value: $model.buddha.targetMillions, range: 1...2000, digits: 0)
-                ParamRow(label: "解像度の倍率", value: $model.buddha.resolution, range: 0.5...2, step: 0.25)
-                Button("標本を追加（2倍に）") { model.addBuddhaSamples() }
+                ParamRow(label: T("目標の標本数（百万）"), value: $model.buddha.targetMillions, range: 1...2000, digits: 0)
+                ParamRow(label: T("解像度の倍率"), value: $model.buddha.resolution, range: 0.5...2, step: 0.25)
+                Button(T("標本を追加（2倍に）")) { model.addBuddhaSamples() }
                 Divider()
-                ParamRow(label: "明るさ", value: $model.buddha.exposure, range: 0.1...5)
-                ParamRow(label: "コントラスト（ガンマ）", value: $model.buddha.gamma, range: 0.15...1.5)
-                ParamRow(label: "もやを消す強さ", value: $model.buddha.blackPoint, range: 0...4)
-                ColorPicker("背景色", selection: colorBinding($model.buddha.background), supportsOpacity: false)
-                ParamRow(label: "動画1コマの標本数（百万）", value: $model.buddha.animMillions, range: 0.5...200, digits: 1)
+                ParamRow(label: T("明るさ"), value: $model.buddha.exposure, range: 0.1...5)
+                ParamRow(label: T("コントラスト（ガンマ）"), value: $model.buddha.gamma, range: 0.15...1.5)
+                ParamRow(label: T("もやを消す強さ"), value: $model.buddha.blackPoint, range: 0...4)
+                ColorPicker(T("背景色"), selection: colorBinding($model.buddha.background), supportsOpacity: false)
+                ParamRow(label: T("動画1コマの標本数（百万）"), value: $model.buddha.animMillions, range: 0.5...200, digits: 1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -470,17 +471,17 @@ private struct ColorSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("配色") {
+        GroupBox(T("配色")) {
             VStack(alignment: .leading, spacing: 8) {
                 if model.mode != .space {
-                    ParamRow(label: "色の密度（周期）", value: $model.colors.density, range: 0.05...10)
-                    ParamRow(label: "色のずらし", value: $model.colors.offset, range: 0...1)
-                    Picker("反復回数→色の対応", selection: $model.colors.mapping) {
-                        ForEach(ColorMapping.allCases) { Text($0.rawValue).tag($0) }
+                    ParamRow(label: T("色の密度（周期）"), value: $model.colors.density, range: 0.05...10)
+                    ParamRow(label: T("色のずらし"), value: $model.colors.offset, range: 0...1)
+                    Picker(T("反復回数→色の対応"), selection: $model.colors.mapping) {
+                        ForEach(ColorMapping.allCases) { Text(T($0.rawValue)).tag($0) }
                     }
-                    ParamRow(label: "陰影起伏（ヒルシェード）の強さ", value: $model.colors.hillshade, range: 0...1.5)
-                    ParamRow(label: "陰影の光の方向(°)", value: $model.colors.slopeAngle, range: -180...180, digits: 0)
-                    Toggle("なめらかな面に等高線を入れる", isOn: Binding(
+                    ParamRow(label: T("陰影起伏（ヒルシェード）の強さ"), value: $model.colors.hillshade, range: 0...1.5)
+                    ParamRow(label: T("陰影の光の方向(°)"), value: $model.colors.slopeAngle, range: -180...180, digits: 0)
+                    Toggle(T("なめらかな面に等高線を入れる"), isOn: Binding(
                         get: { model.colors.contours > 0 },
                         set: { on in
                             if on {
@@ -491,62 +492,62 @@ private struct ColorSection: View {
                             }
                         }))
                     if model.colors.contours > 0 {
-                        ParamRow(label: "等高線の本数", value: intBinding($model.colors.contours), range: 1...30, step: 1, digits: 0)
-                        ParamRow(label: "等高線の濃さ", value: $model.colors.contourStrength, range: 0...1)
+                        ParamRow(label: T("等高線の本数"), value: intBinding($model.colors.contours), range: 1...30, step: 1, digits: 0)
+                        ParamRow(label: T("等高線の濃さ"), value: $model.colors.contourStrength, range: 0...1)
                     }
-                    ParamRow(label: "ざらつきの抑制", value: $model.colors.grain, range: 0...1)
-                    DisclosureGroup("仕上げ（明るさ・コントラスト・彩度）") {
+                    ParamRow(label: T("ざらつきの抑制"), value: $model.colors.grain, range: 0...1)
+                    DisclosureGroup(T("仕上げ（明るさ・コントラスト・彩度）")) {
                         VStack(alignment: .leading, spacing: 6) {
-                            ParamRow(label: "明るさ", value: $model.colors.exposure, range: -1...1)
-                            ParamRow(label: "コントラスト", value: $model.colors.contrast, range: -1...1)
-                            ParamRow(label: "彩度", value: $model.colors.saturation, range: -1...1)
-                            ParamRow(label: "ガンマ", value: $model.colors.gamma, range: 0.3...3)
-                            ParamRow(label: "光沢の強さ", value: $model.colors.specular, range: 0...1.5)
-                            ParamRow(label: "光沢の鋭さ", value: $model.colors.shininess, range: 2...120, digits: 0)
-                            Toggle("階調の段差を散らす（バンディング低減）", isOn: $model.colors.dither)
+                            ParamRow(label: T("明るさ"), value: $model.colors.exposure, range: -1...1)
+                            ParamRow(label: T("コントラスト"), value: $model.colors.contrast, range: -1...1)
+                            ParamRow(label: T("彩度"), value: $model.colors.saturation, range: -1...1)
+                            ParamRow(label: T("ガンマ"), value: $model.colors.gamma, range: 0.3...3)
+                            ParamRow(label: T("光沢の強さ"), value: $model.colors.specular, range: 0...1.5)
+                            ParamRow(label: T("光沢の鋭さ"), value: $model.colors.shininess, range: 2...120, digits: 0)
+                            Toggle(T("階調の段差を散らす（バンディング低減）"), isOn: $model.colors.dither)
                         }
                     }
-                    Picker("着色方式", selection: $model.colors.method) {
-                        ForEach(ColorMethod.allCases) { Text($0.name).tag($0) }
+                    Picker(T("着色方式"), selection: $model.colors.method) {
+                        ForEach(ColorMethod.allCases) { Text(T($0.name)).tag($0) }
                     }
                     Text(model.colors.method.help)
                         .font(.caption).foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.colors.method.usesTrap {
-                        ParamRow(label: "トラップ中心 X", value: $model.colors.trapX, range: -2...2)
-                        ParamRow(label: "トラップ中心 Y", value: $model.colors.trapY, range: -2...2)
+                        ParamRow(label: T("トラップ中心 X"), value: $model.colors.trapX, range: -2...2)
+                        ParamRow(label: T("トラップ中心 Y"), value: $model.colors.trapY, range: -2...2)
                         if model.colors.method == .ringTrap {
-                            ParamRow(label: "円の半径", value: $model.colors.trapRadius, range: 0.01...3)
+                            ParamRow(label: T("円の半径"), value: $model.colors.trapRadius, range: 0.01...3)
                         }
                     }
                     if model.colors.method.isPattern {
-                        ParamRow(label: "模様の細かさ（分割数）", value: intBinding($model.colors.patternCells), range: 1...8, step: 1, digits: 0)
+                        ParamRow(label: T("模様の細かさ（分割数）"), value: intBinding($model.colors.patternCells), range: 1...8, step: 1, digits: 0)
                         if model.colors.method == .stainedGlass {
-                            ParamRow(label: "縁取りの太さ", value: $model.colors.patternLine, range: 0.5...4)
+                            ParamRow(label: T("縁取りの太さ"), value: $model.colors.patternLine, range: 0.5...4)
                         } else {
-                            ParamRow(label: "模様の大きさ", value: $model.colors.patternSize, range: 0.3...1.2)
+                            ParamRow(label: T("模様の大きさ"), value: $model.colors.patternSize, range: 0.3...1.2)
                         }
                         if model.colors.method == .flowers {
-                            ParamRow(label: "花びらの数", value: intBinding($model.colors.petals), range: 3...12, step: 1, digits: 0)
+                            ParamRow(label: T("花びらの数"), value: intBinding($model.colors.petals), range: 3...12, step: 1, digits: 0)
                         }
-                        Text("脱出半径は 1000 以上にすると模様がきれいにそろいます。色は「ステンドグラス」「宝石箱」「紫の花園」などの配色がおすすめです。")
+                        Text(T("脱出半径は 1000 以上にすると模様がきれいにそろいます。色は「ステンドグラス」「宝石箱」「紫の花園」などの配色がおすすめです。"))
                             .font(.caption).foregroundColor(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if model.colors.method == .stripe {
-                        ParamRow(label: "縞の密度", value: $model.colors.stripeDensity, range: 1...20, step: 1, digits: 0)
+                        ParamRow(label: T("縞の密度"), value: $model.colors.stripeDensity, range: 1...20, step: 1, digits: 0)
                     }
                     if model.colors.method == .slope {
-                        ParamRow(label: "陰影の強さ", value: $model.colors.slopeStrength, range: 0.1...5)
-                        ParamRow(label: "光の方向(°)", value: $model.colors.slopeAngle, range: -180...180, digits: 0)
+                        ParamRow(label: T("陰影の強さ"), value: $model.colors.slopeStrength, range: 0.1...5)
+                        ParamRow(label: T("光の方向(°)"), value: $model.colors.slopeAngle, range: -180...180, digits: 0)
                     }
                     if model.colors.method.canColorInterior {
-                        Toggle("集合の内部も同じ方式で塗る", isOn: $model.colors.interiorByMethod)
+                        Toggle(T("集合の内部も同じ方式で塗る"), isOn: $model.colors.interiorByMethod)
                     }
-                    ColorPicker("集合内部の色", selection: colorBinding($model.colors.interior), supportsOpacity: false)
+                    ColorPicker(T("集合内部の色"), selection: colorBinding($model.colors.interior), supportsOpacity: false)
                 } else {
-                    ParamRow(label: "色の密度", value: $model.settings3D.colorDensity, range: 0.05...10)
-                    ParamRow(label: "色のずらし", value: $model.settings3D.colorOffset, range: 0...1)
+                    ParamRow(label: T("色の密度"), value: $model.settings3D.colorDensity, range: 0.05...10)
+                    ParamRow(label: T("色のずらし"), value: $model.settings3D.colorOffset, range: 0...1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -560,20 +561,20 @@ private struct ViewSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("表示範囲") {
+        GroupBox(T("表示範囲")) {
             VStack(alignment: .leading, spacing: 6) {
                 if model.mode != .space {
-                    BigNumberField(label: "中心 X", value: $model.region.cx)
-                    BigNumberField(label: "中心 Y", value: $model.region.cy)
-                    NumberField(label: "幅", value: $model.region.scale)
+                    BigNumberField(label: T("中心 X"), value: $model.region.cx)
+                    BigNumberField(label: T("中心 Y"), value: $model.region.cy)
+                    NumberField(label: T("幅"), value: $model.region.scale)
                 } else {
-                    NumberField(label: "注視 X", value: $model.camera.tx)
-                    NumberField(label: "注視 Y", value: $model.camera.ty)
-                    NumberField(label: "注視 Z", value: $model.camera.tz)
+                    NumberField(label: T("注視 X"), value: $model.camera.tx)
+                    NumberField(label: T("注視 Y"), value: $model.camera.ty)
+                    NumberField(label: T("注視 Z"), value: $model.camera.tz)
                 }
                 HStack {
-                    Button("初期表示に戻す") { model.resetView() }
-                    Button("一つ前に戻る") { model.undoView() }.disabled(!model.canUndo)
+                    Button(T("初期表示に戻す")) { model.resetView() }
+                    Button(T("一つ前に戻る")) { model.undoView() }.disabled(!model.canUndo)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -587,37 +588,37 @@ private struct AnimationSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("連続ズーム・アニメーション") {
+        GroupBox(T("連続ズーム・アニメーション")) {
             VStack(alignment: .leading, spacing: 8) {
                 autoSection
                 Divider()
-                Toggle("範囲選択するたびにキーフレームを追加", isOn: $model.autoKeyframe)
+                Toggle(T("範囲選択するたびにキーフレームを追加"), isOn: $model.autoKeyframe)
                 HStack {
-                    Button("現在の表示を追加") { model.addKeyframe() }
-                    Button("全削除") { model.clearKeyframes() }
+                    Button(T("現在の表示を追加")) { model.addKeyframe() }
+                    Button(T("全削除")) { model.clearKeyframes() }
                 }
                 keyframeList
                 Divider()
-                ParamRow(label: "クイックズーム倍率 10^n", value: $model.anim.quickZoomExponent, range: 1...13, step: 0.5, digits: 1)
+                ParamRow(label: T("クイックズーム倍率 10^n"), value: $model.anim.quickZoomExponent, range: 1...13, step: 0.5, digits: 1)
                 HStack {
-                    Button("今の表示で終わる経路にする") { model.makePathToCurrent() }
-                    Button("現在の中心へさらに深く") { model.makeQuickZoom() }
+                    Button(T("今の表示で終わる経路にする")) { model.makePathToCurrent() }
+                    Button(T("現在の中心へさらに深く")) { model.makeQuickZoom() }
                 }
                 Divider()
-                ParamRow(label: "動画の長さ(秒)", value: $model.anim.duration, range: 1...120, digits: 1)
-                Picker("フレームレート", selection: $model.anim.fps) {
+                ParamRow(label: T("動画の長さ(秒)"), value: $model.anim.duration, range: 1...120, digits: 1)
+                Picker(T("フレームレート"), selection: $model.anim.fps) {
                     Text("24 fps").tag(24)
                     Text("30 fps").tag(30)
                     Text("60 fps").tag(60)
                 }
                 HStack {
-                    Text("サイズ").font(.caption)
-                    TextField("幅", value: $model.anim.width, format: .number.grouping(.never))
+                    Text(T("サイズ")).font(.caption)
+                    TextField(T("幅"), value: $model.anim.width, format: .number.grouping(.never))
                         .textFieldStyle(.roundedBorder).frame(width: 70)
                     Text("×")
-                    TextField("高さ", value: $model.anim.height, format: .number.grouping(.never))
+                    TextField(T("高さ"), value: $model.anim.height, format: .number.grouping(.never))
                         .textFieldStyle(.roundedBorder).frame(width: 70)
-                    Menu("定型") {
+                    Menu(T("定型")) {
                         Button("1280×720") { model.anim.width = 1280; model.anim.height = 720 }
                         Button("1920×1080") { model.anim.width = 1920; model.anim.height = 1080 }
                         Button("3840×2160") { model.anim.width = 3840; model.anim.height = 2160 }
@@ -625,51 +626,51 @@ private struct AnimationSection: View {
                     }
                 }
                 HStack {
-                    Menu("高精細モード") {
-                        Button("1080p30 ／ 2×2 ／ ブラー2　（標準の約4.5倍の時間）") {
+                    Menu(T("高精細モード")) {
+                        Button(T("1080p30 ／ 2×2 ／ ブラー2　（標準の約4.5倍の時間）")) {
                             model.applyHighQuality(width: 1920, height: 1080, supersample: 2, fps: 30, blur: 2, quality: 2, still: .fhd)
                         }
-                        Button("1080p60 ／ 2×2 ／ ブラー2　（約9倍）") {
+                        Button(T("1080p60 ／ 2×2 ／ ブラー2　（約9倍）")) {
                             model.applyHighQuality(width: 1920, height: 1080, supersample: 2, fps: 60, blur: 2, quality: 2.5, still: .fhd)
                         }
-                        Button("1440p30 ／ 3×3 ／ ブラー2　（約18倍）") {
+                        Button(T("1440p30 ／ 3×3 ／ ブラー2　（約18倍）")) {
                             model.applyHighQuality(width: 2560, height: 1440, supersample: 3, fps: 30, blur: 2, quality: 2.5, still: .qhd)
                         }
-                        Button("4K30 ／ 2×2 ／ ブラー2　（約18倍）") {
+                        Button(T("4K30 ／ 2×2 ／ ブラー2　（約18倍）")) {
                             model.applyHighQuality(width: 3840, height: 2160, supersample: 2, fps: 30, blur: 2, quality: 3, still: .uhd)
                         }
-                        Button("4K60 ／ 3×3 ／ ブラー2　（約80倍・数日かかります）") {
+                        Button(T("4K60 ／ 3×3 ／ ブラー2　（約80倍・数日かかります）")) {
                             model.applyHighQuality(width: 3840, height: 2160, supersample: 3, fps: 60, blur: 2, quality: 4, still: .uhd)
                         }
                         Divider()
-                        Button("標準に戻す（720p30 ／ 2×2 ／ ブラー無し）") {
+                        Button(T("標準に戻す（720p30 ／ 2×2 ／ ブラー無し）")) {
                             model.applyHighQuality(width: 1280, height: 720, supersample: 2, fps: 30, blur: 1, quality: 1, still: .fhd)
                         }
                     }
-                    Button("所要時間を見積もる") { model.estimateExportTime() }
+                    Button(T("所要時間を見積もる")) { model.estimateExportTime() }
                 }
-                Stepper("モーションブラー（1コマの合成枚数） \(model.anim.motionBlur)", value: $model.anim.motionBlur, in: 1...8)
-                ParamRow(label: "画質（ビットレート倍率）", value: $model.anim.quality, range: 0.3...4, digits: 1)
-                Toggle("H.265（HEVC）で書き出す", isOn: $model.anim.hevc)
-                Toggle("下書き画質で速く書き出す（縦横半分・1画素1点）", isOn: $model.anim.draft)
-                Toggle("書き出し中にコマを画面に出す", isOn: $model.anim.showPreview)
-                Picker("進み方", selection: $model.anim.direction) {
-                    ForEach(ZoomDirection.allCases) { d in Text(d.rawValue).tag(d) }
+                Stepper(String(format: T("モーションブラー（1コマの合成枚数） %d"), model.anim.motionBlur), value: $model.anim.motionBlur, in: 1...8)
+                ParamRow(label: T("画質（ビットレート倍率）"), value: $model.anim.quality, range: 0.3...4, digits: 1)
+                Toggle(T("H.265（HEVC）で書き出す"), isOn: $model.anim.hevc)
+                Toggle(T("下書き画質で速く書き出す（縦横半分・1画素1点）"), isOn: $model.anim.draft)
+                Toggle(T("書き出し中にコマを画面に出す"), isOn: $model.anim.showPreview)
+                Picker(T("進み方"), selection: $model.anim.direction) {
+                    ForEach(ZoomDirection.allCases) { d in Text(T(d.rawValue)).tag(d) }
                 }
-                ParamRow(label: "緩急（速度の波の強さ）", value: $model.anim.dynamics, range: 0...0.9)
-                Stepper("波の回数 \(model.anim.pulses)", value: $model.anim.pulses, in: 0...8)
-                Toggle("ズーム速度を一定にする", isOn: $model.anim.constantSpeed)
-                Toggle("キーフレームごとに加減速", isOn: $model.anim.easing)
-                ParamRow(label: "色の回転(周/秒)", value: $model.anim.colorCycle, range: -1...1)
+                ParamRow(label: T("緩急（速度の波の強さ）"), value: $model.anim.dynamics, range: 0...0.9)
+                Stepper(String(format: T("波の回数 %d"), model.anim.pulses), value: $model.anim.pulses, in: 0...8)
+                Toggle(T("ズーム速度を一定にする"), isOn: $model.anim.constantSpeed)
+                Toggle(T("キーフレームごとに加減速"), isOn: $model.anim.easing)
+                ParamRow(label: T("色の回転(周/秒)"), value: $model.anim.colorCycle, range: -1...1)
                 if model.mode == .space {
-                    Picker("アンチエイリアス", selection: $model.anim.antialias3D) {
-                        Text("なし").tag(1)
+                    Picker(T("アンチエイリアス"), selection: $model.anim.antialias3D) {
+                        Text(T("なし")).tag(1)
                         Text("2×2").tag(2)
                     }
                 }
                 if let p = model.exportProgress {
                     ProgressView(value: p)
-                    Button("中断") { model.cancelExport() }
+                    Button(T("中断")) { model.cancelExport() }
                 } else {
                     // 何を書き出すのかを必ず目に入るところに出す
                     let note = model.exportPathNote
@@ -678,8 +679,8 @@ private struct AnimationSection: View {
                         if note.differs {
                             HStack(spacing: 6) {
                                 Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
-                                Text("いま画面に出ている場所とは別の経路です").font(.caption).foregroundColor(.orange)
-                                Button("今の表示で終わる経路にする") { model.makePathToCurrent() }
+                                Text(T("いま画面に出ている場所とは別の経路です")).font(.caption).foregroundColor(.orange)
+                                Button(T("今の表示で終わる経路にする")) { model.makePathToCurrent() }
                                     .buttonStyle(.borderless)
                             }
                         }
@@ -688,12 +689,12 @@ private struct AnimationSection: View {
                         Button {
                             model.exportDraft()
                         } label: {
-                            Label("試写（下書き画質・約8分の1の時間）", systemImage: "eye")
+                            Label(T("試写（下書き画質・約8分の1の時間）"), systemImage: "eye")
                         }
                         Button {
                             model.exportAnimation()
                         } label: {
-                            Label("MP4 動画を書き出す", systemImage: "film")
+                            Label(T("MP4 動画を書き出す"), systemImage: "film")
                         }
                         .buttonStyle(.borderedProminent)
                     }
@@ -714,55 +715,55 @@ private struct AnimationSection: View {
         let z = perFrameZoom
         let perSec = pow(z, Double(model.anim.fps))
         // 参考にした深いズーム動画は毎秒 ×1.25〜1.6（1秒あたり 0.1〜0.2 桁）ほど
-        let judge = perSec > 4 ? "速すぎます（長さを延ばすか深さを下げてください）"
-            : (perSec > 2.2 ? "やや速めです" : (perSec < 1.15 ? "ゆっくりです" : "参考動画に近い速さです"))
-        return String(format: "1コマあたり ×%.3f（毎秒 ×%.2f）／ %@", z, perSec, judge)
+        let judge = perSec > 4 ? T("速すぎます（長さを延ばすか深さを下げてください）")
+            : (perSec > 2.2 ? T("やや速めです") : (perSec < 1.15 ? T("ゆっくりです") : T("参考動画に近い速さです")))
+        return String(format: T("1コマあたり ×%.3f（毎秒 ×%.2f）／ %@"), z, perSec, judge)
     }
 
     /// ランダムな式・配色と自動で探した拡大先で動画を作る
     @ViewBuilder private var autoSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("自動生成").font(.caption.bold())
-            ParamRow(label: "拡大の深さ 10^n 倍", value: $model.autoZoom.depthExponent, range: 2...40, step: 0.5, digits: 1)
-            Toggle("計算式をランダムに選ぶ", isOn: $model.autoZoom.randomFormula)
-            Toggle("配色・着色方式をランダムに選ぶ", isOn: $model.autoZoom.randomColor)
+            Text(T("自動生成")).font(.caption.bold())
+            ParamRow(label: T("拡大の深さ 10^n 倍"), value: $model.autoZoom.depthExponent, range: 2...40, step: 0.5, digits: 1)
+            Toggle(T("計算式をランダムに選ぶ"), isOn: $model.autoZoom.randomFormula)
+            Toggle(T("配色・着色方式をランダムに選ぶ"), isOn: $model.autoZoom.randomColor)
             if model.autoZoom.randomColor {
-                Toggle("なめらかな面に等高線を入れる（動きが見やすい）", isOn: $model.autoZoom.useContours)
+                Toggle(T("なめらかな面に等高線を入れる（動きが見やすい）"), isOn: $model.autoZoom.useContours)
             }
-            Toggle("ニュートン法で核を探す（中心から放射状に開く）", isOn: $model.autoZoom.useNucleus)
+            Toggle(T("ニュートン法で核を探す（中心から放射状に開く）"), isOn: $model.autoZoom.useNucleus)
             if model.autoZoom.useNucleus {
-                Stepper("周期の上限 \(model.autoZoom.maxPeriod)", value: $model.autoZoom.maxPeriod, in: 500...400000, step: 2500)
-                ParamRow(label: "着地（ミニ集合が画面の1/n）", value: $model.autoZoom.landingFill, range: 3...40, digits: 1)
-                Text("周期が大きいほど1コマの計算が重くなります（反復回数は周期の8倍）。")
+                Stepper(String(format: T("周期の上限 %d"), model.autoZoom.maxPeriod), value: $model.autoZoom.maxPeriod, in: 500...400000, step: 2500)
+                ParamRow(label: T("着地（ミニ集合が画面の1/n）"), value: $model.autoZoom.landingFill, range: 3...40, digits: 1)
+                Text(T("周期が大きいほど1コマの計算が重くなります（反復回数は周期の8倍）。"))
                     .font(.caption2).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
-                Toggle("最後はミニマンデルブロのきわに着地", isOn: $model.autoZoom.minibrotLanding)
-                Toggle("中心を固定してまっすぐ寄る（試験中）", isOn: $model.autoZoom.centered)
+                Toggle(T("最後はミニマンデルブロのきわに着地"), isOn: $model.autoZoom.minibrotLanding)
+                Toggle(T("中心を固定してまっすぐ寄る（試験中）"), isOn: $model.autoZoom.centered)
             }
-            Toggle("深さに合う長さに動画をそろえる", isOn: $model.autoZoom.fitDuration)
+            Toggle(T("深さに合う長さに動画をそろえる"), isOn: $model.autoZoom.fitDuration)
             if model.autoZoom.fitDuration {
-                ParamRow(label: "1秒あたりの拡大（桁）", value: $model.autoZoom.decadesPerSecond, range: 0.05...0.8, digits: 2)
+                ParamRow(label: T("1秒あたりの拡大（桁）"), value: $model.autoZoom.decadesPerSecond, range: 0.05...0.8, digits: 2)
             }
             HStack {
-                Text("乱数の種（0 で毎回ちがう）").font(.caption)
+                Text(T("乱数の種（0 で毎回ちがう）")).font(.caption)
                 TextField("0", value: $model.autoZoom.seed, format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder).frame(width: 70)
             }
-            ParamRow(label: "経路のなめらかさ（1段の拡大率）", value: $model.autoZoom.stepFactor, range: 1.6...6, digits: 2)
+            ParamRow(label: T("経路のなめらかさ（1段の拡大率）"), value: $model.autoZoom.stepFactor, range: 1.6...6, digits: 2)
             if let p = model.searchProgress {
                 ProgressView(value: p)
-                Button("中断") { model.cancelExport() }
+                Button(T("中断")) { model.cancelExport() }
             } else if model.exportProgress == nil {
                 HStack {
-                    Button("自動生成") { model.autoGenerate(thenExport: false) }
-                    Button("自動生成して書き出す") { model.autoGenerate(thenExport: true) }
+                    Button(T("自動生成")) { model.autoGenerate(thenExport: false) }
+                    Button(T("自動生成して書き出す")) { model.autoGenerate(thenExport: true) }
                         .buttonStyle(.borderedProminent)
                 }
             }
-            ParamRow(label: "反復回数＝周期の何倍", value: $model.autoZoom.iterPerPeriod, range: 6...60, digits: 0)
+            ParamRow(label: T("反復回数＝周期の何倍"), value: $model.autoZoom.iterPerPeriod, range: 6...60, digits: 0)
             Text(speedNote)
                 .font(.caption2).foregroundColor(perFrameZoom > 1.15 ? .orange : .secondary)
-            Text("集合の内部に入らないように境界ぞいを追いかけて拡大先を探します。深さと画面サイズを上げるほど書き出しに時間がかかります。")
+            Text(T("集合の内部に入らないように境界ぞいを追いかけて拡大先を探します。深さと画面サイズを上げるほど書き出しに時間がかかります。"))
                 .font(.caption2).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -771,17 +772,17 @@ private struct AnimationSection: View {
     @ViewBuilder private var keyframeList: some View {
         if model.mode != .space {
             if model.keyframes2D.isEmpty {
-                Text("キーフレームなし（2つ以上必要）").font(.caption).foregroundColor(.secondary)
+                Text(T("キーフレームなし（2つ以上必要）")).font(.caption).foregroundColor(.secondary)
             }
             if model.keyframes2D.count > 8 {
                 // 自動生成では数十個になるので一覧は畳む
                 HStack {
-                    Text(String(format: "キーフレーム %d 個（最大 ×%.3g）", model.keyframes2D.count,
+                    Text(String(format: T("キーフレーム %d 個（最大 ×%.3g）"), model.keyframes2D.count,
                                 model.baseRegion.scale / (model.keyframes2D.last?.scale ?? 1)))
                         .font(.caption.monospacedDigit())
                     Spacer()
-                    Button("先頭") { model.region = model.keyframes2D[0] }.buttonStyle(.borderless)
-                    Button("最深部") { if let r = model.keyframes2D.last { model.region = r } }.buttonStyle(.borderless)
+                    Button(T("先頭")) { model.region = model.keyframes2D[0] }.buttonStyle(.borderless)
+                    Button(T("最深部")) { if let r = model.keyframes2D.last { model.region = r } }.buttonStyle(.borderless)
                 }
             }
             ForEach(model.keyframes2D.count > 8 ? [] : Array(model.keyframes2D.enumerated()), id: \.offset) { i, r in
@@ -789,7 +790,7 @@ private struct AnimationSection: View {
                     Text(String(format: "%d: ×%.3g", i + 1, model.baseRegion.scale / r.scale))
                         .font(.caption.monospacedDigit())
                     Spacer()
-                    Button("表示") { model.region = r }.buttonStyle(.borderless)
+                    Button(T("表示")) { model.region = r }.buttonStyle(.borderless)
                     Button {
                         model.keyframes2D.remove(at: i)
                     } label: { Image(systemName: "trash") }
@@ -798,13 +799,13 @@ private struct AnimationSection: View {
             }
         } else {
             if model.keyframes3D.isEmpty {
-                Text("キーフレームなし（2つ以上必要）").font(.caption).foregroundColor(.secondary)
+                Text(T("キーフレームなし（2つ以上必要）")).font(.caption).foregroundColor(.secondary)
             }
             ForEach(Array(model.keyframes3D.enumerated()), id: \.offset) { i, c in
                 HStack {
-                    Text(String(format: "%d: 距離 %.4g", i + 1, c.distance)).font(.caption.monospacedDigit())
+                    Text(String(format: T("%d: 距離 %.4g"), i + 1, c.distance)).font(.caption.monospacedDigit())
                     Spacer()
-                    Button("表示") { model.camera = c }.buttonStyle(.borderless)
+                    Button(T("表示")) { model.camera = c }.buttonStyle(.borderless)
                     Button {
                         model.keyframes3D.remove(at: i)
                     } label: { Image(systemName: "trash") }
@@ -821,15 +822,15 @@ private struct StillExportSection: View {
     @ObservedObject var model: FractalModel
 
     var body: some View {
-        GroupBox("静止画の保存") {
+        GroupBox(T("静止画の保存")) {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("サイズ", selection: $model.stillSize) {
-                    ForEach(ExportSize.allCases) { Text($0.rawValue).tag($0) }
+                Picker(T("サイズ"), selection: $model.stillSize) {
+                    ForEach(ExportSize.allCases) { Text(T($0.rawValue)).tag($0) }
                 }
                 Button {
                     model.saveStillImage()
                 } label: {
-                    Label("PNG で保存", systemImage: "square.and.arrow.down")
+                    Label(T("PNG で保存"), systemImage: "square.and.arrow.down")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -47,7 +47,11 @@ final class NatureModel: ObservableObject {
 
     func filteredPresets(in category: String) -> [NaturePreset] {
         NatureCatalog.all.filter { p in
-            p.category == category && (search.isEmpty || p.name.localizedCaseInsensitiveContains(search))
+            p.category == category
+                && (search.isEmpty
+                    || p.name.localizedCaseInsensitiveContains(search)
+                    // 英語表示のときは訳した名前でも引けるようにする
+                    || T(p.name).localizedCaseInsensitiveContains(search))
         }
     }
 
@@ -154,7 +158,7 @@ final class NatureModel: ObservableObject {
                 guard let self, self.token === tk else { return }
                 if let img { self.image = img }
                 self.isRendering = false
-                self.status = String(format: "プレビュー %d×%d  %.2f秒", w, h, el)
+                self.status = String(format: T("プレビュー %d×%d  %.2f秒"), w, h, el)
             }
         }
     }
@@ -164,14 +168,14 @@ final class NatureModel: ObservableObject {
         guard let url = ImageSaver.chooseURL(defaultName: "\(p.name).png", type: .png) else { return }
         let w = max(16, outputWidth), h = max(16, outputHeight)
         let v = values, pal = palette
-        status = "高解像度で生成中… \(w)×\(h)"
+        status = String(format: T("高解像度で生成中… %d×%d"), w, h)
         isRendering = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let img = NatureRenderer.render(preset: p, values: v, palette: pal, width: w, height: h, token: nil)
             let ok = img.map { ImageSaver.savePNG($0, to: url) } ?? false
             DispatchQueue.main.async {
                 self?.isRendering = false
-                self?.status = ok ? "保存しました: \(url.lastPathComponent)" : "保存に失敗しました"
+                self?.status = ok ? String(format: T("保存しました: %@"), url.lastPathComponent) : T("保存に失敗しました")
             }
         }
     }

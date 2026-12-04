@@ -64,13 +64,13 @@ final class FractalGPU {
                 if let f = lib.makeFunction(name: "perturb_df") {
                     p = try d.makeComputePipelineState(function: f)
                 } else {
-                    err = "カーネル perturb_df が見つかりません"
+                    err = T("カーネル perturb_df が見つかりません")
                 }
             } catch {
                 err = error.localizedDescription
             }
         } else {
-            err = "Metal 対応の GPU が見つかりません"
+            err = T("Metal 対応の GPU が見つかりません")
         }
         pipeline = p
         setupError = err

@@ -275,7 +275,7 @@ struct FractalCanvas: NSViewRepresentable {
         v.onScroll = { p, f in m.zoom(at: p, factor: f) }
         v.onOrbit = { dx, dy in m.orbit(dx: dx, dy: dy) }
         v.onPan = { dx, dy in m.pan(dx: dx, dy: dy) }
-        v.onDragCancelled = { m.statusText = "選択を取り消しました（esc）" }
+        v.onDragCancelled = { m.statusText = T("選択を取り消しました（esc）") }
         return v
     }
 

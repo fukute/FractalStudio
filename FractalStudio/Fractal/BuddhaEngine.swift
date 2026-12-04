@@ -47,7 +47,7 @@ final class BuddhaSession {
     }
 
     var samples: Int64 { fc_bb_samples(ptr) }
-    var methodName: String { fc_bb_method(ptr) == 2 ? "メトロポリス法" : "一様サンプリング" }
+    var methodName: String { fc_bb_method(ptr) == 2 ? T("メトロポリス法") : T("一様サンプリング") }
 
     func image(look s: BuddhaSettings, lut: [RGB]) -> CGImage? {
         var lk = fc_bb_look()
