@@ -303,3 +303,9 @@ FractalStudio/
   Nature/   自然物カタログ(JSON)・UI
   FractalStudio-Bridging-Header.h   Swift から C コアを呼ぶためのヘッダ
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)
+
+Copyright (c) 2026 fukute
