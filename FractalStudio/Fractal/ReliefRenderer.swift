@@ -1,0 +1,417 @@
+import Foundation
+import CoreGraphics
+import simd
+
+/// 2D フラクタルの反復値を高さに変換した地形データ
+final class ReliefData {
+    let gw: Int
+    let gh: Int
+    var height: [Float]
+    var color: [Float]
+    var ao: [Float]
+    var blockMax: [Float]
+    let blockSize = 16
+    let region: Region2D
+
+    init(gw: Int, gh: Int, region: Region2D) {
+        self.gw = gw
+        self.gh = gh
+        self.region = region
+        height = [Float](repeating: 0, count: gw * gh)
+        color = [Float](repeating: 0, count: gw * gh * 3)
+        ao = [Float](repeating: 1, count: gw * gh)
+        blockMax = [Float](repeating: 0, count: Int(fc_hf_block_count(Int32(gw), Int32(gh), 16)))
+    }
+}
+
+enum ReliefRenderer {
+    /// 反復マップと配色から高さ・色を作る
+    static func build(map: IterationMap, packedColors: [UInt32], settings r: ReliefSettings, region: Region2D,
+                      lut: [RGB], tintRange: Float = 1,
+                      contours: Int = 0, contourStrength: Double = 0, lineScale: Float = 1) -> ReliefData {
+        let gw = map.width, gh = map.height
+        let d = ReliefData(gw: gw, gh: gh, region: region)
+        let vals = map.values
+        // 外側の値の分布（間引いた標本）
+        var samples: [Float] = []
+        samples.reserveCapacity(65536)
+        let stride = max(1, (gw * gh) / 65536)
+        var i = 0
+        while i < gw * gh {
+            let v = vals[i]
+            if v >= 0 { samples.append(v) }
+            i += stride
+        }
+        samples.sort()
+        func q(_ p: Double) -> Float { samples.isEmpty ? 1 : samples[min(samples.count - 1, Int(Double(samples.count - 1) * p))] }
+        let vmin = samples.first ?? 0
+        let p90 = max(vmin + 1e-3, q(0.90))
+        let p995 = max(vmin + 1e-3, q(0.995))
+        let interior = Float(r.interior)
+        let steep = Float(max(0.1, r.steepness))
+        var h = [Float](repeating: 0, count: gw * gh)
+        switch r.mapping {
+        case .potential:
+            // ポテンシャル G = log|z|/2^n に基づく高さ 1 - G^k（境界に近いほど高く、上は細かな凹凸の台地になる）
+            let den = logf(1 + (p90 - vmin))
+            let top = 1 - expf(-steep * logf(1 + (p995 - vmin) * 4) / den)
+            for k in 0..<(gw * gh) {
+                let v = vals[k]
+                if v < 0 { h[k] = interior; continue }
+                let x = logf(1 + max(0, v - vmin)) / den
+                var t = (1 - expf(-steep * x)) / max(1e-3, top)
+                t = min(1, max(0, t))
+                h[k] = r.invert ? 1 - t : t
+            }
+        case .distance:
+            // 距離推定：d ≈ 1 / (ln2·|∇ν|)（セル単位）。境界に近いほど高い
+            var dist = [Float](repeating: 0, count: gw * gh)
+            for y in 0..<gh {
+                for x in 0..<gw {
+                    let k = y * gw + x
+                    let v = vals[k]
+                    if v < 0 { dist[k] = 0; continue }
+                    func at(_ xx: Int, _ yy: Int) -> Float {
+                        let u = vals[min(gh - 1, max(0, yy)) * gw + min(gw - 1, max(0, xx))]
+                        return u < 0 ? v + 8 : u
+                    }
+                    let gx = (at(x + 1, y) - at(x - 1, y)) * 0.5, gy = (at(x, y + 1) - at(x, y - 1)) * 0.5
+                    dist[k] = 1 / (0.693147 * max(1e-5, sqrtf(gx * gx + gy * gy)))
+                }
+            }
+            var ds = Swift.stride(from: 0, to: dist.count, by: max(1, dist.count / 65536)).map { dist[$0] }
+            ds.sort()
+            let dref = max(1, ds.isEmpty ? 1 : ds[Int(Double(ds.count - 1) * 0.9)])
+            let lref = logf(1 + dref)
+            for k in 0..<(gw * gh) {
+                if vals[k] < 0 { h[k] = interior; continue }
+                var t = 1 - min(1, logf(1 + dist[k]) / lref)
+                t = powf(t, 1 / steep * 2.2)
+                h[k] = r.invert ? 1 - t : t
+            }
+        default:
+            // 上位 0.5% を基準にし、それより上は対数で緩やかに伸ばして最大で割る（頭打ちで平らにならない）
+            let span = max(1e-3, p995 - vmin)
+            var xmax: Float = 1
+            for k in 0..<(gw * gh) where vals[k] >= 0 {
+                var x = (vals[k] - vmin) / span
+                if x > 1 { x = 1 + 0.35 * logf(x) }
+                if x > xmax { xmax = x }
+            }
+            for k in 0..<(gw * gh) {
+                let v = vals[k]
+                if v < 0 { h[k] = interior; continue }
+                var x = max(0, (v - vmin) / span)
+                if x > 1 { x = 1 + 0.35 * logf(x) }
+                x /= xmax
+                var t: Float
+                switch r.mapping {
+                case .linear: t = x
+                case .log: t = logf(1 + x * 30) / logf(31)
+                case .sqrt: t = sqrtf(x)
+                default: t = 1 - expf(-x * 2.5 * steep / 2.2)
+                }
+                t = min(1, max(0, t))
+                h[k] = r.invert ? 1 - t : t
+            }
+        }
+        // 色付けは尖りを抑える前の高さで（色の境目が変わらないように）
+        let hTint = h
+        // 尖りの抑制：3×3 の中央値に近づける（針のような1点だけの突起を消す）
+        if r.despike > 0 {
+            let passes = 1 + Int(r.despike * 2.5)
+            let a = Float(min(1, r.despike * 1.2))
+            for _ in 0..<passes { h = medianBlend(h, gw, gh, a) }
+        }
+        // 傾斜の上限：周りより突き出た点を「周りの最低値＋上限」までに抑える
+        if r.maxSlope > 0 {
+            let worldW: Float = 2
+            let d = Float(r.maxSlope) * (worldW / Float(gw)) / max(0.01, Float(r.heightScale))
+            for _ in 0..<6 { h = limitPeaks(h, gw, gh, d) }
+        }
+        // 頂上を丸める：高い所ほど高低差を圧縮
+        if r.topRound > 0 {
+            // 膝より上の高低差を縮める（中ほどの高さは持ち上げない）
+            let knee: Float = 0.6, c = Float(r.topRound)
+            for q in 0..<h.count where h[q] > knee {
+                let t = (h[q] - knee) / (1 - knee)
+                let soft = t / (1 + c * 3 * t) * (1 + c * 3) * 0.5 + t * 0.5   // なだらかに
+                h[q] = knee + (1 - knee) * min(t, soft) * (1 - 0.7 * c)
+            }
+        }
+        // 平滑化
+        if r.smoothing > 0 { h = boxBlur(h, gw, gh, r.smoothing) }
+        if r.terraces > 0 {
+            let k = Float(r.terraces)
+            for q in 0..<h.count { h[q] = floorf(h[q] * k) / k }
+        }
+        // 色（線形 RGB）
+        var col = [Float](repeating: 0, count: gw * gh * 3)
+        let tint = Float(r.heightTint)
+        let wireStep = r.wireframe > 0 ? max(2, gw / r.wireframe) : 0
+        for k in 0..<(gw * gh) {
+            let p = packedColors[k]
+            var c = RGB(Float(p & 0xFF) / 255, Float((p >> 8) & 0xFF) / 255, Float((p >> 16) & 0xFF) / 255)
+            if tint > 0 && !lut.isEmpty {
+                let li = min(lut.count - 1, max(0, Int(hTint[k] * tintRange * Float(lut.count - 1))))
+                c = c.mix(lut[li], tint)
+            }
+            var l = c.linear
+            if wireStep > 0 {
+                let x = k % gw, y = k / gw
+                if x % wireStep == 0 || y % wireStep == 0 { l = RGB(l.r * 0.25, l.g * 0.25, l.b * 0.25) }
+            }
+            col[3 * k] = l.r
+            col[3 * k + 1] = l.g
+            col[3 * k + 2] = l.b
+        }
+        // 柱状化：ブロック単位で平均
+        if r.columns && r.columnSize > 1 {
+            let bs = r.columnSize
+            var by = 0
+            while by < gh {
+                var bx = 0
+                while bx < gw {
+                    var sh: Float = 0, sr: Float = 0, sg: Float = 0, sb: Float = 0, cnt: Float = 0
+                    for y in by..<min(gh, by + bs) {
+                        for x in bx..<min(gw, bx + bs) {
+                            let k = y * gw + x
+                            sh += h[k]; sr += col[3 * k]; sg += col[3 * k + 1]; sb += col[3 * k + 2]; cnt += 1
+                        }
+                    }
+                    let gap = Float(r.columnGap)
+                    for y in by..<min(gh, by + bs) {
+                        for x in bx..<min(gw, bx + bs) {
+                            let k = y * gw + x
+                            // 柱の間に溝を作る
+                            let edge = (x == bx || y == by) && gap > 0
+                            h[k] = edge ? sh / cnt * (1 - gap) : sh / cnt
+                            col[3 * k] = sr / cnt; col[3 * k + 1] = sg / cnt; col[3 * k + 2] = sb / cnt
+                        }
+                    }
+                    bx += bs
+                }
+                by += bs
+            }
+        }
+        // 等高線：地形の高さに沿って線を引く。
+        // 色付け（高さで色付け）の後に掛けるので、その設定で線が消えることがない
+        if contours > 0 && contourStrength > 0.001 {
+            let n = Float(contours)
+            let lw = max(1, lineScale)
+            let cS = Float(min(1, max(0, contourStrength)))
+            for y in 0..<gh {
+                let ym = max(0, y - 1) * gw, yp = min(gh - 1, y + 1) * gw, yc = y * gw
+                for x in 0..<gw {
+                    let k = yc + x
+                    if vals[k] < 0 { continue }          // 集合の内部には線を引かない
+                    let gx = (h[yc + min(gw - 1, x + 1)] - h[yc + max(0, x - 1)]) * 0.5
+                    let gy = (h[yp + x] - h[ym + x]) * 0.5
+                    let grad = sqrtf(gx * gx + gy * gy)
+                    // 線の間隔（格子セル）。線幅の1.5倍より詰まったら引かない（全面が暗くなるのを防ぐ）
+                    let spacing = 1 / max(1e-6, grad * n)
+                    let fade = min(1, max(0, (spacing - 1.5 * lw) / (2 * lw)))
+                    if fade <= 0 { continue }
+                    let f = h[k] * n - floorf(h[k] * n)
+                    let d2 = min(f, 1 - f) * spacing
+                    if d2 >= lw { continue }
+                    let mul = 1 - cS * fade * (1 - d2 / lw)
+                    col[3 * k] *= mul
+                    col[3 * k + 1] *= mul
+                    col[3 * k + 2] *= mul
+                }
+            }
+        }
+        d.height = h
+        d.color = col
+        d.height.withUnsafeBufferPointer { hb in
+            d.blockMax.withUnsafeMutableBufferPointer { bb in
+                fc_hf_build_blocks(Int32(gw), Int32(gh), hb.baseAddress, Int32(d.blockSize), bb.baseAddress)
+            }
+            d.ao.withUnsafeMutableBufferPointer { ab in
+                fc_hf_compute_ao(Int32(gw), Int32(gh), hb.baseAddress, Float(r.heightScale), Float(r.ao), ab.baseAddress)
+            }
+        }
+        return d
+    }
+
+    /// 3×3 中央値との混合
+    static func medianBlend(_ src: [Float], _ w: Int, _ h: Int, _ a: Float) -> [Float] {
+        var out = src
+        src.withUnsafeBufferPointer { sb in
+            out.withUnsafeMutableBufferPointer { ob in
+                guard let sp = sb.baseAddress, let op = ob.baseAddress else { return }
+                DispatchQueue.concurrentPerform(iterations: h) { y in
+                    var buf = [Float](repeating: 0, count: 9)
+                    for x in 0..<w {
+                        var n = 0
+                        for dy in -1...1 {
+                            let yy = min(h - 1, max(0, y + dy))
+                            for dx in -1...1 {
+                                let xx = min(w - 1, max(0, x + dx))
+                                buf[n] = sp[yy * w + xx]; n += 1
+                            }
+                        }
+                        buf.sort()
+                        let v = sp[y * w + x]
+                        op[y * w + x] = v + (buf[4] - v) * a
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /// 周囲8点の最小値 + d を超える点を下げる
+    static func limitPeaks(_ src: [Float], _ w: Int, _ h: Int, _ d: Float) -> [Float] {
+        var out = src
+        src.withUnsafeBufferPointer { sb in
+            out.withUnsafeMutableBufferPointer { ob in
+                guard let sp = sb.baseAddress, let op = ob.baseAddress else { return }
+                DispatchQueue.concurrentPerform(iterations: h) { y in
+                    for x in 0..<w {
+                        var mn = Float.greatestFiniteMagnitude
+                        for dy in -1...1 {
+                            let yy = y + dy
+                            if yy < 0 || yy >= h { continue }
+                            for dx in -1...1 {
+                                let xx = x + dx
+                                if (dx == 0 && dy == 0) || xx < 0 || xx >= w { continue }
+                                mn = min(mn, sp[yy * w + xx])
+                            }
+                        }
+                        let k = y * w + x
+                        if sp[k] > mn + d { op[k] = mn + d }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    static func boxBlur(_ src: [Float], _ w: Int, _ h: Int, _ r: Int) -> [Float] {
+        var a = src
+        var b = src
+        for _ in 0..<2 {
+            for y in 0..<h {
+                var acc: Float = 0
+                for k in -r...r { acc += a[y * w + min(w - 1, max(0, k))] }
+                for x in 0..<w {
+                    b[y * w + x] = acc / Float(2 * r + 1)
+                    acc += a[y * w + min(w - 1, x + r + 1)] - a[y * w + max(0, x - r)]
+                }
+            }
+            for x in 0..<w {
+                var acc: Float = 0
+                for k in -r...r { acc += b[min(h - 1, max(0, k)) * w + x] }
+                for y in 0..<h {
+                    a[y * w + x] = acc / Float(2 * r + 1)
+                    acc += b[min(h - 1, y + r + 1) * w + x] - b[max(0, y - r) * w + x]
+                }
+            }
+        }
+        return a
+    }
+
+    static func makeParams(_ d: ReliefData, settings r: ReliefSettings, camera cam: Camera3D) -> fc_hf_params {
+        var p = fc_hf_params()
+        p.gw = Int32(d.gw)
+        p.gh = Int32(d.gh)
+        p.blockSize = Int32(d.blockSize)
+        p.heightScale = Float(r.heightScale)
+        p.columns = r.columns ? 1 : 0
+        let b = cam.basis()
+        p.camPos = (Float(b.pos.x), Float(b.pos.y), Float(b.pos.z))
+        p.camFwd = (Float(b.fwd.x), Float(b.fwd.y), Float(b.fwd.z))
+        p.camRight = (Float(b.right.x), Float(b.right.y), Float(b.right.z))
+        p.camUp = (Float(b.up.x), Float(b.up.y), Float(b.up.z))
+        p.tanHalf = Float(tan(cam.fov * .pi / 360))
+        let az = r.lightAzimuth * .pi / 180, el = r.lightElevation * .pi / 180
+        let L = simd_normalize(SIMD3<Double>(cos(el) * sin(az), sin(el), cos(el) * cos(az)))
+        p.light = (Float(L.x), Float(L.y), Float(L.z))
+        p.sunColor = (1.0, 0.96, 0.88)
+        p.ambient = 0.55
+        p.diffuse = 1.0
+        p.specular = Float(r.specular)
+        p.shininess = Float(r.shininess)
+        p.normalEps = Float(0.5 + r.shadeSoftness * 3.5)
+        p.shadows = r.shadows ? 1 : 0
+        p.fogDensity = Float(r.fog) / Float(max(0.05, cam.distance))
+        let top = r.bgTop.linear, bot = r.bgBottom.linear
+        p.fogColor = (bot.r, bot.g, bot.b)
+        p.bgTop = (top.r, top.g, top.b)
+        p.bgBottom = (bot.r, bot.g, bot.b)
+        p.sunGlow = 0
+        p.waterOn = r.water ? 1 : 0
+        p.waterLevel = Float(r.waterLevel)
+        p.waterDeep = (0.01, 0.05, 0.12)
+        p.waterShallow = (0.05, 0.25, 0.35)
+        p.sideDarken = 0.3
+        p.supersample = r.supersample ? 2 : 1
+        return p
+    }
+
+    /// 描画（行並列）
+    static func render(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
+                       token: CancelToken?) -> CGImage? {
+        var out = [UInt32](repeating: 0xFF00_0000, count: W * H)
+        let base = makeParams(d, settings: r, camera: camera)
+        d.height.withUnsafeBufferPointer { hb in
+            d.color.withUnsafeBufferPointer { cb in
+                d.ao.withUnsafeBufferPointer { ab in
+                    d.blockMax.withUnsafeBufferPointer { bb in
+                        out.withUnsafeMutableBufferPointer { ob in
+                            guard let op = ob.baseAddress else { return }
+                            var p = base
+                            p.height = hb.baseAddress
+                            p.color = cb.baseAddress
+                            p.ao = ab.baseAddress
+                            p.blockMax = bb.baseAddress
+                            let pp = p
+                            DispatchQueue.concurrentPerform(iterations: H) { y in
+                                if let token, token.isCancelled { return }
+                                var local = pp
+                                fc_hf_render_rows(&local, Int32(W), Int32(H), Int32(y), Int32(y + 1), op + y * W)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let token, token.isCancelled { return nil }
+        return makeCGImage(out, W, H)
+    }
+
+    /// 画面上の点に当たる地形の位置（ワールド座標）
+    static func pick(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
+                     u: Double, v: Double) -> SIMD3<Double>? {
+        var t: Float = -1
+        let base = makeParams(d, settings: r, camera: camera)
+        d.height.withUnsafeBufferPointer { hb in
+            d.color.withUnsafeBufferPointer { cb in
+                d.blockMax.withUnsafeBufferPointer { bb in
+                    var p = base
+                    p.height = hb.baseAddress
+                    p.color = cb.baseAddress
+                    p.blockMax = bb.baseAddress
+                    t = fc_hf_pick(&p, Int32(W), Int32(H), Float(u), Float(v))
+                }
+            }
+        }
+        guard t > 0 else { return nil }
+        let dir = camera.rayDirection(u: u, v: v, aspect: Double(W) / Double(H))
+        return camera.position + dir * Double(t)
+    }
+
+    /// ワールド座標 (x, z) → 2D の複素平面上の位置（中心からのずれ）
+    static func worldToComplexOffset(_ d: ReliefData, x: Double, z: Double) -> (dx: Double, dy: Double) {
+        let A = Double(d.gw) / Double(d.gh)
+        let u = (x / A + 1) / 2, v = (z + 1) / 2
+        let spanY = d.region.scale * Double(d.gh) / Double(d.gw)
+        return ((u - 0.5) * d.region.scale, (0.5 - v) * spanY)
+    }
+
+    static var defaultCamera: Camera3D {
+        Camera3D(tx: 0, ty: 0, tz: 0.05, distance: 2.5, yaw: 0, pitch: 0.62, fov: 45)
+    }
+}

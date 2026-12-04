@@ -1,0 +1,1577 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import simd
+
+/// 2D（数式）／高低差／3D フラクタル画面の状態とレンダリング制御
+final class FractalModel: ObservableObject {
+    // MARK: 設定
+    @Published var mode: FractalDimensionMode = .plane {
+        didSet { if mode != oldValue { mapDirty = true; scheduleRender() } }
+    }
+    @Published var settings2D = Settings2D() {
+        didSet { if settings2D != oldValue { formulaChanged() } }
+    }
+    @Published var region = Region2D(-0.6, 0, 3.6) {
+        didSet { if region != oldValue { mapDirty = true; scheduleRender() } }
+    }
+    @Published var baseRegion = Region2D(-0.6, 0, 3.6)
+    @Published var colors = ColorSettings() {
+        didSet { if colors != oldValue { colorsChanged() } }
+    }
+    @Published var gradient = GradientPalette.presets[0] {
+        didSet { if gradient != oldValue { colorsChanged() } }
+    }
+    @Published var relief = ReliefSettings() {
+        didSet { if relief != oldValue { reliefChanged(old: oldValue) } }
+    }
+    @Published var reliefCamera = ReliefRenderer.defaultCamera {
+        didSet { if reliefCamera != oldValue { scheduleRender() } }
+    }
+    @Published var settings3D = Settings3D() {
+        didSet { if settings3D != oldValue { scheduleRender() } }
+    }
+    @Published var camera = Fractal3DType.mandelbulb.defaultCamera {
+        didSet { if camera != oldValue { scheduleRender() } }
+    }
+
+    // MARK: 出力・状態
+    @Published var buddha = BuddhaSettings() {
+        didSet { if buddha != oldValue { buddhaChanged(old: oldValue) } }
+    }
+    @Published var image: CGImage?
+    @Published var isRendering = false
+    @Published var statusText = ""
+    @Published var formulaError = ""
+    @Published var methodText = ""
+    @Published var gpuCompareNote = ""
+    @Published var keyframes2D: [Region2D] = []
+    @Published var keyframes3D: [Camera3D] = []
+    @Published var autoKeyframe = false
+    @Published var anim = AnimationSettings()
+    @Published var autoZoom = AutoZoomSettings()
+    /// 拡大先を探している間の進み具合
+    @Published var searchProgress: Double?
+    /// 書き出し中のコマ（画面に出して進み具合を目で見る）
+    @Published var exportPreview: CGImage?
+    @Published var exportProgress: Double?
+    @Published var stillSize: ExportSize = .fhd
+    let metalAvailable = Renderer3D.shared.isAvailable
+
+    private(set) var viewPixelSize = CGSize(width: 1000, height: 700)
+    private var lastMap: IterationMap?
+    private var reliefData: ReliefData?
+    private var mapDirty = true
+    private var reliefDirty = true
+    private var lastDepth: (values: [Float], w: Int, h: Int)?
+    private var token: CancelToken?
+    private var exportToken: CancelToken?
+    private var renderWork: DispatchWorkItem?
+    private let renderQueue = DispatchQueue(label: "fractal.render", qos: .userInitiated)
+    private var buddhaSession: BuddhaSession?
+    private var history2D: [Region2D] = []
+    private var history3D: [Camera3D] = []
+    private var interacting = false
+    private var interactionEnd: DispatchWorkItem?
+
+    init() {
+        scheduleRender()
+    }
+
+    // MARK: - 数式・種類
+
+    func applyPreset(_ p: FormulaPreset) {
+        var s = settings2D
+        s.formula = p.formula
+        s.z0 = p.z0
+        s.julia = p.julia
+        s.cRe = p.c.0
+        s.cIm = p.c.1
+        s.convergence = p.convergence
+        s.bailout = p.bailout
+        s.maxIter = p.maxIter
+        history2D.removeAll()
+        baseRegion = p.region
+        settings2D = s
+        region = p.region
+    }
+
+    private func formulaChanged() {
+        var err = ""
+        if FormulaEngine.compiled(settings2D, error: &err) == nil {
+            formulaError = err
+            return
+        }
+        formulaError = ""
+        mapDirty = true
+        scheduleRender()
+    }
+
+    func selectType3D(_ t: Fractal3DType) {
+        var s = settings3D
+        s.type = t
+        s.maxIter = t.defaultIter
+        s.colorDensity = t == .mandelbox ? 0.5 : 2.0
+        settings3D = s
+        history3D.removeAll()
+        camera = t.defaultCamera
+    }
+
+    func resetView() {
+        switch mode {
+        case .plane, .buddha:
+            pushHistory()
+            region = baseRegion
+        case .relief:
+            reliefCamera = ReliefRenderer.defaultCamera
+        case .space:
+            pushHistory()
+            camera = settings3D.type.defaultCamera
+        }
+    }
+
+    func undoView() {
+        if mode == .space { if let c = history3D.popLast() { camera = c } }
+        else if let r = history2D.popLast() { region = r }
+    }
+
+    var canUndo: Bool { mode == .space ? !history3D.isEmpty : !history2D.isEmpty }
+
+    private func pushHistory() {
+        if mode == .space {
+            history3D.append(camera)
+            if history3D.count > 300 { history3D.removeFirst() }
+        } else {
+            history2D.append(region)
+            if history2D.count > 300 { history2D.removeFirst() }
+        }
+    }
+
+    // MARK: - キャンバス操作
+
+    private var resizeWork: DispatchWorkItem?
+
+    /// 描画領域の大きさが変わったとき。サイズが落ち着いてから描き直す（チラつき防止）
+    func viewResized(_ size: CGSize) {
+        let w = max(16, size.width.rounded()), h = max(16, size.height.rounded())
+        if abs(w - viewPixelSize.width) < 2 && abs(h - viewPixelSize.height) < 2 { return }
+        let first = viewPixelSize.width <= 16
+        viewPixelSize = CGSize(width: w, height: h)
+        resizeWork?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.mapDirty = true
+            self.scheduleRender()
+        }
+        resizeWork = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + (first ? 0.01 : 0.3), execute: item)
+    }
+
+    // MARK: - 画面上のズーム（スライダ・±ボタン）
+
+    /// 拡大率の常用対数
+    var zoomExponent: Double {
+        get {
+            switch mode {
+            case .space:
+                return log10(max(1e-300, settings3D.type.defaultCamera.distance / max(1e-300, camera.distance)))
+            default:
+                return log10(max(1e-300, baseRegion.scale / max(1e-300, region.scale)))
+            }
+        }
+        set {
+            let v = min(max(newValue, zoomRange.lowerBound), zoomRange.upperBound)
+            switch mode {
+            case .space:
+                var c = camera
+                c.distance = settings3D.type.defaultCamera.distance / pow(10, v)
+                camera = c
+            default:
+                var r = region
+                r.scale = baseRegion.scale / pow(10, v)
+                region = r
+            }
+        }
+    }
+
+    /// 到達できる深さ（計算方式による）
+    var zoomRange: ClosedRange<Double> {
+        switch mode {
+        case .space: return -1...8
+        case .buddha: return -1...10
+        default:
+            var err = ""
+            let pert = FormulaEngine.compiled(settings2D, error: &err)?.perturbable ?? false
+            return -1...(pert ? 300.0 : 28.0)
+        }
+    }
+
+    /// スライダで動かしている途中の値（離すまで計算しない）
+    @Published var sliderZoom: Double?
+    private var frozenSliderRange: ClosedRange<Double>?
+
+    var zoomSliderValue: Double {
+        get { sliderZoom ?? zoomExponent }
+        set { sliderZoom = min(max(newValue, zoomSliderRange.lowerBound), zoomSliderRange.upperBound) }
+    }
+
+    /// スライダの範囲：今の拡大率の前後 ±8 桁（ドラッグ中は固定）
+    var zoomSliderRange: ClosedRange<Double> {
+        if let r = frozenSliderRange { return r }
+        let cur = zoomExponent, full = zoomRange
+        let lo = max(full.lowerBound, cur - 8), hi = min(full.upperBound, max(cur + 8, lo + 1))
+        return lo...hi
+    }
+
+    /// ドラッグ中の画面上の拡大（計算せずに今の画像を拡大・縮小して見せる）
+    var displayZoom: Double {
+        var z = pendingZoom
+        if let s = sliderZoom { z *= pow(10, s - zoomExponent) }
+        return min(64, max(1.0 / 64, z))
+    }
+
+    /// ホイールでの拡大のうち、まだ計算に反映していない分
+    @Published var pendingZoom: Double = 1
+    private var wheelWork: DispatchWorkItem?
+
+    private var zoomExponentRaw: Double { log10(max(1e-300, baseRegion.scale / max(1e-300, region.scale))) }
+
+    var zoomLabel: String {
+        let e = sliderZoom ?? zoomExponent
+        if e < 4 { return String(format: "×%.3g", pow(10, e)) }
+        return String(format: "×10^%.1f", e)
+    }
+
+    /// ボタンでの拡大縮小（factor < 1 で拡大）。画面中央を中心に
+    func zoomStep(_ factor: Double) {
+        pushHistory()
+        switch mode {
+        case .space:
+            camera.distance = max(1e-9, camera.distance * factor)
+        default:
+            var r = region
+            r.scale = region.scale * factor
+            region = r
+        }
+    }
+
+    func zoomSliderEditing(_ editing: Bool) {
+        // 画面の更新中に呼ばれることがあるので、次の周回で処理する（"Publishing changes from within view updates" の警告対策）
+        DispatchQueue.main.async { [weak self] in self?.applySliderEditing(editing) }
+    }
+
+    private func applySliderEditing(_ editing: Bool) {
+        if editing {
+            frozenSliderRange = zoomSliderRange
+            sliderZoom = zoomExponent
+        } else {
+            if let v = sliderZoom, abs(v - zoomExponent) > 1e-6 {
+                pushHistory()
+                zoomExponent = v
+            }
+            sliderZoom = nil
+            frozenSliderRange = nil
+        }
+    }
+
+    private var aspectHW: Double { Double(viewPixelSize.height / max(1, viewPixelSize.width)) }
+
+    /// 正規化画面座標 → 中心からのずれ（複素平面）
+    private func offsetAt(_ n: CGPoint) -> (dx: Double, dy: Double) {
+        ((Double(n.x) - 0.5) * region.scale, (0.5 - Double(n.y)) * region.scale * aspectHW)
+    }
+
+    private func shifted(_ r: Region2D, dx: Double, dy: Double, scale: Double) -> Region2D {
+        var n = r
+        n.scale = scale
+        let dg = n.digits
+        n.cx = BigNum.offset(r.cx, dx, digits: dg)
+        n.cy = BigNum.offset(r.cy, dy, digits: dg)
+        return n
+    }
+
+    func zoom(toNormalizedRect r: CGRect) {
+        let frac = Double(max(r.width, r.height))
+        guard frac > 0.0005 else { return }
+        switch mode {
+        case .plane, .buddha:
+            if autoKeyframe && keyframes2D.isEmpty { keyframes2D.append(region) }
+            pushHistory()
+            let o = offsetAt(CGPoint(x: r.midX, y: r.midY))
+            region = shifted(region, dx: o.dx, dy: o.dy, scale: region.scale * frac)
+            if autoKeyframe { keyframes2D.append(region) }
+        case .relief:
+            // 地形上の選択範囲 → 2D の表示範囲を拡大
+            guard let d = reliefData,
+                  let hit = ReliefRenderer.pick(d, settings: relief, camera: reliefCamera, width: Int(viewPixelSize.width / 2),
+                                                height: Int(viewPixelSize.height / 2), u: Double(r.midX), v: Double(r.midY)) else { return }
+            let o = ReliefRenderer.worldToComplexOffset(d, x: hit.x, z: hit.z)
+            if autoKeyframe && keyframes2D.isEmpty { keyframes2D.append(region) }
+            pushHistory()
+            region = shifted(d.region, dx: o.dx, dy: o.dy, scale: d.region.scale * frac * 1.5)
+            if autoKeyframe { keyframes2D.append(region) }
+        case .space:
+            if autoKeyframe && keyframes3D.isEmpty { keyframes3D.append(camera) }
+            pushHistory()
+            zoom3D(center: CGPoint(x: r.midX, y: r.midY), fraction: frac)
+            if autoKeyframe { keyframes3D.append(camera) }
+        }
+    }
+
+    func zoom(at point: CGPoint, factor: Double) {
+        switch mode {
+        case .plane, .buddha:
+            let o = offsetAt(point)
+            region = shifted(region, dx: o.dx * (1 - factor), dy: o.dy * (1 - factor), scale: region.scale * factor)
+        case .relief:
+            // 高低差：カメラを近づけるのではなく複素平面の範囲を狭めて計算し直す（拡大しても細部が出る）。
+            // ホイールを回している間は今の画像を拡大して見せ、止まったら計算する
+            pendingZoom = min(1e6, max(1e-6, pendingZoom / factor))
+            wheelWork?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                let z = self.pendingZoom
+                self.pendingZoom = 1
+                if abs(z - 1) > 1e-3 {
+                    var r = self.region
+                    r.scale = self.region.scale / z
+                    self.region = r
+                }
+            }
+            wheelWork = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: item)
+        case .space:
+            camera.distance = max(1e-6, camera.distance * factor)
+        }
+    }
+
+    /// ダブルクリック：高低差ではその地点を中心に 2 倍に拡大（計算し直す）
+    func doubleClick(at point: CGPoint) {
+        guard mode == .relief else { return }
+        let s = 1.0 / 3.0     // 範囲選択の拡大は 選択幅×1.5 なので、1/3 で 2 倍
+        zoom(toNormalizedRect: CGRect(x: Double(point.x) - s / 2, y: Double(point.y) - s / 2, width: s, height: s))
+    }
+
+    func click(at point: CGPoint, modifiers: NSEvent.ModifierFlags) {
+        switch mode {
+        case .plane, .buddha:
+            if modifiers.contains(.option) { pickJulia(at: point); return }
+            pushHistory()
+            zoom(at: point, factor: modifiers.contains(.shift) ? 2.0 : 0.5)
+        case .relief:
+            if modifiers.contains(.option), let d = reliefData,
+               let hit = ReliefRenderer.pick(d, settings: relief, camera: reliefCamera, width: Int(viewPixelSize.width / 2),
+                                             height: Int(viewPixelSize.height / 2), u: Double(point.x), v: Double(point.y)) {
+                retarget(&reliefCamera, to: hit)
+            }
+        case .space:
+            if modifiers.contains(.option), let hit = hitPoint(at: point) {
+                pushHistory()
+                retarget(&camera, to: hit)
+            }
+        }
+    }
+
+    private func retarget(_ cam: inout Camera3D, to hit: SIMD3<Double>) {
+        let pos = cam.position
+        var c = cam
+        c.target = hit
+        c.distance = max(1e-6, simd_length(pos - hit))
+        let u = simd_normalize(pos - hit)
+        c.pitch = asin(max(-1, min(1, u.y)))
+        c.yaw = atan2(u.x, u.z)
+        cam = c
+    }
+
+    func rightClick(at point: CGPoint) {
+        switch mode {
+        case .plane, .buddha:
+            pushHistory()
+            zoom(at: point, factor: 2.0)
+        case .relief:
+            pushHistory()
+            var r = region
+            r.scale = region.scale * 2
+            region = r
+        case .space: camera.distance *= 1.6
+        }
+    }
+
+    func pan(dx: CGFloat, dy: CGFloat) {
+        switch mode {
+        case .plane, .buddha:
+            region = shifted(region, dx: -Double(dx) * region.scale, dy: Double(dy) * region.scale * aspectHW, scale: region.scale)
+        case .relief:
+            beginInteraction()
+            panCamera(&reliefCamera, dx: dx, dy: dy)
+        case .space:
+            panCamera(&camera, dx: dx, dy: dy)
+        }
+    }
+
+    private func panCamera(_ cam: inout Camera3D, dx: CGFloat, dy: CGFloat) {
+        let b = cam.basis()
+        let k = cam.distance * tan(cam.fov * .pi / 360) * 2
+        cam.target = cam.target - b.right * (Double(dx) * k / aspectHW) + b.up * (Double(dy) * k)
+    }
+
+    func orbit(dx: CGFloat, dy: CGFloat) {
+        if mode == .relief {
+            beginInteraction()
+            reliefCamera.yaw -= Double(dx) * 0.008
+            reliefCamera.pitch = max(0.03, min(1.55, reliefCamera.pitch + Double(dy) * 0.008))
+        } else {
+            camera.yaw -= Double(dx) * 0.008
+            camera.pitch = max(-1.55, min(1.55, camera.pitch + Double(dy) * 0.008))
+        }
+    }
+
+    /// ドラッグ中は低解像度で描く
+    private func beginInteraction() {
+        interacting = true
+        interactionEnd?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            self?.interacting = false
+            self?.scheduleRender()
+        }
+        interactionEnd = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+    }
+
+    private func pickJulia(at point: CGPoint) {
+        guard !settings2D.julia else { return }
+        let o = offsetAt(point)
+        let x = region.cxDouble + o.dx, y = region.cyDouble + o.dy
+        var s = settings2D
+        s.julia = true
+        s.cRe = x
+        s.cIm = y
+        s.z0 = "0"
+        history2D.removeAll()
+        settings2D = s
+        baseRegion = Region2D(0, 0, 3.6)
+        region = baseRegion
+        statusText = String(format: "ジュリア集合 c = %.8f %+.8fi", x, y)
+    }
+
+    private func hitPoint(at n: CGPoint) -> SIMD3<Double>? {
+        guard let d = lastDepth else { return nil }
+        let aspect = Double(d.w) / Double(d.h)
+        let cx = Int(Double(n.x) * Double(d.w)), cy = Int(Double(n.y) * Double(d.h))
+        var best: (t: Double, ox: Int, oy: Int)? = nil
+        let rad = max(2, d.w / 100)
+        for oy in -rad...rad {
+            for ox in -rad...rad {
+                let x = cx + ox, y = cy + oy
+                guard x >= 0, y >= 0, x < d.w, y < d.h else { continue }
+                let t = Double(d.values[y * d.w + x])
+                if t > 0 {
+                    if let b = best, b.ox * b.ox + b.oy * b.oy <= ox * ox + oy * oy { continue }
+                    best = (t, ox, oy)
+                }
+            }
+        }
+        guard let b = best else { return nil }
+        let u = (Double(cx + b.ox) + 0.5) / Double(d.w), v = (Double(cy + b.oy) + 0.5) / Double(d.h)
+        return camera.position + camera.rayDirection(u: u, v: v, aspect: aspect) * b.t
+    }
+
+    private func zoom3D(center: CGPoint, fraction: Double) {
+        if let hit = hitPoint(at: center) {
+            let pos = camera.position
+            let dist = simd_length(hit - pos)
+            let u = simd_normalize(pos - hit)
+            var c = camera
+            c.target = hit
+            c.distance = max(1e-6, dist * fraction)
+            c.pitch = asin(max(-1, min(1, u.y)))
+            c.yaw = atan2(u.x, u.z)
+            camera = c
+        } else {
+            camera.distance = max(1e-6, camera.distance * fraction)
+        }
+    }
+
+    // MARK: - レンダリング
+
+    func scheduleRender() {
+        renderWork?.cancel()
+        let item = DispatchWorkItem { [weak self] in self?.startRender() }
+        renderWork = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03, execute: item)
+    }
+
+    private func colorsChanged() {
+        if mode == .buddha { retoneBuddha(); return }
+        reliefDirty = true
+        // 軌道統計を使う着色方式に変えたときは反復計算からやり直す
+        if let m = lastMap, m.orbitKey != colors.orbitKey, colors.method.orbitStat != 0 || m.orbitKey != [0] {
+            mapDirty = true
+        }
+        if mode == .plane, let map = lastMap, !isRendering, !mapDirty {
+            let c = colors, lut = gradient.lut(1024)
+            let tk = token
+            renderQueue.async { [weak self] in
+                let img = FormulaEngine.colorize(map, colors: c, lut: lut)
+                DispatchQueue.main.async {
+                    guard let self, self.token === tk else { return }
+                    self.image = img
+                }
+            }
+        } else {
+            scheduleRender()
+        }
+    }
+
+    private func reliefChanged(old: ReliefSettings) {
+        // 光やカメラだけなら地形は作り直さない
+        var a = old, b = relief
+        a.lightAzimuth = 0; b.lightAzimuth = 0
+        a.lightElevation = 0; b.lightElevation = 0
+        a.shadows = false; b.shadows = false
+        a.specular = 0; b.specular = 0
+        a.fog = 0; b.fog = 0
+        a.supersample = false; b.supersample = false
+        a.bgTop = .black; b.bgTop = .black
+        a.bgBottom = .black; b.bgBottom = .black
+        a.water = false; b.water = false
+        a.waterLevel = 0; b.waterLevel = 0
+        a.shininess = 0; b.shininess = 0
+        a.shadeSoftness = 0; b.shadeSoftness = 0
+        if a.detail != b.detail { mapDirty = true }
+        if a != b { reliefDirty = true }
+        scheduleRender()
+    }
+
+    /// 高低差用のグリッドサイズ
+    private var reliefGrid: (Int, Int) {
+        Self.gridSize(Int(viewPixelSize.width), Int(viewPixelSize.height), detail: relief.detail)
+    }
+
+    /// 地形グリッドの大きさ：出力画素数 × 細かさ（上限 4096 幅・約1600万点）
+    static func gridSize(_ w: Int, _ h: Int, detail: Double) -> (Int, Int) {
+        let aspect = Double(max(1, h)) / Double(max(1, w))
+        var gw = Double(max(64, w)) * detail
+        gw = min(gw, 8192, (24_000_000 / aspect).squareRoot())
+        let iw = max(64, Int(gw))
+        return (iw, max(32, Int(Double(iw) * aspect)))
+    }
+
+    /// 高さで色付けするときに使うグラデーションの範囲（最後の色の位置まで）
+    private var tintRange: Float {
+        Float(max(0.05, gradient.sortedStops.last?.position ?? 1))
+    }
+
+    // MARK: - 高低差のスタイル
+
+    func applyReliefStyle(_ st: ReliefStyle) {
+        var r = ReliefSettings()
+        var cam = ReliefRenderer.defaultCamera
+        var col = colors
+        col.method = .smooth
+        switch st {
+        case .map44:
+            r.mapping = .potential
+            r.steepness = 2.2
+            r.heightScale = 0.3
+            r.heightTint = 0.6
+            r.specular = 0.8
+            r.shininess = 60
+            r.fog = 0
+            r.ao = 0.6
+            r.lightAzimuth = -160
+            r.lightElevation = 40
+            r.bgTop = RGB(hex: 0xF2F2F2)
+            r.bgBottom = RGB(hex: 0xA8A8A8)
+            cam = Camera3D(tx: 0, ty: 0, tz: 0.15, distance: 2.2, yaw: 0, pitch: 0.85, fov: 40)
+            col.interior = RGB(hex: 0xC8261C)
+            gradient = GradientPalette.named("Map 44（銀と赤）")
+        case .mountain:
+            r.mapping = .potential
+            r.steepness = 1.6
+            r.heightScale = 0.45
+            r.heightTint = 1
+            r.specular = 0.1
+            r.fog = 0.25
+            r.water = true
+            r.waterLevel = 0.06
+            r.bgTop = RGB(hex: 0x6E9CD8)
+            r.bgBottom = RGB(hex: 0xDCE6F0)
+            cam = Camera3D(tx: 0, ty: 0, tz: 0.1, distance: 2.0, yaw: 0.3, pitch: 0.45, fov: 45)
+            col.interior = RGB(hex: 0xF4F6FA)
+            gradient = GradientPalette.named("地形（海から雪）")
+        case .gentle:
+            r.mapping = .potential
+            r.steepness = 1.8
+            r.heightScale = 0.25
+            r.despike = 0.8
+            r.maxSlope = 1.2
+            r.topRound = 0.5
+            r.shadeSoftness = 0.5
+            r.heightTint = 1
+            r.specular = 0.3
+            r.fog = 0.1
+            r.bgTop = RGB(hex: 0xBFD3EA)
+            r.bgBottom = RGB(hex: 0xF1F1EE)
+            cam = Camera3D(tx: 0, ty: 0, tz: 0.1, distance: 2.2, yaw: 0.2, pitch: 0.7, fov: 42)
+            col.interior = RGB(hex: 0x7A5A3A)
+            gradient = GradientPalette.named("地形（海から雪）")
+        case .towers:
+            r.mapping = .log
+            r.columns = true
+            r.columnSize = 6
+            r.columnGap = 0.35
+            r.heightScale = 0.45
+            r.specular = 0.5
+            cam = Camera3D(tx: 0, ty: 0, tz: 0, distance: 2.4, yaw: 0.4, pitch: 0.75, fov: 45)
+        case .night:
+            break
+        }
+        colors = col
+        relief = r
+        reliefCamera = cam
+    }
+
+    private func startRender() {
+        token?.cancel()
+        let tk = CancelToken()
+        token = tk
+        let w = max(16, Int(viewPixelSize.width)), h = max(16, Int(viewPixelSize.height))
+        isRendering = true
+        let start = Date()
+        if mode != .buddha { buddhaSession = nil }
+        switch mode {
+        case .plane: render2D(tk, w, h, start)
+        case .relief: renderRelief(tk, w, h, start)
+        case .space: render3D(tk, w, h, start)
+        case .buddha: renderBuddha(tk, w, h, start)
+        }
+    }
+
+    // MARK: - ブッダブロ
+
+    private func buddhaChanged(old: BuddhaSettings) {
+        guard mode == .buddha else { return }
+        if buddha.sameAccumulation(old) {
+            if buddha.targetMillions > old.targetMillions && !isRendering { scheduleRender(); return }
+            retoneBuddha()
+        } else {
+            scheduleRender()
+        }
+    }
+
+    /// 蓄積はそのままで見た目だけ描き直す
+    private func retoneBuddha() {
+        guard let sess = buddhaSession else { return }
+        let look = buddha, lut = gradient.lut(1024)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let img = sess.image(look: look, lut: lut)
+            DispatchQueue.main.async {
+                guard let self, self.buddhaSession === sess else { return }
+                self.image = img
+            }
+        }
+    }
+
+    private func renderBuddha(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
+        var err = ""
+        guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
+            isRendering = false
+            formulaError = err
+            return
+        }
+        let bs = buddha, s2 = settings2D, r = region
+        let rw = max(16, Int(Double(w) * bs.resolution)), rh = max(16, Int(Double(h) * bs.resolution))
+        guard let sess = BuddhaSession(formula: f, settings: bs, settings2D: s2, region: r, width: rw, height: rh,
+                                       seed: UInt32.random(in: 1...UInt32.max)) else {
+            isRendering = false
+            return
+        }
+        buddhaSession = sess
+        let target = Int64(bs.targetMillions * 1_000_000)
+        methodText = sess.methodName
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var batch: Int64 = 200_000
+            var lastShow = Date.distantPast
+            while sess.samples < target && !tk.isCancelled {
+                sess.run(min(batch, target - sess.samples), token: tk)
+                if tk.isCancelled { break }
+                batch = min(batch * 2, 8_000_000)
+                // 表示は 0.4 秒おき程度
+                if Date().timeIntervalSince(lastShow) > 0.4 || sess.samples >= target {
+                    lastShow = Date()
+                    let look = DispatchQueue.main.sync { self?.buddha ?? bs }
+                    let lut = DispatchQueue.main.sync { self?.gradient.lut(1024) ?? [] }
+                    let img = sess.image(look: look, lut: lut)
+                    let n = sess.samples
+                    DispatchQueue.main.async {
+                        guard let self, self.token === tk else { return }
+                        self.image = img
+                        self.statusText = String(format: "標本 %.1f / %.0f 百万  %.1f秒", Double(n) / 1e6, Double(target) / 1e6,
+                                                 Date().timeIntervalSince(start))
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self, self.token === tk else { return }
+                self.isRendering = false
+                self.mapDirty = false
+            }
+        }
+    }
+
+    /// 標本をさらに追加する
+    func addBuddhaSamples() {
+        buddha.targetMillions *= 2
+    }
+
+    private func render2D(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
+        var err = ""
+        guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
+            isRendering = false
+            formulaError = err
+            return
+        }
+        let s = settings2D, r = region, c = colors, lut = gradient.lut(1024), base = baseRegion.scale
+        renderQueue.async { [weak self] in
+            let pw = max(8, w / 4), ph = max(8, h / 4)
+            // 粗い下絵は、本番の計算に時間がかかるときだけ表示する（すぐ終わる場合のチラつき防止）
+            if let m = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: pw, height: ph, token: tk, colors: c),
+               let img = FormulaEngine.colorize(m, colors: c, lut: lut) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    guard let self, self.token === tk, self.isRendering else { return }
+                    self.image = img
+                }
+            }
+            // まず 1 画素 1 点で全体を表示し、そのあと細かく計算してなめらかに仕上げる（途中経過が見える）
+            guard let first = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: w, height: h, token: tk, colors: c) else { return }
+            let img1 = FormulaEngine.colorize(first, colors: c, lut: lut)
+            let it = s.effectiveIter(scale: r.scale, baseScale: base)
+            let want = max(1, min(4, s.supersample))
+            let el1 = Date().timeIntervalSince(start)
+            DispatchQueue.main.async {
+                guard let self, self.token === tk else { return }
+                self.lastMap = first
+                self.mapDirty = false
+                self.image = img1
+                self.methodText = "\(PrecisionMode.methodName(first.method))（有効桁 約\(first.digits)桁）・反復 \(it) 回" + (first.gpu ? "・GPU" : "")
+                if want > 1 {
+                    self.statusText = String(format: "%d×%d  %.2f秒（なめらかに仕上げ中…）", w, h, el1)
+                } else {
+                    self.isRendering = false
+                    self.statusText = String(format: "%d×%d  %.2f秒", w, h, el1)
+                }
+            }
+            guard want > 1, !tk.isCancelled else { return }
+            guard let full = FormulaEngine.computeAA(f, settings: s, region: r, baseScale: base, width: w, height: h, token: tk, colors: c) else { return }
+            let img = FormulaEngine.colorize(full, colors: c, lut: lut)
+            let el = Date().timeIntervalSince(start)
+            DispatchQueue.main.async {
+                guard let self, self.token === tk else { return }
+                self.lastMap = full
+                self.image = img
+                self.isRendering = false
+                self.statusText = String(format: "%d×%d  %d×%d点/画素  %.2f秒", w, h, full.ss, full.ss, el)
+            }
+        }
+    }
+
+    private func renderRelief(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
+        var err = ""
+        guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
+            isRendering = false
+            formulaError = err
+            return
+        }
+        let s = settings2D, r = region, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
+        // 高低差では実際の光で陰影が付くので、色の陰影起伏は重ねない
+        var c = colors
+        c.hillshade = 0
+        let rs = relief, cam = reliefCamera
+        let (gw, gh) = reliefGrid
+        let needMap = mapDirty || reliefData == nil || reliefData?.gw != gw || reliefData?.gh != gh || reliefData?.region != r
+        let needBuild = needMap || reliefDirty
+        let existing = reliefData
+        let oldMap = lastMap
+        let quick = interacting
+        renderQueue.async { [weak self] in
+            var data = existing
+            var map = oldMap
+            if needBuild {
+                if needMap || map == nil || map?.width != gw || map?.height != gh {
+                    map = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: c)
+                }
+                guard let m = map,
+                      let built = Self.buildRelief(map: m, colors: c, lut: lut, settings: rs, region: r,
+                                                   tintRange: tr, grid: gw, outWidth: w) else { return }
+                data = built
+            }
+            guard let d = data else { return }
+            if tk.isCancelled { return }
+            // 低解像度の下見 → 本描画
+            let div = quick ? 3 : 2
+            if let pre = ReliefRenderer.render(d, settings: rs, camera: cam, width: max(16, w / div), height: max(16, h / div), token: tk) {
+                DispatchQueue.main.async {
+                    guard let self, self.token === tk else { return }
+                    self.image = pre
+                    self.reliefData = d
+                    if let map { self.lastMap = map }
+                    self.mapDirty = false
+                    self.reliefDirty = false
+                }
+            }
+            if quick || tk.isCancelled {
+                DispatchQueue.main.async { if self?.token === tk { self?.isRendering = false } }
+                return
+            }
+            guard let img = ReliefRenderer.render(d, settings: rs, camera: cam, width: w, height: h, token: tk) else { return }
+            let el = Date().timeIntervalSince(start)
+            DispatchQueue.main.async {
+                guard let self, self.token === tk else { return }
+                self.image = img
+                self.isRendering = false
+                if let m = map { self.methodText = "\(PrecisionMode.methodName(m.method))・地形 \(gw)×\(gh)" }
+                self.statusText = String(format: "%d×%d  %.2f秒", w, h, el)
+            }
+        }
+    }
+
+    private func render3D(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
+        guard metalAvailable else {
+            isRendering = false
+            statusText = "Metal が利用できません"
+            return
+        }
+        let s = settings3D, cam = camera
+        let grad = Renderer3D.gradientData(gradient)
+        renderQueue.async { [weak self] in
+            let pw = max(8, w / 3), ph = max(8, h / 3)
+            let pp = Renderer3D.makeParams(camera: cam, settings: s, width: pw, height: ph, aa: 1)
+            if let out = Renderer3D.shared.render(params: pp, gradient: grad, width: pw, height: ph, token: tk) {
+                DispatchQueue.main.async {
+                    guard let self, self.token === tk else { return }
+                    self.image = out.image
+                }
+            }
+            if tk.isCancelled { return }
+            let fp = Renderer3D.makeParams(camera: cam, settings: s, width: w, height: h, aa: s.antialias)
+            guard let out = Renderer3D.shared.render(params: fp, gradient: grad, width: w, height: h, token: tk) else { return }
+            let el = Date().timeIntervalSince(start)
+            DispatchQueue.main.async {
+                guard let self, self.token === tk else { return }
+                self.image = out.image
+                self.lastDepth = (out.depth, out.width, out.height)
+                self.isRendering = false
+                self.methodText = "GPU レイマーチング"
+                self.statusText = String(format: "%d×%d  %.2f秒", w, h, el)
+            }
+        }
+    }
+
+    var coordinateText: String {
+        switch mode {
+        case .plane, .relief, .buddha:
+            let mag = baseRegion.scale / region.scale
+            let shown = 20
+            let cx = String(region.cx.prefix(shown + 3)), cy = String(region.cy.prefix(shown + 3))
+            return "中心 \(cx), \(cy)\n" + String(format: "幅 %.4g   倍率 ×%.4g", region.scale, mag)
+        case .space:
+            return String(format: "注視点 %.5g, %.5g, %.5g\n距離 %.4g  方位 %.1f°  仰角 %.1f°",
+                          camera.tx, camera.ty, camera.tz, camera.distance, camera.yaw * 180 / .pi, camera.pitch * 180 / .pi)
+        }
+    }
+
+    // MARK: - キーフレーム
+
+    func addKeyframe() {
+        switch mode {
+        case .plane, .relief, .buddha: keyframes2D.append(region)
+        case .space: keyframes3D.append(camera)
+        }
+    }
+
+    func clearKeyframes() {
+        switch mode {
+        case .plane, .relief, .buddha: keyframes2D.removeAll()
+        case .space: keyframes3D.removeAll()
+        }
+    }
+
+    /// いま画面に出ている場所で終わる経路にする（全体表示 → 今の表示）
+    func makePathToCurrent() {
+        switch mode {
+        case .plane, .relief, .buddha:
+            var wide = region
+            wide.scale = max(region.scale, baseRegion.scale)
+            keyframes2D = [wide, region]
+            statusText = String(format: "今の表示で終わる経路にしました（×1 → ×%.4g）",
+                                baseRegion.scale / region.scale)
+        case .space:
+            var wide = camera
+            wide.distance = camera.distance * 20
+            keyframes3D = [wide, camera]
+            statusText = "今の視点で終わる経路にしました"
+        }
+    }
+
+    func makeQuickZoom() {
+        let f = pow(10, anim.quickZoomExponent)
+        switch mode {
+        case .plane, .relief, .buddha:
+            var deep = region
+            deep.scale = region.scale / f
+            var wide = region
+            wide.scale = baseRegion.scale
+            keyframes2D = [wide, deep]
+        case .space:
+            var deep = camera
+            deep.distance = camera.distance / f
+            keyframes3D = [camera, deep]
+        }
+    }
+
+    /// 2D キーフレーム間の補間（画面上で止まって見える不動点を中心に指数ズーム）
+    static func interpolate(_ a: Region2D, _ b: Region2D, _ u: Double) -> Region2D {
+        let la = log(a.scale), lb = log(b.scale)
+        let s = exp(la + (lb - la) * u)
+        var w = u
+        if abs(lb - la) > 1e-9 {
+            let k = b.scale / a.scale
+            w = (1 - s / a.scale) / (1 - k)
+        }
+        var r = Region2D(cx: a.cx, cy: a.cy, scale: s)
+        let dg = max(a.digits, b.digits)
+        r.cx = BigNum.lerp(a.cx, b.cx, w, digits: dg)
+        r.cy = BigNum.lerp(a.cy, b.cy, w, digits: dg)
+        return r
+    }
+
+    static func interpolate(_ a: Camera3D, _ b: Camera3D, _ u: Double) -> Camera3D {
+        let la = log(a.distance), lb = log(b.distance)
+        let d = exp(la + (lb - la) * u)
+        var w = u
+        if abs(b.distance - a.distance) > 1e-12 * max(a.distance, b.distance) { w = (d - a.distance) / (b.distance - a.distance) }
+        var dyaw = b.yaw - a.yaw
+        while dyaw > .pi { dyaw -= 2 * .pi }
+        while dyaw < -.pi { dyaw += 2 * .pi }
+        var c = a
+        c.target = a.target + (b.target - a.target) * w
+        c.distance = d
+        c.yaw = a.yaw + dyaw * u
+        c.pitch = a.pitch + (b.pitch - a.pitch) * u
+        c.fov = exp(log(a.fov) + (log(b.fov) - log(a.fov)) * u)
+        return c
+    }
+
+    private static func weights2D(_ k: [Region2D], constant: Bool) -> [Double] {
+        (0..<(k.count - 1)).map { i in
+            guard constant else { return 1 }
+            let z = abs(log(k[i + 1].scale / k[i].scale))
+            let pan = hypot(BigNum.diff(k[i + 1].cx, k[i].cx), BigNum.diff(k[i + 1].cy, k[i].cy)) / min(k[i].scale, k[i + 1].scale)
+            return max(0.25, z + min(pan, 3) * 0.5)
+        }
+    }
+
+    private static func weights3D(_ k: [Camera3D], constant: Bool) -> [Double] {
+        (0..<(k.count - 1)).map { i in
+            guard constant else { return 1 }
+            return max(0.25, abs(log(k[i + 1].distance / k[i].distance)) + abs(k[i + 1].yaw - k[i].yaw) + abs(k[i + 1].pitch - k[i].pitch))
+        }
+    }
+
+    private static func locate(_ t: Double, _ weights: [Double]) -> (Int, Double) {
+        let total = weights.reduce(0, +)
+        var acc = 0.0
+        for (i, w) in weights.enumerated() {
+            let n = w / total
+            if t <= acc + n || i == weights.count - 1 { return (i, min(1, max(0, n > 0 ? (t - acc) / n : 0))) }
+            acc += n
+        }
+        return (max(0, weights.count - 1), 1)
+    }
+
+    // MARK: - 書き出し
+
+    func saveStillImage() {
+        guard let url = ImageSaver.chooseURL(defaultName: "fractal.png", type: .png) else { return }
+        let (w, h) = stillSize.size(view: viewPixelSize)
+        let m = mode
+        var err = ""
+        let f = FormulaEngine.compiled(settings2D, error: &err)
+        let s2 = settings2D, r = region, c = colors, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
+        let s3 = settings3D, cam = camera, grad = Renderer3D.gradientData(gradient)
+        let rs = relief, rcam = reliefCamera
+        let (gw, gh) = Self.gridSize(w, h, detail: relief.detail)
+        let bs = buddha
+        // 画素数に応じて標本を増やす（画面での目標を基準に）
+        let bSamples = Int64(bs.targetMillions * 1_000_000 * max(1, Double(w * h) / max(1, Double(viewPixelSize.width * viewPixelSize.height))))
+        statusText = "画像を書き出し中…"
+        exportProgress = 0
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var img: CGImage?
+            switch m {
+            case .plane:
+                if let f, let map = FormulaEngine.computeAA(f, settings: s2, region: r, baseScale: base, width: w, height: h, token: nil, colors: c) {
+                    img = FormulaEngine.colorize(map, colors: c, lut: lut)
+                }
+            case .relief:
+                if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base, width: gw, height: gh, token: nil, colors: c),
+                   let d = Self.buildRelief(map: map, colors: c, lut: lut, settings: rs, region: r,
+                                            tintRange: tr, grid: gw, outWidth: w) {
+                    var rs2 = rs
+                    rs2.supersample = true
+                    img = ReliefRenderer.render(d, settings: rs2, camera: rcam, width: w, height: h, token: nil)
+                }
+            case .space:
+                let p = Renderer3D.makeParams(camera: cam, settings: s3, width: w, height: h, aa: max(2, s3.antialias))
+                img = Renderer3D.shared.render(params: p, gradient: grad, width: w, height: h, token: nil)?.image
+            case .buddha:
+                if let f {
+                    img = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r, width: w, height: h,
+                                                       samples: bSamples, lut: lut, token: nil)
+                }
+            }
+            let ok = img.map { ImageSaver.savePNG($0, to: url) } ?? false
+            DispatchQueue.main.async {
+                self?.exportProgress = nil
+                self?.statusText = ok ? "保存しました: \(url.lastPathComponent) (\(w)×\(h))" : "保存に失敗しました"
+            }
+        }
+    }
+
+    func cancelExport() { exportToken?.cancel() }
+
+    // MARK: - ライブラリ（お気に入り）
+
+    /// いまの状態をまるごと取り出す
+    func snapshot() -> FractalSnapshot {
+        var s = FractalSnapshot()
+        s.mode = mode
+        s.region = region
+        s.baseRegion = baseRegion
+        s.settings2D = settings2D
+        s.colors = colors
+        s.gradient = gradient
+        s.relief = relief
+        s.reliefCamera = reliefCamera
+        s.settings3D = settings3D
+        s.camera = camera
+        s.buddha = buddha
+        s.anim = anim
+        s.keyframes2D = keyframes2D
+        return s
+    }
+
+    /// 保存しておいた状態を呼び戻す
+    func apply(_ s: FractalSnapshot) {
+        mode = s.mode
+        settings2D = s.settings2D
+        colors = s.colors
+        gradient = s.gradient
+        relief = s.relief
+        reliefCamera = s.reliefCamera
+        settings3D = s.settings3D
+        camera = s.camera
+        buddha = s.buddha
+        if let a = s.anim { anim = a }
+        keyframes2D = s.keyframes2D
+        baseRegion = s.baseRegion
+        history2D.removeAll()
+        history3D.removeAll()
+        region = s.region
+        statusText = "ライブラリから読み込みました"
+        scheduleRender()
+    }
+
+    /// 書き出す経路の要約。いま画面に出ているものと違うときは、そのことも返す
+    var exportPathNote: (text: String, differs: Bool) {
+        guard mode != .space else {
+            return ("キーフレーム \(keyframes3D.count) 個（3D）", false)
+        }
+        guard let first = keyframes2D.first, let last = keyframes2D.last, keyframes2D.count >= 2 else {
+            return ("キーフレームがありません", false)
+        }
+        let base = baseRegion.scale
+        let text = String(format: "書き出す経路：×%.3g → ×%.3g（キーフレーム %d 個）",
+                          base / first.scale, base / last.scale, keyframes2D.count)
+        // いまの表示が経路の出発点と離れていないか
+        let dx = BigNum.diff(region.cx, first.cx), dy = BigNum.diff(region.cy, first.cy)
+        let far = (dx * dx + dy * dy).squareRoot() > first.scale * 0.25
+        let zoomed = abs(log10(max(1e-300, region.scale) / max(1e-300, first.scale))) > 0.2
+        return (text, far || zoomed)
+    }
+
+    /// いまの設定で何コマか描いて、書き出し全体の所要時間を見積もる。
+    /// 1コマの重さは深さで大きく変わるので、浅い所・中ほど・最深部の3か所を測って平均する
+    func estimateExportTime() {
+        let use2D = mode != .space
+        let count = use2D ? keyframes2D.count : keyframes3D.count
+        guard count >= 2 else {
+            statusText = "キーフレームを2つ以上追加してください"
+            return
+        }
+        var a = anim
+        if a.draft { a.width = max(160, a.width / 2); a.height = max(90, a.height / 2) }
+        let w = max(16, a.width) & ~1, h = max(16, a.height) & ~1
+        let total = max(2, Int(a.duration * Double(a.fps)))
+        let sub = a.draft ? 1 : max(1, min(8, a.motionBlur))
+        let passes = a.direction.isPair ? 2 : 1
+        var err = ""
+        let f = FormulaEngine.compiled(settings2D, error: &err)
+        var s2 = settings2D
+        if a.draft { s2.supersample = 1 }
+        let c = colors, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
+        let kf2 = keyframes2D, kf3 = keyframes3D, m = mode, bs = buddha
+        let rs = relief, s3 = settings3D, grad = Renderer3D.gradientData(gradient)
+        let rcam = reliefCamera
+        let gw = Int(Double(w) * relief.detail), gh = Int(Double(h) * relief.detail)
+        let weights = use2D ? Self.weights2D(kf2, constant: a.constantSpeed) : Self.weights3D(kf3, constant: a.constantSpeed)
+        let tk = CancelToken()
+        exportToken = tk
+        exportProgress = 0
+        statusText = "所要時間を見積もっています…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var times: [Double] = []
+            for (i, t) in [0.2, 0.6, 1.0].enumerated() {
+                if tk.isCancelled { break }
+                let start = Date()
+                var (seg, u) = Self.locate(t, weights)
+                if a.easing { u = u * u * (3 - 2 * u) }
+                switch m {
+                case .plane:
+                    let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
+                    if let f, let map = FormulaEngine.computeAA(f, settings: s2, region: r, baseScale: base,
+                                                                width: w, height: h, token: tk, colors: c) {
+                        _ = FormulaEngine.colorize(map, colors: c, lut: lut)
+                    }
+                case .relief:
+                    let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
+                    if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base,
+                                                              width: gw, height: gh, token: tk, colors: c),
+                       let d = Self.buildRelief(map: map, colors: c, lut: lut, settings: rs, region: r,
+                                                tintRange: tr, grid: gw, outWidth: w) {
+                        _ = ReliefRenderer.render(d, settings: rs, camera: rcam, width: w, height: h, token: tk)
+                    }
+                case .space:
+                    let cam = Self.interpolate(kf3[seg], kf3[seg + 1], u)
+                    let pp = Renderer3D.makeParams(camera: cam, settings: s3, width: w, height: h, aa: a.antialias3D)
+                    _ = Renderer3D.shared.render(params: pp, gradient: grad, width: w, height: h, token: tk)
+                case .buddha:
+                    let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
+                    if let f {
+                        _ = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r,
+                                                         width: w, height: h,
+                                                         samples: Int64(bs.animMillions * 1_000_000), lut: lut, token: tk)
+                    }
+                }
+                times.append(Date().timeIntervalSince(start))
+                DispatchQueue.main.async { self?.exportProgress = Double(i + 1) / 3 }
+            }
+            let per = times.isEmpty ? 0 : times.reduce(0, +) / Double(times.count)
+            let all = per * Double(total * passes * sub)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.exportProgress = nil
+                if tk.isCancelled { self.statusText = "見積もりを中断しました"; return }
+                self.statusText = String(format: "見積もり：全体で約 %@（%d コマ × %d 枚合成%@、1コマあたり平均 %.1f 秒）",
+                                         Self.timeText(all), total, sub,
+                                         passes > 1 ? " × 2本" : "", per * Double(sub))
+            }
+        }
+    }
+
+    /// 複数のコマを平均して1枚にする（モーションブラー）
+    static func blend(_ images: [CGImage]) -> CGImage? {
+        guard let first = images.first, images.count > 1 else { return images.first }
+        let w = first.width, h = first.height, n = w * h * 4
+        var acc = [Float](repeating: 0, count: n)
+        var buf = [UInt8](repeating: 0, count: n)
+        let info = CGImageAlphaInfo.noneSkipLast.rawValue
+        for img in images {
+            guard img.width == w, img.height == h else { continue }
+            buf.withUnsafeMutableBytes { raw in
+                if let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                       bytesPerRow: w * 4, space: sRGBSpace, bitmapInfo: info) {
+                    ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+            }
+            for i in 0..<n { acc[i] += Float(buf[i]) }
+        }
+        let inv = 1 / Float(images.count)
+        for i in 0..<n { buf[i] = UInt8(min(255, acc[i] * inv + 0.5)) }
+        return buf.withUnsafeMutableBytes { raw -> CGImage? in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: sRGBSpace, bitmapInfo: info) else { return nil }
+            return ctx.makeImage()
+        }
+    }
+
+    /// 高精細モード：解像度・1画素あたりの標本数・フレームレート・画質をまとめて設定する
+    func applyHighQuality(width: Int, height: Int, supersample: Int, fps: Int, blur: Int, quality: Double,
+                          still: ExportSize) {
+        anim.width = width
+        anim.height = height
+        anim.fps = fps
+        anim.motionBlur = blur
+        anim.quality = quality
+        anim.draft = false
+        settings2D.supersample = supersample
+        stillSize = still
+        statusText = String(format: "高精細モード：%d×%d ／ %dfps ／ %d×%d 標本 ／ ブラー %d ／ 画質 ×%.1f",
+                            width, height, fps, supersample, supersample, blur, quality)
+    }
+
+    /// プレビュー用に小さくする（主スレッドの負担を減らす）
+    static func downscale(_ img: CGImage, maxWidth: Int) -> CGImage? {
+        let w = img.width, h = img.height
+        guard w > maxWidth else { return img }
+        let nw = maxWidth, nh = max(1, h * maxWidth / w)
+        guard let ctx = CGContext(data: nil, width: nw, height: nh, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: sRGBSpace,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return img }
+        ctx.interpolationQuality = .medium
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: nw, height: nh))
+        return ctx.makeImage() ?? img
+    }
+
+    /// 秒数を「1分20秒」のような文字にする
+    static func timeText(_ sec: Double) -> String {
+        let s = Int(sec.rounded())
+        if s < 60 { return "\(s)秒" }
+        if s < 3600 { return "\(s / 60)分\(s % 60)秒" }
+        return "\(s / 3600)時間\(s % 3600 / 60)分"
+    }
+
+    /// ファイル名の拡張子の前に文字を足す（fractal.mp4 → fractal-in.mp4）
+    static func suffixed(_ url: URL, _ suffix: String) -> URL {
+        let ext = url.pathExtension
+        let stem = url.deletingPathExtension().lastPathComponent + suffix
+        return url.deletingLastPathComponent().appendingPathComponent(stem).appendingPathExtension(ext)
+    }
+
+    // MARK: - 自動生成
+
+    /// 計算式・配色をランダムに選び、集合の内部に落ちない拡大先を自動で探して連続ズームを作る
+    func autoGenerate(thenExport: Bool) {
+        guard mode != .space else {
+            statusText = "自動生成は平面・高低差・ブッダブロで使えます"
+            return
+        }
+        var chosen: URL?
+        if thenExport {
+            guard let u = ImageSaver.chooseURL(defaultName: "fractal_auto.mp4", type: .mpeg4Movie) else { return }
+            chosen = u
+        }
+        let outURL = chosen
+        let o = autoZoom
+        let vw = max(16, anim.width)
+        let aspect = Double(vw) / Double(max(16, anim.height))
+        let cur = settings2D, c0 = colors, g0 = gradient, r0 = baseRegion
+        let tk = CancelToken()
+        exportToken = tk
+        searchProgress = 0
+        statusText = "拡大先を探しています…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var rng = AutoZoom.makeRNG(seed: o.seed)
+            var choice = AutoZoom.randomize(current: cur, colors: c0, gradient: g0, region: r0,
+                                            options: o, rng: &rng)
+            var err = ""
+            guard let f = CompiledFormula(formula: choice.settings.formula, z0: choice.settings.z0, error: &err) else {
+                DispatchQueue.main.async {
+                    self?.searchProgress = nil
+                    self?.statusText = "式のエラー: \(err)"
+                }
+                return
+            }
+            if o.randomFormula, choice.settings.julia,
+               let jc = AutoZoom.juliaConstant(formula: f, settings: choice.settings, rng: &rng, token: tk) {
+                choice.settings.cRe = jc.0
+                choice.settings.cIm = jc.1
+            }
+            // 摂動法が使えない式は4倍精度の限界まで
+            var opts = o
+            if !f.perturbable { opts.depthExponent = min(o.depthExponent, 26) }
+
+            // --- ニュートン法で核を探し、そこへまっすぐ寄る（参考動画と同じ見え方） ---
+            var path: [Region2D] = []
+            var note = ""
+            if o.useNucleus, let power = NucleusSearch.power(of: choice.settings) {
+                DispatchQueue.main.async { self?.statusText = "核（ミニマンデルブロの中心）を探しています…" }
+                // まず境界ぞいを少し降りて、核がありそうな場所まで行く
+                var seedOpts = opts
+                seedOpts.depthExponent = 3.0
+                seedOpts.minibrotLanding = false
+                seedOpts.centered = false
+                let seed = AutoZoom.findPath(formula: f, settings: choice.settings, start: choice.start,
+                                             baseScale: choice.start.scale, aspect: aspect, videoWidth: vw,
+                                             options: seedOpts, rng: &rng, token: tk)
+                let seedRegion = seed.last ?? choice.start
+                let chain = NucleusSearch.chain(power: power, start: choice.start, seed: seedRegion,
+                                                depth: opts.depthExponent, maxPeriod: max(100, o.maxPeriod),
+                                                rng: &rng, token: tk) { p, text in
+                    DispatchQueue.main.async {
+                        self?.searchProgress = p
+                        self?.statusText = "核を探しています… " + text
+                    }
+                }
+                if let last = NucleusSearch.pick(chain, baseScale: choice.start.scale,
+                                                 depth: opts.depthExponent, K: max(2, o.landingFill)) {
+                    let endScale = max(1e-290, last.scale(K: max(2, o.landingFill)))
+                    path = [Region2D(cx: last.cx, cy: last.cy, scale: choice.start.scale),
+                            Region2D(cx: last.cx, cy: last.cy, scale: endScale)]
+                    // 反復回数は周期で決める（最深部でおよそ 20 周期ぶん。
+                    //  少ないと、まだ発散していない点が黒い斑点として残る）
+                    let depth = log10(choice.start.scale / endScale)
+                    let want = Double(last.period) * max(4, o.iterPerPeriod)
+                    choice.settings.autoIter = true
+                    choice.settings.maxIter = max(300, min(4_000_000, Int(want / (1 + 0.45 * depth))))
+                    note = String(format: "核：周期 %d ／ 反復 %d（%d 段）", last.period, Int(want), chain.count)
+                }
+            }
+            if path.isEmpty {
+                if o.useNucleus { note = "核が見つからず境界ぞいの探索に切り替えました" }
+                path = AutoZoom.findPath(formula: f, settings: choice.settings, start: choice.start,
+                                         baseScale: choice.start.scale, aspect: aspect, videoWidth: vw,
+                                         options: opts, rng: &rng, token: tk) { p in
+                    DispatchQueue.main.async { self?.searchProgress = p }
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.searchProgress = nil
+                if tk.isCancelled {
+                    self.statusText = "自動生成を中断しました"
+                    return
+                }
+                guard path.count >= 2 else {
+                    self.statusText = "拡大先が見つかりませんでした。もう一度試してください"
+                    return
+                }
+                self.settings2D = choice.settings
+                self.colors = choice.colors
+                self.gradient = choice.gradient
+                self.baseRegion = choice.start
+                self.region = path[0]
+                self.keyframes2D = path
+                self.anim.colorCycle = choice.colorCycle
+                if o.fitDuration {
+                    // 1秒あたりの拡大率が参考動画くらいになる長さにそろえる
+                    let dec = log10(choice.start.scale / (path.last?.scale ?? choice.start.scale))
+                    let sec = dec / max(0.05, o.decadesPerSecond)
+                    self.anim.duration = min(300, max(6, (sec * 2).rounded() / 2))
+                }
+                let mag = choice.start.scale / path[path.count - 1].scale
+                self.statusText = String(format: "自動生成：%@ ／ %@ ／ ×%.3g%@",
+                                         choice.formulaName, choice.colorName, mag,
+                                         note.isEmpty ? "（キーフレーム \(path.count)）" : " ／ " + note)
+                if let outURL { self.exportAnimation(url: outURL) }
+            }
+        }
+    }
+
+    func exportAnimation() { exportAnimation(url: nil) }
+
+    /// 下書き画質で1本書き出して、動きと配色をすぐ確かめる
+    func exportDraft() {
+        let keep = anim.draft
+        anim.draft = true
+        exportAnimation(url: nil)
+        anim.draft = keep
+    }
+
+    func exportAnimation(url given: URL?) {
+        let m = mode
+        let use2D = m != .space
+        let count = use2D ? keyframes2D.count : keyframes3D.count
+        guard count >= 2 else {
+            statusText = "キーフレームを2つ以上追加してください"
+            return
+        }
+        var target = given
+        if target == nil {
+            target = ImageSaver.chooseURL(defaultName: "fractal_zoom.mp4", type: .mpeg4Movie)
+        }
+        guard let url = target else { return }
+        var a = anim
+        // 下書き画質：縦横を半分・1画素1点にして、動きだけ先に確かめる
+        if a.draft {
+            a.width = max(160, a.width / 2)
+            a.height = max(90, a.height / 2)
+        }
+        let w = max(16, a.width) & ~1, h = max(16, a.height) & ~1
+        let total = max(2, Int(a.duration * Double(a.fps)))
+        let kf2 = keyframes2D, kf3 = keyframes3D
+        let weights = use2D ? Self.weights2D(kf2, constant: a.constantSpeed) : Self.weights3D(kf3, constant: a.constantSpeed)
+        var err = ""
+        let f = FormulaEngine.compiled(settings2D, error: &err)
+        var s2 = settings2D
+        if a.draft { s2.supersample = 1 }
+        let c = colors, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
+        let s3 = settings3D, grad = Renderer3D.gradientData(gradient)
+        let rs = relief, rcam = reliefCamera
+        let (gw, gh) = Self.gridSize(w, h, detail: relief.detail)
+        let bs = buddha
+        let tk = CancelToken()
+        exportToken = tk
+        exportProgress = 0
+        statusText = "動画を書き出し中…"
+        let started = Date()
+        var lastPreview = Date.distantPast
+        // 「イン・アウトを2本」のときは -in / -out の2ファイルに書き出す
+        let urls: [URL] = a.direction.isPair ? [Self.suffixed(url, "-in"), Self.suffixed(url, "-out")] : [url]
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            do {
+                var made: [String] = []
+                for (pass, outURL) in urls.enumerated() {
+                    if tk.isCancelled { break }
+                    let writer = try VideoWriter(url: outURL, width: w, height: h, fps: a.fps,
+                                             quality: a.draft ? 0.5 : a.quality, hevc: a.hevc)
+                    let backward = a.direction == .outward || (a.direction == .both && pass == 1)
+                    let cyc = backward ? -a.colorCycle : a.colorCycle
+                    // モーションブラー：1コマを何枚かの時刻で描いて平均する
+                    let sub = a.draft ? 1 : max(1, min(8, a.motionBlur))
+                    for fr in 0..<total {
+                        if tk.isCancelled { break }
+                        var layers: [CGImage] = []
+                        for k in 0..<sub {
+                        if tk.isCancelled { break }
+                        let off = sub == 1 ? 0 : (Double(k) + 0.5) / Double(sub) - 0.5
+                        let t = AutoZoom.timeline(frameTime: Double(fr) + off, total: total, direction: a.direction,
+                                                  pass: pass, dynamics: a.dynamics, pulses: a.pulses)
+                        var (seg, u) = Self.locate(t, weights)
+                        if a.easing { u = u * u * (3 - 2 * u) }
+                        let sec = (Double(fr) + off) / Double(a.fps)
+                        var img: CGImage?
+                        var cc = c
+                        cc.offset += cyc * sec
+                        switch m {
+                        case .plane:
+                            let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
+                            if let f, let map = FormulaEngine.computeAA(f, settings: s2, region: r, baseScale: base, width: w, height: h, token: tk, colors: cc) {
+                                img = FormulaEngine.colorize(map, colors: cc, lut: lut)
+                            }
+                        case .relief:
+                            let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
+                            if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: cc),
+                               let d = Self.buildRelief(map: map, colors: cc, lut: lut, settings: rs, region: r,
+                                                        tintRange: tr, grid: gw, outWidth: w) {
+                                img = ReliefRenderer.render(d, settings: rs, camera: rcam, width: w, height: h, token: tk)
+                            }
+                        case .space:
+                            let cam = Self.interpolate(kf3[seg], kf3[seg + 1], u)
+                            var s = s3
+                            s.colorOffset += cyc * sec
+                            let p = Renderer3D.makeParams(camera: cam, settings: s, width: w, height: h, aa: a.antialias3D)
+                            img = Renderer3D.shared.render(params: p, gradient: grad, width: w, height: h, token: tk)?.image
+                        case .buddha:
+                            let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
+                            if let f {
+                                img = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r, width: w, height: h,
+                                                                   samples: Int64(bs.animMillions * 1_000_000), lut: lut, token: tk)
+                            }
+                        }
+                        if let img { layers.append(img) }
+                        }
+                        let img = layers.count > 1 ? Self.blend(layers) : layers.first
+                        if let img { writer.append(img, frame: fr) }
+                        // プレビューは小さくして 0.25 秒に1回だけ送る
+                        var preview: CGImage?
+                        let now = Date()
+                        if a.showPreview, let img, now.timeIntervalSince(lastPreview) > 0.25 || fr == 0 {
+                            lastPreview = now
+                            preview = Self.downscale(img, maxWidth: 640)
+                        }
+                        let doneN = Double(pass * total + fr + 1)
+                        let allN = Double(total * urls.count)
+                        let prog = doneN / allN
+                        let name = urls.count > 1 ? "動画 \(pass + 1)/\(urls.count) を" : "動画を"
+                        let elapsed = Date().timeIntervalSince(started)
+                        let left = doneN > 2 ? elapsed / doneN * (allN - doneN) : -1
+                        DispatchQueue.main.async {
+                            self?.exportProgress = prog
+                            if let preview { self?.exportPreview = preview }
+                            self?.statusText = "\(name)書き出し中… \(fr + 1)/\(total) フレーム"
+                                + (left >= 0 ? "（残り約 \(Self.timeText(left))）" : "")
+                        }
+                    }
+                    let done = DispatchSemaphore(value: 0)
+                    writer.finish { done.signal() }
+                    done.wait()
+                    made.append(outURL.lastPathComponent)
+                }
+                let names = made.joined(separator: " / ")
+                let took = Self.timeText(Date().timeIntervalSince(started))
+                DispatchQueue.main.async {
+                    self?.exportProgress = nil
+                    self?.exportPreview = nil
+                    self?.statusText = tk.isCancelled ? "書き出しを中断しました" : "動画を書き出しました（\(took)）: \(names)"
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self?.exportProgress = nil
+                    self?.statusText = "書き出しエラー: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    /// GPU と CPU で同じ範囲を計算し、差と所要時間を測る（GPU カーネルの検証用）
+    func compareGPU() {
+        gpuCompareNote = "比較中…"
+        var err = ""
+        guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
+            gpuCompareNote = "式のエラー: " + err
+            return
+        }
+        let s = settings2D, r = region, base = baseRegion.scale
+        let w = 480, h = 320
+        renderQueue.async { [weak self] in
+            var g = s; g.useGPU = true
+            var c = s; c.useGPU = false
+            let before = FractalGPU.shared.successCount
+            let t0 = Date()
+            let mg = FormulaEngine.compute(f, settings: g, region: r, baseScale: base, width: w, height: h, token: nil)
+            let tg = Date().timeIntervalSince(t0)
+            let used = FractalGPU.shared.successCount > before
+            let t1 = Date()
+            let mc = FormulaEngine.compute(f, settings: c, region: r, baseScale: base, width: w, height: h, token: nil)
+            let tc = Date().timeIntervalSince(t1)
+            var note: String
+            if !used {
+                note = "この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）"
+            } else if let a = mg, let b = mc {
+                let n = min(a.values.count, b.values.count)
+                var bad = 0
+                var maxd: Float = 0
+                for i in 0..<n {
+                    let x = a.values[i], y = b.values[i]
+                    if (x < 0) != (y < 0) { bad += 1; continue }
+                    if x < 0 { continue }
+                    let d = abs(x - y)
+                    if d > 0.5 { bad += 1 }
+                    if d > maxd { maxd = d }
+                }
+                note = String(format: "差>0.5 の画素 %d / %d（%.3f%%）最大差 %.2f ／ GPU %.2f秒 CPU %.2f秒",
+                              bad, n, 100 * Double(bad) / Double(max(n, 1)), maxd, tg, tc)
+                if tg > 0 { note += String(format: "（%.1f倍）", tc / tg) }
+            } else {
+                note = "比較できませんでした"
+            }
+            DispatchQueue.main.async { self?.gpuCompareNote = note }
+        }
+    }
+
+
+    /// 地形データを作る。等高線は地形の高さに沿って（色付けの後に）引くので、
+    /// texture 側には焼き込まない。線幅は出力解像度に合わせる
+    static func buildRelief(map: IterationMap, colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings,
+                            region r: Region2D, tintRange tr: Float, grid gw: Int, outWidth w: Int) -> ReliefData? {
+        var cc = c
+        cc.contours = 0
+        guard let packed = FormulaEngine.colorizePacked(map, colors: cc, lut: lut) else { return nil }
+        return ReliefRenderer.build(map: map, packedColors: packed, settings: rs, region: r, lut: lut, tintRange: tr,
+                                    contours: c.contours, contourStrength: c.contourStrength,
+                                    lineScale: Float(gw) / Float(max(1, w)) * 1.5)
+    }
+
+}

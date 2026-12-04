@@ -1,0 +1,5225 @@
+{
+ "common": [
+  {
+   "key": "seed",
+   "label": "乱数シード",
+   "min": 0,
+   "max": 99999,
+   "def": 1,
+   "int": true
+  },
+  {
+   "key": "hue",
+   "label": "色相シフト(°)",
+   "min": -60,
+   "max": 60,
+   "def": 0,
+   "int": false
+  },
+  {
+   "key": "saturation",
+   "label": "彩度",
+   "min": 0,
+   "max": 2,
+   "def": 1,
+   "int": false
+  },
+  {
+   "key": "brightness",
+   "label": "明るさ",
+   "min": 0.4,
+   "max": 1.6,
+   "def": 1,
+   "int": false
+  },
+  {
+   "key": "colorVariety",
+   "label": "色の豊かさ（色数・色のむら）",
+   "min": 0,
+   "max": 1,
+   "def": 0.5,
+   "int": false
+  },
+  {
+   "key": "vivid",
+   "label": "鮮やかさ（コントラストと彩度）",
+   "min": 0,
+   "max": 1,
+   "def": 0.5,
+   "int": false
+  },
+  {
+   "key": "oneOverF",
+   "label": "1/f ゆらぎ（1=オン 0=オフ）",
+   "min": 0,
+   "max": 1,
+   "def": 1,
+   "int": true
+  },
+  {
+   "key": "fluctuation",
+   "label": "ゆらぎの強さ",
+   "min": 0,
+   "max": 1,
+   "def": 0.5,
+   "int": false
+  }
+ ],
+ "engines": {
+  "terrain3D": {
+   "specs": [
+    {
+     "key": "dimension",
+     "label": "フラクタル次元 D",
+     "min": 2.0,
+     "max": 2.95,
+     "def": 2.2,
+     "int": false
+    },
+    {
+     "key": "height",
+     "label": "起伏の高さ",
+     "min": 0.2,
+     "max": 2.5,
+     "def": 1.0,
+     "int": false
+    },
+    {
+     "key": "scale",
+     "label": "地形の大きさ",
+     "min": 0.3,
+     "max": 4,
+     "def": 1.0,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（オクターブ）",
+     "min": 3,
+     "max": 12,
+     "def": 8,
+     "int": true
+    },
+    {
+     "key": "warp",
+     "label": "ゆがみ",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.35,
+     "int": false
+    },
+    {
+     "key": "erosion",
+     "label": "水による侵食",
+     "min": 0,
+     "max": 2,
+     "def": 1.0,
+     "int": false
+    },
+    {
+     "key": "seaLevel",
+     "label": "水面の高さ",
+     "min": 0,
+     "max": 0.8,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "snowLine",
+     "label": "雪線",
+     "min": 0.3,
+     "max": 1.05,
+     "def": 0.75,
+     "int": false
+    },
+    {
+     "key": "fog",
+     "label": "大気の霞",
+     "min": 0,
+     "max": 1,
+     "def": 0.25,
+     "int": false
+    },
+    {
+     "key": "valleyFog",
+     "label": "谷の霧",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "clouds",
+     "label": "空の雲",
+     "min": 0,
+     "max": 1,
+     "def": 0.35,
+     "int": false
+    },
+    {
+     "key": "sunElevation",
+     "label": "太陽高度(°)",
+     "min": 1,
+     "max": 80,
+     "def": 25,
+     "int": false
+    },
+    {
+     "key": "sunAzimuth",
+     "label": "太陽方位(°) 0=逆光",
+     "min": 0,
+     "max": 360,
+     "def": 200,
+     "int": false
+    },
+    {
+     "key": "cameraHeight",
+     "label": "視点の高さ",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.3,
+     "int": false
+    },
+    {
+     "key": "horizon",
+     "label": "地平線の位置",
+     "min": 0.2,
+     "max": 0.7,
+     "def": 0.45,
+     "int": false
+    },
+    {
+     "key": "mottle",
+     "label": "紅葉・草紅葉のまだら",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "ridgeSharp",
+     "label": "稜線の鋭さ",
+     "min": 0,
+     "max": 1,
+     "def": 0.25,
+     "int": false
+    },
+    {
+     "key": "massif",
+     "label": "山塊のまとまり",
+     "min": 0,
+     "max": 1,
+     "def": 0.0,
+     "int": false
+    },
+    {
+     "key": "talus",
+     "label": "崖の限界傾斜(°)",
+     "min": 25,
+     "max": 90,
+     "def": 42,
+     "int": false
+    },
+    {
+     "key": "talusIter",
+     "label": "崖を崩す回数",
+     "min": 0,
+     "max": 120,
+     "def": 12,
+     "int": true
+    },
+    {
+     "key": "snowSlope",
+     "label": "雪が付く限界傾斜(°)",
+     "min": 20,
+     "max": 70,
+     "def": 45,
+     "int": false
+    },
+    {
+     "key": "roughness",
+     "label": "岩肌の細かさ",
+     "min": 0,
+     "max": 2,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "erosionModel",
+     "label": "水の侵食 0=水滴 1=流れ",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": true
+    },
+    {
+     "key": "gridScale",
+     "label": "地形の精細さ",
+     "min": 0.5,
+     "max": 3,
+     "def": 1.5,
+     "int": false
+    },
+    {
+     "key": "ambient",
+     "label": "環境光",
+     "min": 0.05,
+     "max": 0.8,
+     "def": 0.42,
+     "int": false
+    },
+    {
+     "key": "shadowFill",
+     "label": "影に残す光",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "ao",
+     "label": "遮蔽による陰",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "rockSlope",
+     "label": "岩が出る限界傾斜(°)",
+     "min": 25,
+     "max": 80,
+     "def": 52,
+     "int": false
+    },
+    {
+     "key": "tundra",
+     "label": "ツンドラの地被",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "boulders",
+     "label": "点在する岩の多さ",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "boulderSize",
+     "label": "岩の大きさ",
+     "min": 0.3,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "pools",
+     "label": "窪みの水たまり",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "leafDab",
+     "label": "葉の粒立ち",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.8,
+     "int": false
+    },
+    {
+     "key": "leafScale",
+     "label": "葉の粒の細かさ",
+     "min": 0.3,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "moss",
+     "label": "苔の赤みの量",
+     "min": 0,
+     "max": 1,
+     "def": 0.35,
+     "int": false
+    },
+    {
+     "key": "leafTop",
+     "label": "紅葉の上限高度",
+     "min": 0.2,
+     "max": 1.2,
+     "def": 0.7,
+     "int": false
+    },
+    {
+     "key": "treeHeight",
+     "label": "樹木の高さ（実体）",
+     "min": 0,
+     "max": 0.06,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "valleyFlat",
+     "label": "谷底の広さ",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "strataStep",
+     "label": "地層の段差",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "glacial",
+     "label": "氷食のU字谷",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "strataCount",
+     "label": "地層の数",
+     "min": 4,
+     "max": 60,
+     "def": 26,
+     "int": false
+    },
+    {
+     "key": "strataColor",
+     "label": "地層の色の強さ",
+     "min": 0,
+     "max": 1,
+     "def": 0.75,
+     "int": false
+    },
+    {
+     "key": "glacialScale",
+     "label": "入り江の細かさ",
+     "min": 0.8,
+     "max": 8,
+     "def": 2.5,
+     "int": false
+    },
+    {
+     "key": "valleyDepth",
+     "label": "谷の深さ",
+     "min": 0.1,
+     "max": 1,
+     "def": 0.84,
+     "int": false
+    }
+   ],
+   "palette": [
+    "空(上)",
+    "空(地平線)",
+    "深い水",
+    "浅い水",
+    "草地",
+    "森林",
+    "岩肌",
+    "雪",
+    "太陽光"
+   ]
+  },
+  "ridges": {
+   "specs": [
+    {
+     "key": "dimension",
+     "label": "フラクタル次元 D",
+     "min": 1.05,
+     "max": 1.95,
+     "def": 1.35,
+     "int": false
+    },
+    {
+     "key": "layers",
+     "label": "山並みの層数",
+     "min": 1,
+     "max": 10,
+     "def": 5,
+     "int": true
+    },
+    {
+     "key": "height",
+     "label": "起伏の高さ",
+     "min": 0.05,
+     "max": 1,
+     "def": 0.45,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（分割回数）",
+     "min": 4,
+     "max": 12,
+     "def": 10,
+     "int": true
+    },
+    {
+     "key": "haze",
+     "label": "霞",
+     "min": 0,
+     "max": 1,
+     "def": 0.55,
+     "int": false
+    },
+    {
+     "key": "sunHeight",
+     "label": "太陽(月)の高さ",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "sunSize",
+     "label": "太陽(月)の大きさ",
+     "min": 0,
+     "max": 0.2,
+     "def": 0.05,
+     "int": false
+    },
+    {
+     "key": "snow",
+     "label": "冠雪",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    }
+   ],
+   "palette": [
+    "空(上)",
+    "空(下)",
+    "遠景の山",
+    "近景の山",
+    "太陽/月",
+    "雪"
+   ]
+  },
+  "heightMap": {
+   "specs": [
+    {
+     "key": "dimension",
+     "label": "フラクタル次元 D",
+     "min": 2.0,
+     "max": 2.95,
+     "def": 2.3,
+     "int": false
+    },
+    {
+     "key": "scale",
+     "label": "地形の大きさ",
+     "min": 0.3,
+     "max": 4,
+     "def": 1.2,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（オクターブ）",
+     "min": 3,
+     "max": 12,
+     "def": 9,
+     "int": true
+    },
+    {
+     "key": "seaLevel",
+     "label": "海面の高さ",
+     "min": 0,
+     "max": 0.9,
+     "def": 0.45,
+     "int": false
+    },
+    {
+     "key": "falloff",
+     "label": "島の形への寄せ",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "erosion",
+     "label": "水による侵食",
+     "min": 0,
+     "max": 2,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "relief",
+     "label": "陰影の強さ",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "contour",
+     "label": "等高線の本数",
+     "min": 0,
+     "max": 40,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "warp",
+     "label": "ゆがみ",
+     "min": 0,
+     "max": 2,
+     "def": 0.4,
+     "int": false
+    }
+   ],
+   "palette": [
+    "深海",
+    "浅瀬",
+    "砂浜",
+    "低地",
+    "森林",
+    "高地",
+    "岩",
+    "雪",
+    "等高線"
+   ]
+  },
+  "clouds": {
+   "specs": [
+    {
+     "key": "coverage",
+     "label": "雲量",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "softness",
+     "label": "輪郭のやわらかさ",
+     "min": 0.01,
+     "max": 0.5,
+     "def": 0.12,
+     "int": false
+    },
+    {
+     "key": "scale",
+     "label": "雲の大きさ",
+     "min": 0.2,
+     "max": 4,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "stretch",
+     "label": "横への引き伸ばし",
+     "min": 0.3,
+     "max": 8,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "thickness",
+     "label": "雲の厚み",
+     "min": 0.2,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（オクターブ）",
+     "min": 2,
+     "max": 7,
+     "def": 5,
+     "int": true
+    },
+    {
+     "key": "warp",
+     "label": "ゆがみ（流れ）",
+     "min": 0,
+     "max": 3,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "density",
+     "label": "濃さ",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.9,
+     "int": false
+    },
+    {
+     "key": "sunHeight",
+     "label": "太陽の高さ",
+     "min": 0,
+     "max": 1,
+     "def": 0.3,
+     "int": false
+    },
+    {
+     "key": "sunAzimuth",
+     "label": "太陽の方向(°)",
+     "min": -90,
+     "max": 90,
+     "def": 25,
+     "int": false
+    },
+    {
+     "key": "cameraPitch",
+     "label": "見上げる角度(°)",
+     "min": -5,
+     "max": 40,
+     "def": 20,
+     "int": false
+    },
+    {
+     "key": "stars",
+     "label": "星の量",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    }
+   ],
+   "palette": [
+    "空(上)",
+    "地平線",
+    "雲の明部",
+    "雲の影",
+    "太陽光",
+    "地面",
+    "補助色"
+   ]
+  },
+  "tree": {
+   "specs": [
+    {
+     "key": "depth",
+     "label": "枝分かれの深さ",
+     "min": 2,
+     "max": 13,
+     "def": 9,
+     "int": true
+    },
+    {
+     "key": "angle",
+     "label": "枝の開き角(°)",
+     "min": 5,
+     "max": 80,
+     "def": 28,
+     "int": false
+    },
+    {
+     "key": "lengthRatio",
+     "label": "枝の長さ比",
+     "min": 0.5,
+     "max": 0.9,
+     "def": 0.72,
+     "int": false
+    },
+    {
+     "key": "branches",
+     "label": "分岐数",
+     "min": 1,
+     "max": 5,
+     "def": 2,
+     "int": true
+    },
+    {
+     "key": "thickness",
+     "label": "幹の太さ",
+     "min": 0.005,
+     "max": 0.15,
+     "def": 0.035,
+     "int": false
+    },
+    {
+     "key": "thickRatio",
+     "label": "枝の太さ比",
+     "min": 0.4,
+     "max": 0.9,
+     "def": 0.68,
+     "int": false
+    },
+    {
+     "key": "randomness",
+     "label": "ゆらぎ",
+     "min": 0,
+     "max": 1,
+     "def": 0.45,
+     "int": false
+    },
+    {
+     "key": "gravity",
+     "label": "重力（−垂れ／＋上向き）",
+     "min": -1.5,
+     "max": 1.5,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "trunkLength",
+     "label": "幹の長さ",
+     "min": 0.05,
+     "max": 0.5,
+     "def": 0.25,
+     "int": false
+    },
+    {
+     "key": "leafDensity",
+     "label": "葉の密度",
+     "min": 0,
+     "max": 1,
+     "def": 0.7,
+     "int": false
+    },
+    {
+     "key": "leafSize",
+     "label": "葉の大きさ",
+     "min": 0.2,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "fruit",
+     "label": "花・実の量",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "size",
+     "label": "全体の大きさ",
+     "min": 0.4,
+     "max": 1.3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "crownShape",
+     "label": "樹冠の形（0丸 1横広 2盃状 3円柱 4段状 5不整形）",
+     "min": 0,
+     "max": 5,
+     "def": 0,
+     "int": true
+    },
+    {
+     "key": "leafShape",
+     "label": "葉の形（0広葉 1針葉 2小葉）",
+     "min": 0,
+     "max": 2,
+     "def": 0,
+     "int": true
+    },
+    {
+     "key": "classic",
+     "label": "旧方式（再帰分岐）で描く",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": true
+    }
+   ],
+   "palette": [
+    "空(上)",
+    "空(下)",
+    "地面",
+    "幹(暗)",
+    "幹(明)",
+    "葉1",
+    "葉2",
+    "葉3",
+    "花・実"
+   ]
+  },
+  "lsystem": {
+   "specs": [
+    {
+     "key": "iterations",
+     "label": "世代（書き換え回数）",
+     "min": 1,
+     "max": 8,
+     "def": 5,
+     "int": true
+    },
+    {
+     "key": "angle",
+     "label": "分岐角(°)",
+     "min": 5,
+     "max": 60,
+     "def": 22.5,
+     "int": false
+    },
+    {
+     "key": "randomness",
+     "label": "ゆらぎ",
+     "min": 0,
+     "max": 1,
+     "def": 0.3,
+     "int": false
+    },
+    {
+     "key": "gravity",
+     "label": "曲がり・重力",
+     "min": -1,
+     "max": 1,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "thickness",
+     "label": "太さ",
+     "min": 0.2,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "count",
+     "label": "本数",
+     "min": 1,
+     "max": 5000,
+     "def": 3,
+     "int": true
+    },
+    {
+     "key": "size",
+     "label": "大きさ",
+     "min": 0.3,
+     "max": 1.2,
+     "def": 0.9,
+     "int": false
+    },
+    {
+     "key": "leafDensity",
+     "label": "葉の密度",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "flowers",
+     "label": "花の量",
+     "min": 0,
+     "max": 1,
+     "def": 0,
+     "int": false
+    }
+   ],
+   "palette": [
+    "背景(上)",
+    "背景(下)",
+    "地面",
+    "茎",
+    "葉1",
+    "葉2",
+    "花"
+   ]
+  },
+  "ifs": {
+   "specs": [
+    {
+     "key": "points",
+     "label": "点の数(百万)",
+     "min": 0.1,
+     "max": 6,
+     "def": 2,
+     "int": false
+    },
+    {
+     "key": "variation",
+     "label": "係数の変異",
+     "min": 0,
+     "max": 0.08,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "rotation",
+     "label": "回転(°)",
+     "min": -45,
+     "max": 45,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "size",
+     "label": "大きさ",
+     "min": 0.3,
+     "max": 1.2,
+     "def": 0.92,
+     "int": false
+    },
+    {
+     "key": "gamma",
+     "label": "濃淡（ガンマ）",
+     "min": 0.2,
+     "max": 1.5,
+     "def": 0.6,
+     "int": false
+    }
+   ],
+   "palette": [
+    "背景(上)",
+    "背景(下)",
+    "暗部",
+    "明部",
+    "アクセント"
+   ]
+  },
+  "phyllotaxis": {
+   "specs": [
+    {
+     "key": "count",
+     "label": "種子・花弁の数",
+     "min": 20,
+     "max": 3000,
+     "def": 800,
+     "int": true
+    },
+    {
+     "key": "divergence",
+     "label": "開度(°) 黄金角=137.508",
+     "min": 130,
+     "max": 145,
+     "def": 137.508,
+     "int": false
+    },
+    {
+     "key": "seedSize",
+     "label": "種子の大きさ",
+     "min": 0.2,
+     "max": 2,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "petals",
+     "label": "外周の花弁数",
+     "min": 0,
+     "max": 80,
+     "def": 34,
+     "int": true
+    },
+    {
+     "key": "petalLength",
+     "label": "花弁の長さ",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "petalWidth",
+     "label": "花弁の幅",
+     "min": 0.05,
+     "max": 1.5,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "centerRatio",
+     "label": "中心部の割合",
+     "min": 0.1,
+     "max": 0.9,
+     "def": 0.45,
+     "int": false
+    },
+    {
+     "key": "size",
+     "label": "大きさ",
+     "min": 0.4,
+     "max": 1.2,
+     "def": 0.95,
+     "int": false
+    },
+    {
+     "key": "randomness",
+     "label": "ゆらぎ",
+     "min": 0,
+     "max": 1,
+     "def": 0.15,
+     "int": false
+    }
+   ],
+   "palette": [
+    "背景(暗)",
+    "背景(明)",
+    "中心(暗)",
+    "中心(明)",
+    "花弁(根元)",
+    "花弁(先端)",
+    "アクセント"
+   ]
+  },
+  "branching": {
+   "specs": [
+    {
+     "key": "dimension",
+     "label": "フラクタル次元 D",
+     "min": 1.05,
+     "max": 1.9,
+     "def": 1.45,
+     "int": false
+    },
+    {
+     "key": "branchProb",
+     "label": "分岐の確率",
+     "min": 0,
+     "max": 1,
+     "def": 0.35,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（分割回数）",
+     "min": 3,
+     "max": 10,
+     "def": 7,
+     "int": true
+    },
+    {
+     "key": "generations",
+     "label": "分岐の世代",
+     "min": 0,
+     "max": 6,
+     "def": 3,
+     "int": true
+    },
+    {
+     "key": "thickness",
+     "label": "太さ",
+     "min": 0.1,
+     "max": 4,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "glow",
+     "label": "発光",
+     "min": 0,
+     "max": 1,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "spread",
+     "label": "分岐角(°)",
+     "min": 5,
+     "max": 90,
+     "def": 35,
+     "int": false
+    },
+    {
+     "key": "count",
+     "label": "本数",
+     "min": 1,
+     "max": 30,
+     "def": 1,
+     "int": true
+    }
+   ],
+   "palette": [
+    "背景1",
+    "背景2",
+    "主色",
+    "ハイライト",
+    "補助色"
+   ]
+  },
+  "snowflake": {
+   "specs": [
+    {
+     "key": "depth",
+     "label": "枝分かれの深さ",
+     "min": 0,
+     "max": 6,
+     "def": 3,
+     "int": true
+    },
+    {
+     "key": "branchAngle",
+     "label": "枝の角度(°)",
+     "min": 30,
+     "max": 90,
+     "def": 60,
+     "int": false
+    },
+    {
+     "key": "branchRatio",
+     "label": "枝の長さ比",
+     "min": 0.1,
+     "max": 0.8,
+     "def": 0.4,
+     "int": false
+    },
+    {
+     "key": "sideBranches",
+     "label": "側枝の数",
+     "min": 0,
+     "max": 8,
+     "def": 4,
+     "int": true
+    },
+    {
+     "key": "thickness",
+     "label": "太さ",
+     "min": 0.2,
+     "max": 4,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "plate",
+     "label": "中心の板の大きさ",
+     "min": 0,
+     "max": 1,
+     "def": 0.15,
+     "int": false
+    },
+    {
+     "key": "glow",
+     "label": "輝き",
+     "min": 0,
+     "max": 1,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "size",
+     "label": "大きさ",
+     "min": 0.3,
+     "max": 1.2,
+     "def": 0.9,
+     "int": false
+    },
+    {
+     "key": "count",
+     "label": "結晶の数（霜・氷晶）",
+     "min": 1,
+     "max": 150,
+     "def": 30,
+     "int": true
+    },
+    {
+     "key": "randomness",
+     "label": "ゆらぎ",
+     "min": 0,
+     "max": 1,
+     "def": 0.3,
+     "int": false
+    }
+   ],
+   "palette": [
+    "背景(中心)",
+    "背景(外)",
+    "結晶",
+    "輝き"
+   ]
+  },
+  "texture": {
+   "specs": [
+    {
+     "key": "dimension",
+     "label": "フラクタル次元 D",
+     "min": 2.0,
+     "max": 2.95,
+     "def": 2.4,
+     "int": false
+    },
+    {
+     "key": "scale",
+     "label": "模様の大きさ",
+     "min": 0.1,
+     "max": 5,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "warp",
+     "label": "ゆがみ",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "bands",
+     "label": "縞の数",
+     "min": 0,
+     "max": 40,
+     "def": 6,
+     "int": false
+    },
+    {
+     "key": "contrast",
+     "label": "コントラスト",
+     "min": 0.3,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（オクターブ）",
+     "min": 1,
+     "max": 10,
+     "def": 7,
+     "int": true
+    },
+    {
+     "key": "turbulence",
+     "label": "乱れ",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    }
+   ],
+   "palette": [
+    "色1",
+    "色2",
+    "色3",
+    "色4",
+    "色5",
+    "色6"
+   ]
+  },
+  "voronoi": {
+   "specs": [
+    {
+     "key": "cells",
+     "label": "セルの数",
+     "min": 4,
+     "max": 1500,
+     "def": 150,
+     "int": false
+    },
+    {
+     "key": "jitter",
+     "label": "不規則さ",
+     "min": 0,
+     "max": 1,
+     "def": 0.9,
+     "int": false
+    },
+    {
+     "key": "edgeWidth",
+     "label": "境界の幅",
+     "min": 0,
+     "max": 0.4,
+     "def": 0.06,
+     "int": false
+    },
+    {
+     "key": "roughness",
+     "label": "境界のゆがみ",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.25,
+     "int": false
+    },
+    {
+     "key": "shading",
+     "label": "立体感",
+     "min": 0,
+     "max": 1.5,
+     "def": 0.7,
+     "int": false
+    },
+    {
+     "key": "colorVariation",
+     "label": "色のばらつき",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    }
+   ],
+   "palette": [
+    "主色1",
+    "主色2",
+    "境界",
+    "補助色1",
+    "補助色2"
+   ]
+  },
+  "spiral": {
+   "specs": [
+    {
+     "key": "growth",
+     "label": "螺旋の成長率",
+     "min": 0.05,
+     "max": 0.4,
+     "def": 0.18,
+     "int": false
+    },
+    {
+     "key": "turns",
+     "label": "巻き数",
+     "min": 1,
+     "max": 8,
+     "def": 3,
+     "int": false
+    },
+    {
+     "key": "arms",
+     "label": "腕の数",
+     "min": 1,
+     "max": 8,
+     "def": 2,
+     "int": true
+    },
+    {
+     "key": "twist",
+     "label": "ねじれ",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "noise",
+     "label": "ゆらぎ",
+     "min": 0,
+     "max": 2,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "chambers",
+     "label": "隔室の数",
+     "min": 0,
+     "max": 60,
+     "def": 28,
+     "int": true
+    },
+    {
+     "key": "size",
+     "label": "大きさ",
+     "min": 0.3,
+     "max": 1.2,
+     "def": 0.9,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ",
+     "min": 2,
+     "max": 10,
+     "def": 6,
+     "int": true
+    }
+   ],
+   "palette": [
+    "背景",
+    "色1",
+    "色2",
+    "色3",
+    "色4",
+    "色5"
+   ]
+  },
+  "planet": {
+   "specs": [
+    {
+     "key": "radius",
+     "label": "半径",
+     "min": 0.2,
+     "max": 0.49,
+     "def": 0.38,
+     "int": false
+    },
+    {
+     "key": "lightAzimuth",
+     "label": "光の方向(°)",
+     "min": 0,
+     "max": 360,
+     "def": 140,
+     "int": false
+    },
+    {
+     "key": "lightElevation",
+     "label": "光の手前寄り(°)",
+     "min": -60,
+     "max": 80,
+     "def": 25,
+     "int": false
+    },
+    {
+     "key": "scale",
+     "label": "地形の大きさ",
+     "min": 0.3,
+     "max": 6,
+     "def": 2,
+     "int": false
+    },
+    {
+     "key": "detail",
+     "label": "細かさ（オクターブ）",
+     "min": 2,
+     "max": 10,
+     "def": 7,
+     "int": true
+    },
+    {
+     "key": "seaLevel",
+     "label": "海面",
+     "min": -0.5,
+     "max": 0.5,
+     "def": 0,
+     "int": false
+    },
+    {
+     "key": "cloudCover",
+     "label": "雲量",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "craters",
+     "label": "クレーター",
+     "min": 0,
+     "max": 1,
+     "def": 0.3,
+     "int": false
+    },
+    {
+     "key": "bands",
+     "label": "縞の数",
+     "min": 0,
+     "max": 40,
+     "def": 14,
+     "int": false
+    },
+    {
+     "key": "atmosphere",
+     "label": "大気",
+     "min": 0,
+     "max": 1,
+     "def": 0.6,
+     "int": false
+    },
+    {
+     "key": "tilt",
+     "label": "自転軸の傾き(°)",
+     "min": -60,
+     "max": 60,
+     "def": 15,
+     "int": false
+    }
+   ],
+   "palette": [
+    "宇宙",
+    "色1",
+    "色2",
+    "色3",
+    "色4",
+    "色5",
+    "色6",
+    "大気"
+   ]
+  },
+  "nebula": {
+   "specs": [
+    {
+     "key": "scale",
+     "label": "大きさ",
+     "min": 0.3,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "gas",
+     "label": "発光ガスの量",
+     "min": 0,
+     "max": 2.5,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "ionization",
+     "label": "電離の度合い（赤 Hα ⇔ 青緑 OIII）",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "sulfur",
+     "label": "硫黄 SII（金色）の混ざり",
+     "min": 0,
+     "max": 1,
+     "def": 0.3,
+     "int": false
+    },
+    {
+     "key": "dust",
+     "label": "塵（暗黒星雲）の量",
+     "min": 0,
+     "max": 2,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "dustOpacity",
+     "label": "塵の不透明度",
+     "min": 0,
+     "max": 1,
+     "def": 0.7,
+     "int": false
+    },
+    {
+     "key": "edgeGlow",
+     "label": "照らされた縁の発光",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "lightAngle",
+     "label": "光源の方向(°) 90=上",
+     "min": -180,
+     "max": 180,
+     "def": 90,
+     "int": false
+    },
+    {
+     "key": "turbulence",
+     "label": "乱流の細かさ",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "warp",
+     "label": "渦・ゆがみ",
+     "min": 0,
+     "max": 2,
+     "def": 0.8,
+     "int": false
+    },
+    {
+     "key": "filaments",
+     "label": "繊維の強さ",
+     "min": 0,
+     "max": 2,
+     "def": 0.8,
+     "int": false
+    },
+    {
+     "key": "core",
+     "label": "中心の明るさ",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "haze",
+     "label": "背景のもや",
+     "min": 0,
+     "max": 1,
+     "def": 0.5,
+     "int": false
+    },
+    {
+     "key": "count",
+     "label": "柱・塊の数",
+     "min": 1,
+     "max": 8,
+     "def": 3,
+     "int": true
+    },
+    {
+     "key": "starCount",
+     "label": "星の数",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "starBrightness",
+     "label": "星の明るさ",
+     "min": 0,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "spikes",
+     "label": "光条（0なし 1ハッブル4本 2ウェッブ6+2本）",
+     "min": 0,
+     "max": 2,
+     "def": 2,
+     "int": true
+    },
+    {
+     "key": "galaxies",
+     "label": "背景の銀河",
+     "min": 0,
+     "max": 1,
+     "def": 0.3,
+     "int": false
+    },
+    {
+     "key": "exposure",
+     "label": "露出",
+     "min": 0.3,
+     "max": 3,
+     "def": 1,
+     "int": false
+    },
+    {
+     "key": "rotation",
+     "label": "向き(°)",
+     "min": -180,
+     "max": 180,
+     "def": 0,
+     "int": false
+    }
+   ],
+   "palette": [
+    "背景（宇宙）",
+    "Hα（赤い水素）",
+    "OIII（青緑の酸素）",
+    "SII（金色の硫黄）",
+    "塵",
+    "照らされた縁",
+    "星の色"
+   ]
+  }
+ },
+ "categories": [
+  "山・地形（3D）",
+  "山並み（シルエット）",
+  "地図・島",
+  "雲・空",
+  "樹木",
+  "草・植物",
+  "シダ・葉（IFS）",
+  "花・種子の配列",
+  "稲妻・河川・根",
+  "雪・氷の結晶",
+  "岩石・自然の素材",
+  "生物・地質の模様",
+  "渦巻き（貝・銀河）",
+  "天体",
+  "星雲（ハッブル・ウェッブ）"
+ ],
+ "presets": [
+  {
+   "id": "alps",
+   "name": "アルプス山脈",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 1,
+   "values": {
+    "height": 1.4,
+    "snowLine": 0.6,
+    "sunAzimuth": 215,
+    "sunElevation": 28,
+    "cameraHeight": 0.2,
+    "fog": 0.18,
+    "clouds": 0.3,
+    "horizon": 0.5
+   },
+   "palette": [
+    "#1F5FBF",
+    "#A9CDEE",
+    "#1B3A57",
+    "#3F7F8C",
+    "#6FB32E",
+    "#234A22",
+    "#8A8782",
+    "#FAFCFF",
+    "#FFF4DE"
+   ]
+  },
+  {
+   "id": "himalaya",
+   "name": "ヒマラヤの高峰",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 1,
+   "values": {
+    "height": 1.7,
+    "scale": 1.4,
+    "snowLine": 0.42,
+    "cameraHeight": 0.35,
+    "fog": 0.1,
+    "sunAzimuth": 230,
+    "sunElevation": 35,
+    "clouds": 0.15,
+    "horizon": 0.52
+   },
+   "palette": [
+    "#0F3F9A",
+    "#8FB8E6",
+    "#1B3A57",
+    "#3F7F8C",
+    "#8A6F4E",
+    "#6A5A40",
+    "#54504E",
+    "#FFFFFF",
+    "#FFF8EA"
+   ]
+  },
+  {
+   "id": "hills",
+   "name": "なだらかな丘陵",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 0,
+   "values": {
+    "dimension": 2.3,
+    "height": 0.5,
+    "scale": 1.6,
+    "snowLine": 1.05,
+    "cameraHeight": 0.12,
+    "erosion": 0.5,
+    "fog": 0.2,
+    "clouds": 0.5,
+    "sunElevation": 40
+   },
+   "palette": [
+    "#2F74C8",
+    "#CFE2F2",
+    "#1D4466",
+    "#4C8C99",
+    "#7FB23A",
+    "#3F7A24",
+    "#6F7A48",
+    "#FFFFFF",
+    "#FFF4D8"
+   ]
+  },
+  {
+   "id": "fuji",
+   "name": "成層火山（富士山型）",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 3,
+   "values": {
+    "height": 1.9,
+    "snowLine": 0.6,
+    "scale": 1.2,
+    "cameraHeight": 0.1,
+    "seaLevel": 0.1,
+    "sunAzimuth": 210,
+    "sunElevation": 35,
+    "fog": 0.2,
+    "clouds": 0.12,
+    "horizon": 0.5
+   },
+   "palette": [
+    "#1F5BB8",
+    "#B5D2EE",
+    "#12305A",
+    "#2F5F92",
+    "#3F5F3A",
+    "#2A3F38",
+    "#3E4868",
+    "#FAFCFF",
+    "#FFF5DC"
+   ]
+  },
+  {
+   "id": "activevolcano",
+   "name": "夕暮れの活火山",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 3,
+   "values": {
+    "height": 1.4,
+    "snowLine": 1.05,
+    "scale": 1.2,
+    "fog": 0.55,
+    "sunAzimuth": 20,
+    "sunElevation": 6,
+    "cameraHeight": 0.2,
+    "clouds": 0.5
+   },
+   "palette": [
+    "#2A2A48",
+    "#D9805A",
+    "#101820",
+    "#203040",
+    "#4A3E34",
+    "#2E2824",
+    "#4A3B33",
+    "#8A7F78",
+    "#FF8A4A"
+   ]
+  },
+  {
+   "id": "canyon",
+   "name": "グランドキャニオン",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 5,
+   "values": {
+    "height": 1.3,
+    "scale": 1.3,
+    "snowLine": 1.05,
+    "sunAzimuth": 140,
+    "sunElevation": 40,
+    "cameraHeight": 0.55,
+    "erosion": 1.2,
+    "fog": 0.15,
+    "clouds": 0.35,
+    "strataStep": 0.75,
+    "valleyFlat": 0.12,
+    "talus": 62,
+    "strataCount": 16,
+    "strataColor": 0.55,
+    "valleyDepth": 0.86
+   },
+   "palette": [
+    "#2468C0",
+    "#C8DCEB",
+    "#1E3B4A",
+    "#4D7A6A",
+    "#B4482A",
+    "#E08A52",
+    "#7E3622",
+    "#F0D0A8",
+    "#FFEACC",
+    "#7E3622",
+    "#7E3622",
+    "#7E3622",
+    "#7E3622",
+    "#7E3622",
+    "#9A4A30",
+    "#B06A44",
+    "#8A5A48",
+    "#C09070"
+   ]
+  },
+  {
+   "id": "mesa",
+   "name": "メサ台地",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 2,
+   "values": {
+    "height": 1.3,
+    "scale": 1.2,
+    "snowLine": 1.05,
+    "sunAzimuth": 150,
+    "sunElevation": 35,
+    "erosion": 0.5,
+    "fog": 0.15,
+    "cameraHeight": 0.1,
+    "talus": 70,
+    "talusIter": 25,
+    "strataCount": 20,
+    "strataColor": 0.5
+   },
+   "palette": [
+    "#2A6CC4",
+    "#CFE0EE",
+    "#1E3B4A",
+    "#4D7A6A",
+    "#B64A28",
+    "#DC8448",
+    "#8E4426",
+    "#E8C8A0",
+    "#FFE6BC",
+    "#8E4426",
+    "#8E4426",
+    "#8E4426",
+    "#8E4426",
+    "#8E4426",
+    "#A84A2E",
+    "#BE6B42",
+    "#96563A",
+    "#C98F64"
+   ]
+  },
+  {
+   "id": "dunes",
+   "name": "砂丘",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 4,
+   "values": {
+    "height": 0.5,
+    "scale": 1.0,
+    "sunElevation": 22,
+    "sunAzimuth": 120,
+    "fog": 0.12,
+    "snowLine": 1.05,
+    "clouds": 0.12,
+    "cameraHeight": 0.15
+   },
+   "palette": [
+    "#1E63C0",
+    "#B9D6EE",
+    "#1E3B4A",
+    "#4D7A6A",
+    "#E9B45E",
+    "#D99A42",
+    "#B07030",
+    "#F6E3C6",
+    "#FFF2D6"
+   ]
+  },
+  {
+   "id": "gorge",
+   "name": "緑の渓谷と川",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 5,
+   "values": {
+    "height": 0.32,
+    "scale": 1.0,
+    "seaLevel": 0.1,
+    "snowLine": 1.05,
+    "fog": 0.15,
+    "cameraHeight": 0.3,
+    "sunElevation": 50,
+    "clouds": 0.3,
+    "strataStep": 0.08,
+    "valleyFlat": 0.78,
+    "talus": 50,
+    "strataCount": 14,
+    "strataColor": 0.18,
+    "rockSlope": 66,
+    "treeHeight": 0.014,
+    "valleyDepth": 0.55
+   },
+   "palette": [
+    "#4A8FD8",
+    "#D6E8F2",
+    "#0F4A52",
+    "#3FA8A0",
+    "#58A82A",
+    "#1F5A1C",
+    "#4E5A40",
+    "#F4F4F4",
+    "#FFF6DC",
+    "#4E5A40",
+    "#4E5A40",
+    "#4E5A40",
+    "#4E5A40",
+    "#4E5A40",
+    "#6B5A46",
+    "#7C6B54",
+    "#5F6B50",
+    "#90836A"
+   ]
+  },
+  {
+   "id": "glacier",
+   "name": "氷河地帯",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 1,
+   "values": {
+    "snowLine": 0.5,
+    "height": 1.0,
+    "fog": 0.12,
+    "seaLevel": 0.2,
+    "cameraHeight": 0.1,
+    "sunElevation": 35,
+    "clouds": 0.3
+   },
+   "palette": [
+    "#1F62C0",
+    "#BCD8F0",
+    "#0F3F6A",
+    "#4FA8D0",
+    "#A8D4EC",
+    "#8FC0E0",
+    "#4E5F72",
+    "#F6FBFF",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "tropic",
+   "name": "南国の島",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 0,
+   "values": {
+    "seaLevel": 0.4,
+    "height": 0.7,
+    "scale": 1.0,
+    "snowLine": 1.05,
+    "sunAzimuth": 190,
+    "sunElevation": 55,
+    "cameraHeight": 0.2,
+    "clouds": 0.5,
+    "fog": 0.1
+   },
+   "palette": [
+    "#0F6FE0",
+    "#BFE3F7",
+    "#0A6FC0",
+    "#2FE0D8",
+    "#6FBF3A",
+    "#1F7A28",
+    "#5E6B4A",
+    "#FFFFFF",
+    "#FFF8E0"
+   ]
+  },
+  {
+   "id": "fjord",
+   "name": "フィヨルド",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 1,
+   "values": {
+    "seaLevel": 0.18,
+    "height": 1.5,
+    "snowLine": 0.85,
+    "fog": 0.25,
+    "cameraHeight": 0.3,
+    "clouds": 0.5,
+    "sunElevation": 40,
+    "scale": 0.9,
+    "glacial": 0.9,
+    "talus": 62,
+    "glacialScale": 2.2,
+    "rockSlope": 48,
+    "treeHeight": 0.01,
+    "mottle": 0.0
+   },
+   "palette": [
+    "#3878C0",
+    "#C8DCEA",
+    "#0E4C5C",
+    "#2E9BA8",
+    "#5FA030",
+    "#2A5A24",
+    "#55605A",
+    "#F0F3F5",
+    "#FFF4DC"
+   ]
+  },
+  {
+   "id": "ocean",
+   "name": "外洋の波",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 6,
+   "values": {
+    "height": 0.25,
+    "scale": 1.0,
+    "fog": 0.3,
+    "sunAzimuth": 12,
+    "sunElevation": 10,
+    "cameraHeight": 0.15,
+    "horizon": 0.4,
+    "erosion": 0,
+    "clouds": 0.4
+   },
+   "palette": [
+    "#2D6FB8",
+    "#CFE3F1",
+    "#05284A",
+    "#2A7CA0",
+    "#14628C",
+    "#14628C",
+    "#14628C",
+    "#FFFFFF",
+    "#FFF5DD"
+   ]
+  },
+  {
+   "id": "sunsetpeaks",
+   "name": "夕焼けの連峰",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 1,
+   "values": {
+    "sunAzimuth": 8,
+    "sunElevation": 5,
+    "fog": 0.55,
+    "height": 1.3,
+    "snowLine": 0.7,
+    "clouds": 0.45
+   },
+   "palette": [
+    "#2B3566",
+    "#F2A060",
+    "#15203A",
+    "#3A3F63",
+    "#5A4A48",
+    "#3A3036",
+    "#5C4555",
+    "#F7D8C8",
+    "#FFB060"
+   ]
+  },
+  {
+   "id": "autumnmt",
+   "name": "紅葉の山",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 0,
+   "values": {
+    "height": 1.1,
+    "snowLine": 1.05,
+    "seaLevel": 0.0,
+    "mottle": 0.9,
+    "fog": 0.12,
+    "cameraHeight": 0.35,
+    "sunElevation": 40,
+    "clouds": 0.4,
+    "vivid": 0.28,
+    "rockSlope": 70,
+    "leafDab": 1.0,
+    "leafScale": 1.8,
+    "leafTop": 0.62,
+    "treeHeight": 0.018
+   },
+   "palette": [
+    "#2468C8",
+    "#CFE2F0",
+    "#1F3E52",
+    "#3D6F7A",
+    "#E0621A",
+    "#C0281A",
+    "#7A4A30",
+    "#FAFAFA",
+    "#FFF0D0",
+    "#C9412C",
+    "#E8832A",
+    "#F0C94A",
+    "#7FA043",
+    "#2B4A30"
+   ]
+  },
+  {
+   "id": "tundra",
+   "name": "ツンドラ",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 0,
+   "values": {
+    "height": 0.4,
+    "snowLine": 0.8,
+    "fog": 0.25,
+    "seaLevel": 0.0,
+    "dimension": 2.3,
+    "cameraHeight": 0.25,
+    "clouds": 0.6,
+    "tundra": 1.0,
+    "vivid": 0.18,
+    "rockSlope": 62,
+    "boulders": 0.45,
+    "boulderSize": 1.0,
+    "pools": 0.8,
+    "moss": 0.3
+   },
+   "palette": [
+    "#5F8FC0",
+    "#D8E2EA",
+    "#2A3E4E",
+    "#4E6A78",
+    "#A8283A",
+    "#7A2A2A",
+    "#6E6A5A",
+    "#F2F4F5",
+    "#F8F2E2",
+    "#8A6442",
+    "#93965C",
+    "#B6A684",
+    "#4E6128",
+    "#1E3A24"
+   ]
+  },
+  {
+   "id": "lunar",
+   "name": "月面の地形",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 7,
+   "values": {
+    "height": 0.6,
+    "fog": 0,
+    "sunElevation": 10,
+    "sunAzimuth": 250,
+    "snowLine": 1.05,
+    "clouds": 0,
+    "erosion": 0
+   },
+   "palette": [
+    "#000000",
+    "#050508",
+    "#000000",
+    "#000000",
+    "#8E8C88",
+    "#6F6D69",
+    "#55534F",
+    "#BDBAB4",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "marsland",
+   "name": "火星の荒野",
+   "category": "山・地形（3D）",
+   "engine": "terrain3D",
+   "mode": 7,
+   "values": {
+    "height": 0.7,
+    "fog": 0.3,
+    "snowLine": 1.05,
+    "sunAzimuth": 200,
+    "clouds": 0,
+    "erosion": 0.4,
+    "cameraHeight": 0.1
+   },
+   "palette": [
+    "#B8946A",
+    "#E0BE96",
+    "#000000",
+    "#000000",
+    "#B85A2A",
+    "#8C421E",
+    "#5A2E1C",
+    "#E9D6C6",
+    "#FFE6C8"
+   ]
+  },
+  {
+   "id": "ranges",
+   "name": "遠くの山並み",
+   "category": "山並み（シルエット）",
+   "engine": "ridges",
+   "mode": 0,
+   "values": {
+    "layers": 7,
+    "haze": 0.6
+   },
+   "palette": [
+    "#4F8FD8",
+    "#DCEAF4",
+    "#8FB0D0",
+    "#1F4A2A",
+    "#FFF6E0",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "sumie",
+   "name": "水墨画の山",
+   "category": "山並み（シルエット）",
+   "engine": "ridges",
+   "mode": 1,
+   "values": {
+    "haze": 0.7,
+    "sunSize": 0.04,
+    "sunHeight": 0.75,
+    "dimension": 1.5,
+    "height": 0.6
+   },
+   "palette": [
+    "#EEEAE0",
+    "#F6F3EC",
+    "#9A968E",
+    "#141414",
+    "#C4352B",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "dawn",
+   "name": "朝焼けの山脈",
+   "category": "山並み（シルエット）",
+   "engine": "ridges",
+   "mode": 0,
+   "values": {
+    "sunHeight": 0.06,
+    "sunSize": 0.05,
+    "haze": 0.25,
+    "layers": 5
+   },
+   "palette": [
+    "#2A2A58",
+    "#F0502A",
+    "#2A1830",
+    "#050508",
+    "#FFD080",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "moonnight",
+   "name": "月夜の山",
+   "category": "山並み（シルエット）",
+   "engine": "ridges",
+   "mode": 2,
+   "values": {
+    "sunHeight": 0.75,
+    "sunSize": 0.035,
+    "haze": 0.35
+   },
+   "palette": [
+    "#040A24",
+    "#1A3A80",
+    "#1E3A70",
+    "#04070F",
+    "#F8F4E0",
+    "#DDE6F5"
+   ]
+  },
+  {
+   "id": "misthills",
+   "name": "霧の丘",
+   "category": "山並み（シルエット）",
+   "engine": "ridges",
+   "mode": 1,
+   "values": {
+    "dimension": 1.25,
+    "height": 0.25,
+    "haze": 0.85,
+    "sunSize": 0
+   },
+   "palette": [
+    "#D8C8B8",
+    "#F0E4D8",
+    "#A89888",
+    "#3A3A30",
+    "#FFF0D8",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "deserthz",
+   "name": "砂漠の地平",
+   "category": "山並み（シルエット）",
+   "engine": "terrain3D",
+   "mode": 4,
+   "values": {
+    "height": 0.35,
+    "scale": 1.6,
+    "sunElevation": 14,
+    "sunAzimuth": 60,
+    "fog": 0.2,
+    "snowLine": 1.05,
+    "clouds": 0.0,
+    "cameraHeight": 0.1,
+    "horizon": 0.5
+   },
+   "palette": [
+    "#2468C0",
+    "#F0D8B0",
+    "#1E3B4A",
+    "#4D7A6A",
+    "#E8B060",
+    "#D49848",
+    "#A86A30",
+    "#F6E3C6",
+    "#FFE6B8"
+   ]
+  },
+  {
+   "id": "snowridge",
+   "name": "雪山の稜線",
+   "category": "山並み（シルエット）",
+   "engine": "terrain3D",
+   "mode": 1,
+   "values": {
+    "snow": 0.5,
+    "dimension": 1.45,
+    "height": 1.2,
+    "sunSize": 0.03,
+    "snowLine": 0.12,
+    "fog": 0.1,
+    "cameraHeight": 0.25,
+    "sunElevation": 30,
+    "sunAzimuth": 230,
+    "clouds": 0.1,
+    "scale": 1.3,
+    "erosion": 0.6
+   },
+   "palette": [
+    "#1458C0",
+    "#A8CCEE",
+    "#1B3A57",
+    "#3F7F8C",
+    "#E8EEF6",
+    "#DDE6F2",
+    "#6A7486",
+    "#FFFFFF",
+    "#FFF8EC"
+   ]
+  },
+  {
+   "id": "volcisland",
+   "name": "火山島",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 5,
+   "values": {
+    "falloff": 1.0,
+    "seaLevel": 0.42
+   },
+   "palette": [
+    "#0A2F5C",
+    "#2E86B5",
+    "#D9C38E",
+    "#6E9B47",
+    "#3E6B2E",
+    "#7A6A4F",
+    "#5C5450",
+    "#F4F4F4",
+    "#40302A"
+   ]
+  },
+  {
+   "id": "archipelago",
+   "name": "群島",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 2,
+   "values": {
+    "seaLevel": 0.55,
+    "falloff": 0.4
+   },
+   "palette": [
+    "#08386B",
+    "#27B0C9",
+    "#EEDDA8",
+    "#5FA34A",
+    "#2F7A35",
+    "#7D8A55",
+    "#77705F",
+    "#FFFFFF",
+    "#333333"
+   ]
+  },
+  {
+   "id": "continent",
+   "name": "大陸",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 0,
+   "values": {
+    "falloff": 0.25,
+    "scale": 2.2,
+    "seaLevel": 0.42
+   },
+   "palette": [
+    "#0C2A4F",
+    "#3C7FB1",
+    "#CDBB86",
+    "#86A65A",
+    "#4C7A3A",
+    "#A89060",
+    "#7E6E60",
+    "#F7F7F7",
+    "#333333"
+   ]
+  },
+  {
+   "id": "lakes",
+   "name": "湖沼地帯",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 3,
+   "values": {
+    "seaLevel": 0.35
+   },
+   "palette": [
+    "#113A5C",
+    "#3D8DB5",
+    "#C9C29A",
+    "#7FAE5A",
+    "#3D7234",
+    "#6F7F4A",
+    "#6B6658",
+    "#F0F0F0",
+    "#333333"
+   ]
+  },
+  {
+   "id": "icecont",
+   "name": "氷の大陸",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 0,
+   "values": {
+    "falloff": 0.5,
+    "relief": 1.4,
+    "seaLevel": 0.4
+   },
+   "palette": [
+    "#0B2340",
+    "#2F5F8A",
+    "#BFD6E2",
+    "#DDE9F0",
+    "#C9DCE8",
+    "#E9F2F7",
+    "#A9BCC8",
+    "#FFFFFF",
+    "#6A8AA0"
+   ]
+  },
+  {
+   "id": "desertmap",
+   "name": "砂漠の地図",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 0,
+   "values": {
+    "seaLevel": 0.25,
+    "falloff": 0.3,
+    "warp": 0.8
+   },
+   "palette": [
+    "#173F5F",
+    "#3E7C8C",
+    "#EED9A8",
+    "#E0B97A",
+    "#C9955A",
+    "#A86E43",
+    "#7E5235",
+    "#EFE3D0",
+    "#5A3A20"
+   ]
+  },
+  {
+   "id": "atoll",
+   "name": "環礁",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 1,
+   "values": {
+    "seaLevel": 0.72,
+    "falloff": 1.0,
+    "relief": 0.6,
+    "erosion": 0.0,
+    "dimension": 2.5
+   },
+   "palette": [
+    "#041E50",
+    "#30D8D8",
+    "#F4EBC8",
+    "#66B04F",
+    "#2E7D35",
+    "#3E8A3A",
+    "#4E9A40",
+    "#5AA048",
+    "#333333"
+   ]
+  },
+  {
+   "id": "topo",
+   "name": "等高線地形図",
+   "category": "地図・島",
+   "engine": "heightMap",
+   "mode": 4,
+   "values": {
+    "contour": 26,
+    "relief": 0.0,
+    "seaLevel": 0.2
+   },
+   "palette": [
+    "#F6F4EE",
+    "#F6F4EE",
+    "#F8F6F0",
+    "#F8F6F0",
+    "#F8F6F0",
+    "#F8F6F0",
+    "#F8F6F0",
+    "#F8F6F0",
+    "#4A4038"
+   ]
+  },
+  {
+   "id": "cumulus",
+   "name": "積雲（わた雲）",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 0,
+   "values": {
+    "coverage": 0.45,
+    "thickness": 1.8,
+    "scale": 0.7,
+    "sunAzimuth": 60,
+    "sunHeight": 0.45,
+    "density": 1.2,
+    "cameraPitch": 28
+   },
+   "palette": [
+    "#0F58C8",
+    "#8FC0F0",
+    "#FFFFFF",
+    "#7088A8",
+    "#FFF8E8",
+    "#2E5A28",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "stratus",
+   "name": "層雲（くもり空）",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 1,
+   "values": {
+    "coverage": 0.85,
+    "softness": 0.2,
+    "stretch": 2,
+    "cameraPitch": 18,
+    "density": 1.2
+   },
+   "palette": [
+    "#55606E",
+    "#9AA4AE",
+    "#C8CED4",
+    "#4A525C",
+    "#FFFFFF",
+    "#30382C",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "cirrus",
+   "name": "巻雲（すじ雲）",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 2,
+   "values": {
+    "coverage": 0.5,
+    "stretch": 5,
+    "warp": 2.0,
+    "density": 0.9,
+    "softness": 0.25,
+    "cameraPitch": 30
+   },
+   "palette": [
+    "#1050C0",
+    "#7FB4EC",
+    "#FFFFFF",
+    "#C8DCF0",
+    "#FFFFFF",
+    "#2E5A28",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "storm",
+   "name": "積乱雲・嵐の前",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 3,
+   "values": {
+    "coverage": 0.8,
+    "thickness": 2.4,
+    "density": 1.4,
+    "sunHeight": 0.35,
+    "cameraPitch": 16
+   },
+   "palette": [
+    "#1E2632",
+    "#5A6470",
+    "#E8EAEC",
+    "#161A20",
+    "#FFF2DD",
+    "#1A2018",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "sunsetcloud",
+   "name": "夕焼け雲",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 0,
+   "values": {
+    "sunHeight": 0.03,
+    "coverage": 0.42,
+    "stretch": 1.6,
+    "sunAzimuth": 10,
+    "density": 1.0
+   },
+   "palette": [
+    "#10206E",
+    "#FF7A20",
+    "#FF5A30",
+    "#4A1848",
+    "#FF9030",
+    "#0A0808",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "dawncloud",
+   "name": "朝焼けの空",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 1,
+   "values": {
+    "coverage": 0.5,
+    "sunHeight": 0.03,
+    "stretch": 2.2,
+    "sunAzimuth": -15,
+    "cameraPitch": 22
+   },
+   "palette": [
+    "#1F56B8",
+    "#FF8A3A",
+    "#FFB088",
+    "#5A5A90",
+    "#FFC070",
+    "#101418",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "fog",
+   "name": "雲海と朝霧",
+   "category": "雲・空",
+   "engine": "terrain3D",
+   "mode": 0,
+   "values": {
+    "height": 1.5,
+    "valleyFog": 1.0,
+    "fog": 0.1,
+    "sunElevation": 10,
+    "sunAzimuth": 110,
+    "cameraHeight": 0.9,
+    "snowLine": 1.05,
+    "clouds": 0.1,
+    "erosion": 1.2
+   },
+   "palette": [
+    "#6A8EC0",
+    "#F2DCC8",
+    "#1B3A57",
+    "#3F7F8C",
+    "#4A6A38",
+    "#2E4A28",
+    "#6E675F",
+    "#F5F7FA",
+    "#FFE2B8"
+   ]
+  },
+  {
+   "id": "cirrocumulus",
+   "name": "うろこ雲",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 6,
+   "values": {
+    "coverage": 0.6,
+    "scale": 1.0,
+    "stretch": 1.2,
+    "cameraPitch": 36,
+    "softness": 0.15,
+    "warp": 0.6
+   },
+   "palette": [
+    "#1558C0",
+    "#6FA8E6",
+    "#FFFFFF",
+    "#A8C0DC",
+    "#FFFAEE",
+    "#2E5A28",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "aurora",
+   "name": "オーロラ",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 5,
+   "values": {
+    "coverage": 0.8,
+    "stars": 0.8,
+    "density": 1.0,
+    "warp": 1.2,
+    "cameraPitch": 18
+   },
+   "palette": [
+    "#020A1C",
+    "#0B2850",
+    "#3DFF9A",
+    "#000000",
+    "#FFFFFF",
+    "#050A10",
+    "#D04BE0"
+   ]
+  },
+  {
+   "id": "mooncloud",
+   "name": "月明かりの雲",
+   "category": "雲・空",
+   "engine": "clouds",
+   "mode": 0,
+   "values": {
+    "stars": 0.6,
+    "sunHeight": 0.3,
+    "coverage": 0.5,
+    "density": 0.8
+   },
+   "palette": [
+    "#04081A",
+    "#101C38",
+    "#7A86A0",
+    "#080C18",
+    "#D8D8E8",
+    "#050808",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "oak",
+   "name": "オーク（ナラ）",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "angle": 30,
+    "randomness": 0.55,
+    "leafDensity": 0.8,
+    "size": 1.08
+   },
+   "palette": [
+    "#2F7AD6",
+    "#CFE4F6",
+    "#5E9A32",
+    "#3B2A1E",
+    "#6B4E33",
+    "#24581A",
+    "#3E8222",
+    "#66A82E",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "zelkova",
+   "name": "ケヤキ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "angle": 22,
+    "lengthRatio": 0.75,
+    "branches": 3,
+    "depth": 7,
+    "trunkLength": 0.22,
+    "randomness": 0.35,
+    "gravity": 0.3,
+    "size": 1.1,
+    "leafDensity": 0.9
+   },
+   "palette": [
+    "#2F7AD6",
+    "#CFE4F6",
+    "#5E9A32",
+    "#3E3026",
+    "#7A6248",
+    "#2E6A22",
+    "#4A8E2A",
+    "#74B43A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "sakura",
+   "name": "桜",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 4,
+   "values": {
+    "crownShape": 1,
+    "gravity": -0.3,
+    "angle": 34,
+    "leafDensity": 1.0,
+    "randomness": 0.6,
+    "size": 1.12,
+    "leafSize": 1.2
+   },
+   "palette": [
+    "#3F86DC",
+    "#D4E6F6",
+    "#6A9A42",
+    "#1E1614",
+    "#3E2A26",
+    "#F8CCDA",
+    "#FBDCE6",
+    "#FFEEF4",
+    "#F6B4CA"
+   ]
+  },
+  {
+   "id": "ume",
+   "name": "梅",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 4,
+   "values": {
+    "crownShape": 5,
+    "randomness": 0.85,
+    "depth": 8,
+    "angle": 38,
+    "leafDensity": 0.75,
+    "thickness": 0.045,
+    "size": 1.05
+   },
+   "palette": [
+    "#4A8CD8",
+    "#DCE8F4",
+    "#7A8A62",
+    "#2A1E1A",
+    "#4A3A30",
+    "#F0A0C0",
+    "#F8C8DC",
+    "#FFFFFF",
+    "#E8588A"
+   ]
+  },
+  {
+   "id": "maple",
+   "name": "カエデ（紅葉）",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "angle": 32,
+    "leafDensity": 1.0,
+    "size": 1.1,
+    "vivid": 0.8
+   },
+   "palette": [
+    "#3A80D8",
+    "#D8E8F4",
+    "#8A7A4A",
+    "#2A1A14",
+    "#4A3028",
+    "#D0140E",
+    "#F03A14",
+    "#FF8A1A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "ginkgo",
+   "name": "イチョウ（黄葉）",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "angle": 20,
+    "gravity": 0.4,
+    "leafDensity": 1.0,
+    "size": 1.1,
+    "vivid": 0.8
+   },
+   "palette": [
+    "#3A80D8",
+    "#D8E8F4",
+    "#C8B040",
+    "#3A2E24",
+    "#6A5A48",
+    "#F2B800",
+    "#FFD820",
+    "#E89A00",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "birch",
+   "name": "シラカバ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "thickness": 0.03,
+    "angle": 24,
+    "gravity": 0.2,
+    "leafSize": 0.8,
+    "size": 1.1,
+    "leafDensity": 0.45
+   },
+   "palette": [
+    "#6FA8DC",
+    "#DDEAF3",
+    "#6E8A42",
+    "#C9C6BF",
+    "#F2F0EA",
+    "#7FA83A",
+    "#A4C24A",
+    "#5E8A2E",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "willow",
+   "name": "柳",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 3,
+   "values": {
+    "gravity": -0.8,
+    "depth": 7,
+    "angle": 35,
+    "leafSize": 0.7,
+    "size": 1.1
+   },
+   "palette": [
+    "#2F7AD6",
+    "#CFE4F6",
+    "#5E9A32",
+    "#3A3026",
+    "#6A5A48",
+    "#9AB832",
+    "#C4D84A",
+    "#7AA028",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "pine",
+   "name": "松（クロマツ）",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 4,
+    "leafShape": 1,
+    "angle": 45,
+    "gravity": -0.4,
+    "randomness": 0.8,
+    "leafDensity": 0.9,
+    "leafSize": 1.5,
+    "depth": 7,
+    "size": 1.08
+   },
+   "palette": [
+    "#3F86DC",
+    "#D8E8F4",
+    "#7A8A5A",
+    "#3A2C22",
+    "#7A5A45",
+    "#144A14",
+    "#1E6A22",
+    "#38882E",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "fir",
+   "name": "モミ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 1,
+   "values": {
+    "depth": 4,
+    "angle": 35,
+    "leafDensity": 0.9,
+    "size": 1.1
+   },
+   "palette": [
+    "#3A80D8",
+    "#DCEAF6",
+    "#5E8A3A",
+    "#3A2A20",
+    "#5A4434",
+    "#103A20",
+    "#1A5230",
+    "#286A3C",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "cedar",
+   "name": "スギ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 1,
+   "values": {
+    "depth": 4,
+    "angle": 25,
+    "lengthRatio": 0.55,
+    "size": 1.12,
+    "leafDensity": 0.95
+   },
+   "palette": [
+    "#2F7AD6",
+    "#CFE4F6",
+    "#4E8A32",
+    "#4A3024",
+    "#7A5038",
+    "#1E4A1E",
+    "#2A6226",
+    "#3C7A30",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "palm",
+   "name": "ヤシ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 2,
+   "values": {
+    "branches": 3,
+    "fruit": 0.5,
+    "thickness": 0.05,
+    "trunkLength": 0.3
+   },
+   "palette": [
+    "#1478E8",
+    "#C8E8FA",
+    "#EAD8A0",
+    "#6B5640",
+    "#9C8466",
+    "#1E6E1E",
+    "#3A9228",
+    "#62B43A",
+    "#6B4A2A"
+   ]
+  },
+  {
+   "id": "deadtree",
+   "name": "枯れ木",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 5,
+   "values": {
+    "crownShape": 5,
+    "randomness": 0.8,
+    "depth": 9
+   },
+   "palette": [
+    "#4A7AB8",
+    "#D8DEE4",
+    "#8A7E62",
+    "#4A4038",
+    "#9A9086",
+    "#000000",
+    "#000000",
+    "#000000",
+    "#000000"
+   ]
+  },
+  {
+   "id": "wintertree",
+   "name": "冬木立",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 5,
+   "values": {
+    "randomness": 0.5,
+    "branches": 2,
+    "depth": 10,
+    "angle": 26
+   },
+   "palette": [
+    "#4A86D0",
+    "#DCE8F2",
+    "#F2F5F8",
+    "#2E2A28",
+    "#4E4844",
+    "#000000",
+    "#000000",
+    "#000000",
+    "#000000"
+   ]
+  },
+  {
+   "id": "bonsai",
+   "name": "盆栽",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 5,
+    "leafShape": 2,
+    "size": 0.85,
+    "depth": 7,
+    "randomness": 0.9,
+    "gravity": -0.5,
+    "leafSize": 1.6,
+    "trunkLength": 0.18,
+    "thickness": 0.07
+   },
+   "palette": [
+    "#E9E4DA",
+    "#F6F3EE",
+    "#8A7A6A",
+    "#3A2A1E",
+    "#7A6050",
+    "#1E5A1C",
+    "#2E7A28",
+    "#48963A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "baobab",
+   "name": "バオバブ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "thickness": 0.16,
+    "trunkLength": 0.38,
+    "thickRatio": 0.45,
+    "lengthRatio": 0.55,
+    "angle": 45,
+    "depth": 6,
+    "leafDensity": 0.35,
+    "leafSize": 0.8
+   },
+   "palette": [
+    "#2F78D0",
+    "#F0D8A8",
+    "#C89850",
+    "#6A5444",
+    "#A89078",
+    "#4A7A26",
+    "#628E32",
+    "#7AA03E",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "acacia",
+   "name": "アカシア（サバンナ）",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 8,
+   "values": {
+    "angle": 35,
+    "gravity": 0.7,
+    "leafSize": 1.4,
+    "depth": 8
+   },
+   "palette": [
+    "#3A80D0",
+    "#F2DCA8",
+    "#C8A050",
+    "#3A2A1E",
+    "#6A5038",
+    "#46702A",
+    "#5E8A32",
+    "#7AA040",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "shrub",
+   "name": "低木・茂み",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 6,
+   "values": {
+    "depth": 6,
+    "leafDensity": 0.95,
+    "trunkLength": 0.12,
+    "size": 0.9
+   },
+   "palette": [
+    "#2F7AD6",
+    "#CFE4F6",
+    "#5E9A32",
+    "#3A2E20",
+    "#5A4A34",
+    "#24601C",
+    "#3E8424",
+    "#5EA42E",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "olive",
+   "name": "オリーブ",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 5,
+    "leafShape": 2,
+    "randomness": 0.85,
+    "leafSize": 0.7,
+    "angle": 34
+   },
+   "palette": [
+    "#3F86DC",
+    "#E8ECE8",
+    "#B09A62",
+    "#4A4036",
+    "#7A6E5E",
+    "#6E8452",
+    "#92A674",
+    "#526A3C",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "apple",
+   "name": "リンゴの木",
+   "category": "樹木",
+   "engine": "tree",
+   "mode": 0,
+   "values": {
+    "crownShape": 1,
+    "fruit": 0.5,
+    "angle": 34,
+    "randomness": 0.5
+   },
+   "palette": [
+    "#2F7AD6",
+    "#CFE4F6",
+    "#5E9A32",
+    "#3B2A1E",
+    "#6B4E33",
+    "#2E7A24",
+    "#4E9E30",
+    "#226020",
+    "#D81E24"
+   ]
+  },
+  {
+   "id": "grass",
+   "name": "草むら",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 0,
+   "values": {
+    "count": 3000,
+    "size": 1.1
+   },
+   "palette": [
+    "#4A90DC",
+    "#D4E8F6",
+    "#4A7A22",
+    "#2E6A12",
+    "#5EAA22",
+    "#9CD43A",
+    "#F2E05A"
+   ]
+  },
+  {
+   "id": "wheat",
+   "name": "麦畑",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 1,
+   "values": {
+    "count": 900,
+    "size": 1.0
+   },
+   "palette": [
+    "#4A90DC",
+    "#E8E4CC",
+    "#B0904A",
+    "#C09A30",
+    "#E4B840",
+    "#F6D860",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "lfern",
+   "name": "シダ（L-system）",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 2,
+   "values": {
+    "iterations": 5,
+    "angle": 25,
+    "count": 7,
+    "leafDensity": 0.7,
+    "size": 1.1
+   },
+   "palette": [
+    "#9CC090",
+    "#E0ECD8",
+    "#4A3A24",
+    "#2E6A1E",
+    "#3E9A28",
+    "#6EC03A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "weed",
+   "name": "野草",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 3,
+   "values": {
+    "iterations": 5,
+    "angle": 20,
+    "count": 16,
+    "flowers": 0.07,
+    "size": 1.0,
+    "leafDensity": 0.8
+   },
+   "palette": [
+    "#9CC4E8",
+    "#EEF4F0",
+    "#6A7A4A",
+    "#4A7A2A",
+    "#6A9A3A",
+    "#8AB64A",
+    "#F4D23A"
+   ]
+  },
+  {
+   "id": "seaweed",
+   "name": "海藻",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 5,
+   "values": {
+    "iterations": 4,
+    "gravity": 0.3,
+    "count": 16,
+    "angle": 25.7,
+    "thickness": 2.4,
+    "leafDensity": 1.0,
+    "size": 1.15
+   },
+   "palette": [
+    "#18B0C8",
+    "#04405A",
+    "#3A4A3A",
+    "#8A6A12",
+    "#B89018",
+    "#E0C030",
+    "#D95A3A"
+   ]
+  },
+  {
+   "id": "coral",
+   "name": "珊瑚",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 6,
+   "values": {
+    "iterations": 6,
+    "angle": 22,
+    "thickness": 3.0,
+    "count": 12,
+    "leafDensity": 0.3,
+    "size": 1.0
+   },
+   "palette": [
+    "#1898C8",
+    "#06406A",
+    "#C8B890",
+    "#E8506A",
+    "#FF7A80",
+    "#FFA898",
+    "#FFE0C0"
+   ]
+  },
+  {
+   "id": "bamboo",
+   "name": "竹林",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 7,
+   "values": {
+    "count": 16
+   },
+   "palette": [
+    "#A8D49A",
+    "#E8F4DC",
+    "#5A6A3A",
+    "#4E9A2A",
+    "#6EB83A",
+    "#3A7A22",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "herb",
+   "name": "ハーブの茂み",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 4,
+   "values": {
+    "iterations": 4,
+    "angle": 22.5,
+    "count": 14,
+    "leafDensity": 1.0,
+    "size": 0.9
+   },
+   "palette": [
+    "#8FC0A0",
+    "#E0EEE0",
+    "#5A4A30",
+    "#3A7A2A",
+    "#4E9E36",
+    "#7AC052",
+    "#B07AD0"
+   ]
+  },
+  {
+   "id": "vine",
+   "name": "つる草",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 8,
+   "values": {
+    "iterations": 5,
+    "angle": 20,
+    "count": 14,
+    "gravity": -0.4,
+    "flowers": 0.08,
+    "leafDensity": 1.0,
+    "size": 1.1
+   },
+   "palette": [
+    "#C8D8C8",
+    "#F0F2EC",
+    "#7A7A6A",
+    "#4A7A22",
+    "#5EA82A",
+    "#86CC3A",
+    "#B04AC8"
+   ]
+  },
+  {
+   "id": "waterplant",
+   "name": "水草",
+   "category": "草・植物",
+   "engine": "lsystem",
+   "mode": 9,
+   "values": {
+    "iterations": 5,
+    "count": 14,
+    "angle": 25.7,
+    "gravity": 0.2,
+    "leafDensity": 0.9,
+    "thickness": 1.4,
+    "size": 1.1
+   },
+   "palette": [
+    "#2EA07A",
+    "#0A4A36",
+    "#8A8060",
+    "#2E7A22",
+    "#4EAA30",
+    "#7AD44A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "barnsley",
+   "name": "バーンズリーのシダ",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 0,
+   "values": {},
+   "palette": [
+    "#1A2A18",
+    "#2E4428",
+    "#1E5A1E",
+    "#8AD84E",
+    "#2E8A2E"
+   ]
+  },
+  {
+   "id": "culcita",
+   "name": "ヘゴ",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 1,
+   "values": {},
+   "palette": [
+    "#16241A",
+    "#2A3A24",
+    "#24602A",
+    "#9AD45A",
+    "#3A7A2A"
+   ]
+  },
+  {
+   "id": "cyclosorus",
+   "name": "ヒメシダ",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 2,
+   "values": {},
+   "palette": [
+    "#E8EEE0",
+    "#D2DCC6",
+    "#2E5A22",
+    "#6AA03A",
+    "#4A7A2A"
+   ]
+  },
+  {
+   "id": "fishbone",
+   "name": "フィッシュボーン・ファーン",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 3,
+   "values": {},
+   "palette": [
+    "#14201A",
+    "#22342A",
+    "#205A30",
+    "#8AE07A",
+    "#2E7A4A"
+   ]
+  },
+  {
+   "id": "mapleleaf",
+   "name": "カエデの葉",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 4,
+   "values": {
+    "gamma": 0.5
+   },
+   "palette": [
+    "#3A2A1C",
+    "#4A3424",
+    "#8A1E10",
+    "#F08A2A",
+    "#D9481E"
+   ]
+  },
+  {
+   "id": "twig",
+   "name": "IFS の木",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 5,
+   "values": {
+    "gamma": 0.45,
+    "points": 3
+   },
+   "palette": [
+    "#A8C4DE",
+    "#E8EEF2",
+    "#2A4A1E",
+    "#6A9A3A",
+    "#4A3A2A"
+   ]
+  },
+  {
+   "id": "spleenwort",
+   "name": "チャセンシダ",
+   "category": "シダ・葉（IFS）",
+   "engine": "ifs",
+   "mode": 6,
+   "values": {},
+   "palette": [
+    "#1A2418",
+    "#2A3A26",
+    "#2A6A2A",
+    "#A8E06A",
+    "#4A8A3A"
+   ]
+  },
+  {
+   "id": "sunflower",
+   "name": "ヒマワリ",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 0,
+   "values": {
+    "count": 1200,
+    "petals": 34,
+    "petalLength": 0.55,
+    "petalWidth": 0.45,
+    "centerRatio": 0.48
+   },
+   "palette": [
+    "#2A78D8",
+    "#A8D0F4",
+    "#2A1A0E",
+    "#6A4A1E",
+    "#F0A800",
+    "#FFDC20",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "daisy",
+   "name": "デイジー",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 1,
+   "values": {
+    "count": 400,
+    "petals": 28,
+    "petalLength": 0.9,
+    "petalWidth": 0.28,
+    "centerRatio": 0.22
+   },
+   "palette": [
+    "#2E6A22",
+    "#7AB05A",
+    "#D89A00",
+    "#FFD820",
+    "#F0F0EC",
+    "#FFFFFF",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "dahlia",
+   "name": "ダリア",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 2,
+   "values": {
+    "count": 220,
+    "petalWidth": 0.5,
+    "centerRatio": 0.3
+   },
+   "palette": [
+    "#2A6A2A",
+    "#9AC8F0",
+    "#8A0A5A",
+    "#C81E8A",
+    "#F050B0",
+    "#FF9AD8",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "chrysanthemum",
+   "name": "菊",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 3,
+   "values": {
+    "count": 420,
+    "petalWidth": 0.35
+   },
+   "palette": [
+    "#223318",
+    "#4E6A3A",
+    "#D89A00",
+    "#F0BC10",
+    "#FFD830",
+    "#FFF4A0",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "pinecone",
+   "name": "松ぼっくり",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 4,
+   "values": {
+    "count": 160
+   },
+   "palette": [
+    "#E8E4DC",
+    "#C8C0B4",
+    "#2A1A10",
+    "#5A341A",
+    "#8A5A30",
+    "#C08A50",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "cactus",
+   "name": "サボテン（上から）",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 5,
+   "values": {
+    "count": 220,
+    "petals": 18
+   },
+   "palette": [
+    "#4A3A2A",
+    "#B89868",
+    "#F06A9A",
+    "#F4E8B0",
+    "#2E7A4A",
+    "#1A4A30",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "succulent",
+   "name": "多肉植物（ロゼット）",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 6,
+   "values": {
+    "count": 90,
+    "petalWidth": 0.7
+   },
+   "palette": [
+    "#4A4034",
+    "#8A7A62",
+    "#3A6A52",
+    "#6AA088",
+    "#A4D0B8",
+    "#E89AA8",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "dandelion",
+   "name": "タンポポの綿毛",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 7,
+   "values": {
+    "count": 500
+   },
+   "palette": [
+    "#5A8ACA",
+    "#D8E8F4",
+    "#6A4A2A",
+    "#8A6A3A",
+    "#FFFFFF",
+    "#F0F4F8",
+    "#5A8A3A"
+   ]
+  },
+  {
+   "id": "gerbera",
+   "name": "ガーベラ",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 8,
+   "values": {
+    "petals": 26,
+    "centerRatio": 0.3,
+    "petalLength": 0.8,
+    "count": 500
+   },
+   "palette": [
+    "#2A5A2A",
+    "#8AC0E8",
+    "#2A1A0A",
+    "#8A5A1A",
+    "#F04A0A",
+    "#FF8A2A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "lotus",
+   "name": "蓮",
+   "category": "花・種子の配列",
+   "engine": "phyllotaxis",
+   "mode": 9,
+   "values": {
+    "count": 28,
+    "petalWidth": 0.8,
+    "centerRatio": 0.5
+   },
+   "palette": [
+    "#1E5A2A",
+    "#4E9A4A",
+    "#C8A020",
+    "#F0D060",
+    "#FBD0E0",
+    "#F0609A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "lightning",
+   "name": "稲妻",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 0,
+   "values": {
+    "branchProb": 0.4,
+    "generations": 3,
+    "glow": 0.9
+   },
+   "palette": [
+    "#0A0820",
+    "#3A2A6A",
+    "#C0A8FF",
+    "#FFFFFF",
+    "#5A4A8A"
+   ]
+  },
+  {
+   "id": "thunderstorm",
+   "name": "夜の雷雨",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 0,
+   "values": {
+    "count": 3,
+    "branchProb": 0.3,
+    "generations": 2
+   },
+   "palette": [
+    "#05060F",
+    "#1A1F33",
+    "#B0A8FF",
+    "#FFFFFF",
+    "#30304A"
+   ]
+  },
+  {
+   "id": "rivers",
+   "name": "河川網",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 1,
+   "values": {
+    "branchProb": 0.5,
+    "generations": 4,
+    "spread": 40,
+    "dimension": 1.25
+   },
+   "palette": [
+    "#4E6A34",
+    "#8A8A52",
+    "#3A7AAA",
+    "#2A4A6A",
+    "#9AB0C0"
+   ]
+  },
+  {
+   "id": "icecracks",
+   "name": "氷のひび",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 2,
+   "values": {
+    "count": 5,
+    "branchProb": 0.4,
+    "dimension": 1.3,
+    "thickness": 0.6
+   },
+   "palette": [
+    "#2A78C0",
+    "#7AB8E0",
+    "#E8F6FF",
+    "#FFFFFF",
+    "#4A98D0"
+   ]
+  },
+  {
+   "id": "roots",
+   "name": "木の根",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 3,
+   "values": {
+    "branchProb": 0.55,
+    "generations": 4,
+    "dimension": 1.35,
+    "thickness": 1.6
+   },
+   "palette": [
+    "#4A3A2A",
+    "#2A2016",
+    "#9A8468",
+    "#6A5840",
+    "#4E8A2E"
+   ]
+  },
+  {
+   "id": "veins",
+   "name": "葉脈",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 4,
+   "values": {
+    "branchProb": 0.5,
+    "generations": 3,
+    "spread": 50,
+    "dimension": 1.2
+   },
+   "palette": [
+    "#E8EEE0",
+    "#4EB01E",
+    "#D8F09A",
+    "#8ACC4A",
+    "#3A9A1A"
+   ]
+  },
+  {
+   "id": "mycelium",
+   "name": "菌糸",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 5,
+   "values": {
+    "count": 14,
+    "branchProb": 0.5,
+    "generations": 3,
+    "dimension": 1.5,
+    "glow": 0.4,
+    "thickness": 0.8
+   },
+   "palette": [
+    "#2A1E14",
+    "#4A3828",
+    "#F6F2E8",
+    "#FFFFFF",
+    "#A89A88"
+   ]
+  },
+  {
+   "id": "delta",
+   "name": "三角州",
+   "category": "稲妻・河川・根",
+   "engine": "branching",
+   "mode": 6,
+   "values": {
+    "spread": 22,
+    "branchProb": 0.7,
+    "generations": 4,
+    "dimension": 1.25,
+    "thickness": 2.0
+   },
+   "palette": [
+    "#1E5A7A",
+    "#8A9A5A",
+    "#2E7AAA",
+    "#C8B88A",
+    "#6A8A4A"
+   ]
+  },
+  {
+   "id": "dendrite",
+   "name": "樹枝状の雪結晶",
+   "category": "雪・氷の結晶",
+   "engine": "snowflake",
+   "mode": 0,
+   "values": {
+    "depth": 3,
+    "sideBranches": 6,
+    "thickness": 0.8,
+    "glow": 0.5
+   },
+   "palette": [
+    "#2A50E0",
+    "#0A1A8A",
+    "#F4FAFF",
+    "#B0D8FF"
+   ]
+  },
+  {
+   "id": "stellar",
+   "name": "星状六花",
+   "category": "雪・氷の結晶",
+   "engine": "snowflake",
+   "mode": 1,
+   "values": {
+    "depth": 2,
+    "sideBranches": 3,
+    "branchRatio": 0.3,
+    "thickness": 1.6,
+    "plate": 0.12,
+    "glow": 0.5
+   },
+   "palette": [
+    "#3058D8",
+    "#0C1E80",
+    "#F4FAFF",
+    "#B4DCFF"
+   ]
+  },
+  {
+   "id": "sectored",
+   "name": "扇形の結晶",
+   "category": "雪・氷の結晶",
+   "engine": "snowflake",
+   "mode": 2,
+   "values": {
+    "plate": 0.45,
+    "depth": 2,
+    "sideBranches": 4,
+    "thickness": 2.0,
+    "glow": 0.5
+   },
+   "palette": [
+    "#1E90E0",
+    "#0A50A8",
+    "#F0F8FF",
+    "#C0E4FF"
+   ]
+  },
+  {
+   "id": "frost",
+   "name": "窓の霜",
+   "category": "雪・氷の結晶",
+   "engine": "snowflake",
+   "mode": 3,
+   "values": {
+    "count": 40,
+    "depth": 3,
+    "size": 1.0
+   },
+   "palette": [
+    "#6A8CB0",
+    "#2A405E",
+    "#F0F6FF",
+    "#D0E4FF"
+   ]
+  },
+  {
+   "id": "icecrystals",
+   "name": "氷晶（ダイヤモンドダスト）",
+   "category": "雪・氷の結晶",
+   "engine": "snowflake",
+   "mode": 4,
+   "values": {
+    "count": 40
+   },
+   "palette": [
+    "#2F63AE",
+    "#CFE2F4",
+    "#FFFFFF",
+    "#FFF4D8"
+   ]
+  },
+  {
+   "id": "marble",
+   "name": "大理石",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 0,
+   "values": {
+    "bands": 5,
+    "warp": 1.4
+   },
+   "palette": [
+    "#2E2E2C",
+    "#6E6C68",
+    "#A8A6A0",
+    "#D6D3CC",
+    "#EFEDE8",
+    "#FAF9F6"
+   ]
+  },
+  {
+   "id": "wood",
+   "name": "木目",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 1,
+   "values": {
+    "bands": 16,
+    "warp": 0.35,
+    "turbulence": 0.5
+   },
+   "palette": [
+    "#9A6A34",
+    "#C08A48",
+    "#D8A460",
+    "#E8BC78",
+    "#D09A52",
+    "#B07A3C"
+   ]
+  },
+  {
+   "id": "granite",
+   "name": "花崗岩",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 2,
+   "values": {
+    "scale": 1.0
+   },
+   "palette": [
+    "#161414",
+    "#77726E",
+    "#B8B2AC",
+    "#ECE8E2",
+    "#DCC0B0",
+    "#0E0C0C"
+   ]
+  },
+  {
+   "id": "lava",
+   "name": "溶岩",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 3,
+   "values": {
+    "warp": 1.0,
+    "contrast": 1.0,
+    "scale": 0.6
+   },
+   "palette": [
+    "#0A0606",
+    "#1E0E0A",
+    "#7A1404",
+    "#F04A06",
+    "#FFA020",
+    "#FFF0A0"
+   ]
+  },
+  {
+   "id": "fire",
+   "name": "炎",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 4,
+   "values": {
+    "warp": 1.2,
+    "scale": 0.8
+   },
+   "palette": [
+    "#000000",
+    "#5A0A00",
+    "#C02800",
+    "#FF7A00",
+    "#FFD040",
+    "#FFFFE0"
+   ]
+  },
+  {
+   "id": "sandripple",
+   "name": "砂紋",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 5,
+   "values": {
+    "bands": 26,
+    "warp": 0.45,
+    "scale": 0.8
+   },
+   "palette": [
+    "#7A7468",
+    "#A8A294",
+    "#C4BEB0",
+    "#DCD6C8",
+    "#B8B2A4",
+    "#8E887A"
+   ]
+  },
+  {
+   "id": "rust",
+   "name": "錆",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 6,
+   "values": {
+    "scale": 0.8,
+    "vivid": 0.2
+   },
+   "palette": [
+    "#3A1206",
+    "#7A2E10",
+    "#B0501E",
+    "#D08040",
+    "#6A747A",
+    "#B0B4B4"
+   ]
+  },
+  {
+   "id": "moss",
+   "name": "苔",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 7,
+   "values": {
+    "scale": 0.5,
+    "vivid": 0.25
+   },
+   "palette": [
+    "#10280A",
+    "#2A5A12",
+    "#447E1C",
+    "#6AA028",
+    "#94BE40",
+    "#3A3A18"
+   ]
+  },
+  {
+   "id": "agate",
+   "name": "瑪瑙",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 8,
+   "values": {
+    "bands": 10,
+    "warp": 1.2
+   },
+   "palette": [
+    "#2B2420",
+    "#7A3A2A",
+    "#C9A48A",
+    "#EDE6DE",
+    "#9DB0BE",
+    "#F8F8F6"
+   ]
+  },
+  {
+   "id": "malachite",
+   "name": "孔雀石",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 9,
+   "values": {
+    "bands": 9
+   },
+   "palette": [
+    "#06301E",
+    "#0E7A4A",
+    "#2EB07A",
+    "#7EE0B0",
+    "#1A8A5A",
+    "#04402A"
+   ]
+  },
+  {
+   "id": "bark",
+   "name": "樹皮",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 10,
+   "values": {
+    "scale": 0.8
+   },
+   "palette": [
+    "#16100C",
+    "#3A2E24",
+    "#5E5044",
+    "#82766A",
+    "#A69C90",
+    "#241A14"
+   ]
+  },
+  {
+   "id": "caustics",
+   "name": "水底の光（コースティクス）",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 11,
+   "values": {
+    "warp": 0.6,
+    "scale": 0.8
+   },
+   "palette": [
+    "#5AB8B0",
+    "#7FCEC8",
+    "#A4E0DA",
+    "#C8F0EA",
+    "#EEFCF8",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "strata",
+   "name": "地層",
+   "category": "岩石・自然の素材",
+   "engine": "texture",
+   "mode": 12,
+   "values": {
+    "bands": 12,
+    "warp": 0.4
+   },
+   "palette": [
+    "#6A5A48",
+    "#C8A870",
+    "#E8D8B0",
+    "#4A6A7A",
+    "#D88A30",
+    "#8A7A68"
+   ]
+  },
+  {
+   "id": "mudcrack",
+   "name": "干上がった泥のひび割れ",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 0,
+   "values": {
+    "cells": 110,
+    "edgeWidth": 0.06,
+    "roughness": 0.45
+   },
+   "palette": [
+    "#B89468",
+    "#D0AE80",
+    "#2A1A10",
+    "#E0C49A",
+    "#9A7850"
+   ]
+  },
+  {
+   "id": "giraffe",
+   "name": "キリン模様",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 1,
+   "values": {
+    "cells": 60,
+    "edgeWidth": 0.12,
+    "roughness": 0.3
+   },
+   "palette": [
+    "#8A4A1E",
+    "#A85E28",
+    "#F0E0C0",
+    "#6A3414",
+    "#E8D4B0"
+   ]
+  },
+  {
+   "id": "basalt",
+   "name": "柱状節理",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 2,
+   "values": {
+    "cells": 140,
+    "jitter": 0.35,
+    "edgeWidth": 0.04,
+    "roughness": 0.05
+   },
+   "palette": [
+    "#4A4640",
+    "#6A665E",
+    "#121210",
+    "#86827A",
+    "#34322E"
+   ]
+  },
+  {
+   "id": "dragonfly",
+   "name": "トンボの翅",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 3,
+   "values": {
+    "cells": 500,
+    "edgeWidth": 0.025,
+    "roughness": 0.15
+   },
+   "palette": [
+    "#E4EAE8",
+    "#F4F6F4",
+    "#2A2420",
+    "#D8DCE8",
+    "#D4E8E0"
+   ]
+  },
+  {
+   "id": "cobble",
+   "name": "石畳",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 4,
+   "values": {
+    "cells": 80,
+    "edgeWidth": 0.05
+   },
+   "palette": [
+    "#7A7A76",
+    "#9E9C96",
+    "#3A3A34",
+    "#6A6862",
+    "#B4B0A6"
+   ]
+  },
+  {
+   "id": "turtle",
+   "name": "亀の甲羅",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 5,
+   "values": {
+    "cells": 14,
+    "jitter": 0.4,
+    "edgeWidth": 0.03
+   },
+   "palette": [
+    "#5A4A1E",
+    "#8A6A2A",
+    "#1E180A",
+    "#B89048",
+    "#3A2E14"
+   ]
+  },
+  {
+   "id": "snakescale",
+   "name": "ヘビのうろこ",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 6,
+   "values": {
+    "cells": 420,
+    "jitter": 0.1,
+    "edgeWidth": 0.05,
+    "roughness": 0.05
+   },
+   "palette": [
+    "#3A2A22",
+    "#5A4638",
+    "#0E0A08",
+    "#8A7460",
+    "#221A14"
+   ]
+  },
+  {
+   "id": "biocells",
+   "name": "細胞",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 7,
+   "values": {
+    "cells": 70,
+    "edgeWidth": 0.04,
+    "roughness": 0.4
+   },
+   "palette": [
+    "#E8C8D0",
+    "#F4DCE0",
+    "#8A3A5A",
+    "#6A2A6A",
+    "#C88AA8"
+   ]
+  },
+  {
+   "id": "leopard",
+   "name": "ヒョウ柄",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 8,
+   "values": {
+    "cells": 160,
+    "jitter": 0.8,
+    "roughness": 0.4
+   },
+   "palette": [
+    "#D8A050",
+    "#E8B868",
+    "#1E140A",
+    "#B07A34",
+    "#F0D8A0"
+   ]
+  },
+  {
+   "id": "pebbles",
+   "name": "小石の浜",
+   "category": "生物・地質の模様",
+   "engine": "voronoi",
+   "mode": 9,
+   "values": {
+    "cells": 260,
+    "edgeWidth": 0.05,
+    "colorVariation": 0.9
+   },
+   "palette": [
+    "#77777A",
+    "#A6A29C",
+    "#34323A",
+    "#55555A",
+    "#C8C0B0"
+   ]
+  },
+  {
+   "id": "nautilus",
+   "name": "オウムガイ（断面）",
+   "category": "渦巻き（貝・銀河）",
+   "engine": "spiral",
+   "mode": 0,
+   "values": {
+    "growth": 0.17,
+    "turns": 3,
+    "chambers": 30,
+    "size": 1.05
+   },
+   "palette": [
+    "#1E3A80",
+    "#F8F0E4",
+    "#E8D4B8",
+    "#B08A62",
+    "#D0B090",
+    "#A85A30"
+   ]
+  },
+  {
+   "id": "ammonite",
+   "name": "アンモナイト",
+   "category": "渦巻き（貝・銀河）",
+   "engine": "spiral",
+   "mode": 1,
+   "values": {
+    "growth": 0.12,
+    "turns": 4
+   },
+   "palette": [
+    "#3A342E",
+    "#C8A878",
+    "#A88A5A",
+    "#5A4A32",
+    "#E0C8A0",
+    "#8A6A44"
+   ]
+  },
+  {
+   "id": "snail",
+   "name": "カタツムリの殻",
+   "category": "渦巻き（貝・銀河）",
+   "engine": "spiral",
+   "mode": 2,
+   "values": {
+    "growth": 0.2,
+    "turns": 3.5,
+    "size": 0.8
+   },
+   "palette": [
+    "#3A6A2A",
+    "#E0C088",
+    "#B88448",
+    "#6A4424",
+    "#F0E0C0",
+    "#7A4A22"
+   ]
+  },
+  {
+   "id": "galaxy",
+   "name": "渦巻銀河",
+   "category": "渦巻き（貝・銀河）",
+   "engine": "spiral",
+   "mode": 3,
+   "values": {
+    "arms": 2,
+    "twist": 1.4,
+    "noise": 0.9,
+    "size": 1.1
+   },
+   "palette": [
+    "#000003",
+    "#FFE0A8",
+    "#9AB8FF",
+    "#FF6A90",
+    "#4A2A1A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "hurricane",
+   "name": "台風（衛星写真）",
+   "category": "渦巻き（貝・銀河）",
+   "engine": "spiral",
+   "mode": 4,
+   "values": {
+    "arms": 3,
+    "twist": 1.4,
+    "size": 1.2,
+    "noise": 1.0
+   },
+   "palette": [
+    "#06224A",
+    "#123E6A",
+    "#FFFFFF",
+    "#C8D0DA",
+    "#2E5A2E",
+    "#F4F6FA"
+   ]
+  },
+  {
+   "id": "whirlpool",
+   "name": "渦潮",
+   "category": "渦巻き（貝・銀河）",
+   "engine": "spiral",
+   "mode": 5,
+   "values": {
+    "arms": 5,
+    "twist": 1.2,
+    "noise": 1.2,
+    "size": 1.1
+   },
+   "palette": [
+    "#0A5A70",
+    "#0E7A8A",
+    "#38B0B8",
+    "#FFFFFF",
+    "#8AD8DC",
+    "#1A8A96"
+   ]
+  },
+  {
+   "id": "earth",
+   "name": "地球型惑星",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 0,
+   "values": {
+    "radius": 0.42,
+    "lightElevation": 40
+   },
+   "palette": [
+    "#000004",
+    "#08246A",
+    "#1E5AB0",
+    "#3A7A32",
+    "#B09A6A",
+    "#FFFFFF",
+    "#F4F6F8",
+    "#6AA8FF"
+   ]
+  },
+  {
+   "id": "moon",
+   "name": "月",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 1,
+   "values": {
+    "craters": 0.55,
+    "atmosphere": 0,
+    "radius": 0.42,
+    "lightElevation": 55,
+    "scale": 1.4
+   },
+   "palette": [
+    "#000002",
+    "#55534F",
+    "#A09E98",
+    "#E4E2DC",
+    "#000000",
+    "#000000",
+    "#000000",
+    "#000000"
+   ]
+  },
+  {
+   "id": "mars",
+   "name": "火星型惑星",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 2,
+   "values": {
+    "craters": 0.08,
+    "atmosphere": 0.15,
+    "radius": 0.42,
+    "lightElevation": 50
+   },
+   "palette": [
+    "#000002",
+    "#6A3018",
+    "#C8622A",
+    "#E89A52",
+    "#F4EEE8",
+    "#000000",
+    "#000000",
+    "#E0A080"
+   ]
+  },
+  {
+   "id": "gasgiant",
+   "name": "ガス惑星（木星型）",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 3,
+   "values": {
+    "bands": 12,
+    "atmosphere": 0.25,
+    "radius": 0.44,
+    "lightElevation": 55,
+    "tilt": 5
+   },
+   "palette": [
+    "#000003",
+    "#B8703A",
+    "#F0E4D0",
+    "#8A4A2A",
+    "#F6EEE0",
+    "#C88A58",
+    "#E0C8A8",
+    "#E8D8B0"
+   ]
+  },
+  {
+   "id": "iceplanet",
+   "name": "氷惑星",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 4,
+   "values": {
+    "radius": 0.42,
+    "lightElevation": 45,
+    "cloudCover": 0.15,
+    "seaLevel": 0.35
+   },
+   "palette": [
+    "#000003",
+    "#1E48D8",
+    "#3A6AF0",
+    "#8FB4FF",
+    "#2A58E0",
+    "#000000",
+    "#000000",
+    "#6A9AFF"
+   ]
+  },
+  {
+   "id": "lavaplanet",
+   "name": "溶岩惑星",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 5,
+   "values": {
+    "atmosphere": 0.6,
+    "radius": 0.42,
+    "lightElevation": 40
+   },
+   "palette": [
+    "#000002",
+    "#1A0A06",
+    "#4A1A10",
+    "#FF4A0A",
+    "#FFD040",
+    "#000000",
+    "#000000",
+    "#FF5A1A"
+   ]
+  },
+  {
+   "id": "sun",
+   "name": "太陽（恒星）",
+   "category": "天体",
+   "engine": "planet",
+   "mode": 6,
+   "values": {
+    "scale": 2.4,
+    "radius": 0.44
+   },
+   "palette": [
+    "#000000",
+    "#A01800",
+    "#F04A00",
+    "#FF9A18",
+    "#FFE890",
+    "#000000",
+    "#000000",
+    "#FF5A10"
+   ]
+  },
+  {
+   "id": "nebula",
+   "name": "オリオン大星雲（ハッブル）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 0,
+   "values": {
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.3,
+    "dust": 0.7,
+    "dustOpacity": 0.7,
+    "edgeGlow": 0.15,
+    "warp": 0.7,
+    "gas": 1.8,
+    "exposure": 1.5,
+    "starCount": 1.0,
+    "core": 2.0
+   },
+   "palette": [
+    "#05040A",
+    "#F0508A",
+    "#70B8E8",
+    "#F0A040",
+    "#3A2214",
+    "#FFC0B0",
+    "#FFF4E6"
+   ]
+  },
+  {
+   "id": "lagoon",
+   "name": "干潟星雲（ハッブル）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 0,
+   "values": {
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.25,
+    "dust": 0.9,
+    "edgeGlow": 0.15,
+    "turbulence": 0.65,
+    "warp": 0.8,
+    "rotation": 30,
+    "gas": 1.8,
+    "exposure": 1.5,
+    "starCount": 1.2,
+    "sulfur": 0.5,
+    "core": 1.6
+   },
+   "palette": [
+    "#050308",
+    "#F0605A",
+    "#70A8E0",
+    "#F0B050",
+    "#301818",
+    "#FFB090",
+    "#FFF0E8"
+   ]
+  },
+  {
+   "id": "pillars",
+   "name": "創造の柱（ウェッブ）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 1,
+   "values": {
+    "count": 3,
+    "ionization": 0.62,
+    "dust": 1.0,
+    "dustOpacity": 0.7,
+    "edgeGlow": 2.0,
+    "lightAngle": 75,
+    "galaxies": 0.35,
+    "haze": 0.9,
+    "gas": 1.1,
+    "warp": 0.5,
+    "starCount": 1.6,
+    "starBrightness": 1.3,
+    "exposure": 1.2
+   },
+   "palette": [
+    "#0E2A60",
+    "#E0703A",
+    "#4A90E0",
+    "#F0A850",
+    "#B8662A",
+    "#FF8A3A",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "pillarsHubble",
+   "name": "わし星雲の柱（ハッブル配色 SHO）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 1,
+   "values": {
+    "count": 3,
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.55,
+    "dust": 1.0,
+    "dustOpacity": 0.8,
+    "edgeGlow": 1.8,
+    "lightAngle": 80,
+    "sulfur": 0.6,
+    "warp": 0.5,
+    "starCount": 1.0,
+    "haze": 0.8,
+    "exposure": 1.2
+   },
+   "palette": [
+    "#0A2A30",
+    "#4FC09A",
+    "#3A8AD8",
+    "#F0B030",
+    "#6A4418",
+    "#F8D060",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "cosmiccliffs",
+   "name": "宇宙の崖・カリーナ星雲（ウェッブ）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 2,
+   "values": {
+    "ionization": 0.65,
+    "dust": 1.0,
+    "dustOpacity": 0.65,
+    "edgeGlow": 1.4,
+    "lightAngle": 95,
+    "galaxies": 0.4,
+    "haze": 0.7,
+    "turbulence": 0.6,
+    "warp": 0.5,
+    "starCount": 1.4,
+    "exposure": 1.15
+   },
+   "palette": [
+    "#0E2450",
+    "#D8763A",
+    "#4A98E0",
+    "#F0A855",
+    "#B8692E",
+    "#FFC880",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "southernring",
+   "name": "南のリング星雲（ウェッブ）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 3,
+   "values": {
+    "ionization": 0.55,
+    "dust": 0.9,
+    "dustOpacity": 0.5,
+    "edgeGlow": 0.25,
+    "galaxies": 0.5,
+    "starCount": 0.6,
+    "scale": 1.1
+   },
+   "palette": [
+    "#020308",
+    "#E0502E",
+    "#3FC0E0",
+    "#F09A40",
+    "#E07A3A",
+    "#FFB070",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "helix",
+   "name": "らせん星雲（ハッブル）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 3,
+   "values": {
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.5,
+    "dust": 0.5,
+    "turbulence": 0.7,
+    "scale": 1.2,
+    "rotation": 20
+   },
+   "palette": [
+    "#020306",
+    "#D8303A",
+    "#40B8C8",
+    "#F0C060",
+    "#6A2A20",
+    "#FF9070",
+    "#E8F0FF"
+   ]
+  },
+  {
+   "id": "veil",
+   "name": "網状星雲（超新星残骸）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 4,
+   "values": {
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.5,
+    "dust": 0,
+    "turbulence": 0.6,
+    "warp": 0.6,
+    "gas": 1.6,
+    "starCount": 2.0,
+    "scale": 1.4,
+    "rotation": -25,
+    "filaments": 1.6
+   },
+   "palette": [
+    "#020205",
+    "#F03A4A",
+    "#30C0E8",
+    "#F0A060",
+    "#201010",
+    "#FF8060",
+    "#FFF0E0"
+   ]
+  },
+  {
+   "id": "horsehead",
+   "name": "馬頭星雲（暗黒星雲）",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 5,
+   "values": {
+    "count": 1,
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.15,
+    "dust": 1.2,
+    "dustOpacity": 0.95,
+    "edgeGlow": 0.5,
+    "lightAngle": 90,
+    "gas": 1.4,
+    "exposure": 1.2,
+    "starCount": 1.5,
+    "haze": 0.3
+   },
+   "palette": [
+    "#060208",
+    "#E0283A",
+    "#5070C0",
+    "#E06040",
+    "#0A0404",
+    "#FF6050",
+    "#FFFFFF"
+   ]
+  },
+  {
+   "id": "pleiades",
+   "name": "すばるの反射星雲",
+   "category": "星雲（ハッブル・ウェッブ）",
+   "engine": "nebula",
+   "mode": 6,
+   "values": {
+    "spikes": 1,
+    "galaxies": 0,
+    "ionization": 0.8,
+    "dust": 0.4,
+    "dustOpacity": 0.3,
+    "edgeGlow": 0,
+    "starCount": 0.9,
+    "warp": 0.6,
+    "gas": 1.6,
+    "haze": 0.8,
+    "exposure": 1.3,
+    "filaments": 1.5
+   },
+   "palette": [
+    "#02040C",
+    "#7060B0",
+    "#5A94FF",
+    "#80A8FF",
+    "#0A1020",
+    "#9AC0FF",
+    "#E8F0FF"
+   ]
+  }
+ ]
+}

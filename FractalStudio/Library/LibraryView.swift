@@ -1,0 +1,207 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+/// お気に入りの一覧。サムネイルを選んで、そのときの状態をまるごと呼び戻す
+struct LibraryView: View {
+    @ObservedObject var model: FractalModel
+    @ObservedObject var nature: NatureModel
+    @ObservedObject var store = LibraryStore.shared
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var search = ""
+    @State private var kindFilter = "すべて"
+    @State private var selection: UUID?
+    @State private var newName = ""
+    @State private var sortNewest = true
+
+    private let kinds = ["すべて", "平面", "高低差", "3D", "ブッダブロ", "自然物"]
+    private let columns = [GridItem(.adaptive(minimum: 190), spacing: 12)]
+
+    private var shown: [LibraryItem] {
+        var a = store.items
+        if kindFilter != "すべて" { a = a.filter { $0.snapshot.kindName == kindFilter } }
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        if !q.isEmpty {
+            a = a.filter {
+                $0.name.lowercased().contains(q) || $0.note.lowercased().contains(q)
+                || $0.snapshot.settings2D.formula.lowercased().contains(q)
+                || ($0.snapshot.natureID ?? "").lowercased().contains(q)
+            }
+        }
+        return a.sorted { sortNewest ? $0.created > $1.created : $0.name < $1.name }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if store.items.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "star").font(.largeTitle).foregroundColor(.secondary)
+                    Text("まだ保存がありません。気に入った絵が出たら「現在の状態を保存」で追加してください。")
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(shown) { item in card(item) }
+                    }
+                    .padding(12)
+                }
+            }
+            Divider()
+            footer
+        }
+        .frame(minWidth: 760, minHeight: 520)
+    }
+
+    // MARK: - 上段
+
+    private var header: some View {
+        HStack {
+            TextField("名前・覚え書き・式で検索", text: $search)
+                .textFieldStyle(.roundedBorder).frame(width: 240)
+            Picker("", selection: $kindFilter) {
+                ForEach(kinds, id: \.self) { Text($0).tag($0) }
+            }
+            .pickerStyle(.segmented).frame(width: 380)
+            Toggle("新しい順", isOn: $sortNewest).toggleStyle(.checkbox)
+            Spacer()
+            Text("\(shown.count) / \(store.items.count) 件").foregroundColor(.secondary).font(.caption)
+        }
+        .padding(10)
+    }
+
+    // MARK: - 1件ぶんのカード
+
+    private func card(_ item: LibraryItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack {
+                Rectangle().fill(Color.black)
+                if let t = store.thumbnail(item.id) {
+                    Image(nsImage: t).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "photo").foregroundColor(.secondary)
+                }
+            }
+            .frame(height: 110)
+            .clipped()
+            .cornerRadius(6)
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .stroke(selection == item.id ? Color.accentColor : Color.gray.opacity(0.3),
+                        lineWidth: selection == item.id ? 3 : 1))
+
+            Text(item.name).font(.callout).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(item.snapshot.kindName)
+                    .font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(Color.accentColor.opacity(0.18)).cornerRadius(4)
+                if item.snapshot.magnitude > 1.5 {
+                    Text(String(format: "×%.3g", item.snapshot.magnitude))
+                        .font(.caption2.monospacedDigit()).foregroundColor(.secondary)
+                }
+                Spacer()
+            }
+            if !item.note.isEmpty {
+                Text(item.note).font(.caption2).foregroundColor(.secondary).lineLimit(2)
+            }
+        }
+        .padding(6)
+        .background(selection == item.id ? Color.accentColor.opacity(0.1) : Color.clear)
+        .cornerRadius(8)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { apply(item) }
+        .onTapGesture { selection = item.id }
+        .contextMenu {
+            Button("読み込む") { apply(item) }
+            Button("いまの状態で上書き") {
+                store.update(item.id, snapshot: snapshot(), thumbnail: thumbnail())
+            }
+            Button("複製") { store.duplicate(item.id) }
+            Divider()
+            Button("名前を変える…") { selection = item.id; newName = item.name }
+            Button("削除", role: .destructive) { store.remove(item.id) }
+        }
+    }
+
+    // MARK: - 下段
+
+    private var footer: some View {
+        VStack(spacing: 8) {
+            HStack {
+                TextField("保存する名前", text: $newName).textFieldStyle(.roundedBorder).frame(width: 220)
+                Button("現在の状態を保存") {
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    let s = snapshot()
+                    let auto = s.natureID.flatMap { NatureCatalog.byID[$0]?.name }
+                        ?? String(format: "%@ ×%.3g", s.kindName, s.magnitude)
+                    let item = store.add(name: name.isEmpty ? auto : name, snapshot: s, thumbnail: thumbnail())
+                    selection = item.id
+                    newName = ""
+                }
+                .buttonStyle(.borderedProminent)
+                if let id = selection, let item = store.items.first(where: { $0.id == id }) {
+                    Button("読み込む") { apply(item) }
+                    Button("名前を変える") {
+                        let n = newName.trimmingCharacters(in: .whitespaces)
+                        if !n.isEmpty { store.rename(id, to: n); newName = "" }
+                    }
+                    Button("削除", role: .destructive) { store.remove(id); selection = nil }
+                }
+                Spacer()
+                Button("閉じる") { dismiss() }
+            }
+            HStack {
+                Button("書き出す（JSON）") {
+                    if let url = ImageSaver.chooseURL(defaultName: "fractal_library.json", type: .json) {
+                        store.exportAll(to: url)
+                    }
+                }
+                Button("取り込む（JSON）") {
+                    let p = NSOpenPanel()
+                    p.allowedContentTypes = [.json]
+                    if p.runModal() == .OK, let url = p.url { store.importFile(url) }
+                }
+                Button("保存先のフォルダを開く") { NSWorkspace.shared.open(store.folder) }
+                if let e = store.lastError {
+                    Text(e).font(.caption).foregroundColor(.orange)
+                }
+                Spacer()
+                Text("カードをダブルクリックでも読み込めます").font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .padding(10)
+    }
+
+    // MARK: - 取り出し・あてはめ
+
+    private func snapshot() -> FractalSnapshot {
+        var s = model.snapshot()
+        if natureIsFront {
+            s.natureID = nature.selectedID
+            s.natureValues = nature.values
+            s.naturePalette = nature.palette
+        }
+        return s
+    }
+
+    private func thumbnail() -> CGImage? {
+        natureIsFront ? nature.image : model.image
+    }
+
+    /// 自然物タブ側を保存するかどうか（自然物の絵があり、2D 側に絵が無いときはそちら）
+    private var natureIsFront: Bool { model.image == nil && nature.image != nil }
+
+    private func apply(_ item: LibraryItem) {
+        if let id = item.snapshot.natureID {
+            nature.selectedID = id
+            if let v = item.snapshot.natureValues { nature.values = v }
+            if let p = item.snapshot.naturePalette { nature.palette = p }
+        } else {
+            model.apply(item.snapshot)
+        }
+        dismiss()
+    }
+}
