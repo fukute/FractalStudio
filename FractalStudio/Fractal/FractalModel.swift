@@ -1,5 +1,7 @@
 import SwiftUI
+#if os(macOS)
 import AppKit
+#endif
 import UniformTypeIdentifiers
 import simd
 
@@ -352,7 +354,7 @@ final class FractalModel: ObservableObject {
         zoom(toNormalizedRect: CGRect(x: Double(point.x) - s / 2, y: Double(point.y) - s / 2, width: s, height: s))
     }
 
-    func click(at point: CGPoint, modifiers: NSEvent.ModifierFlags) {
+    func click(at point: CGPoint, modifiers: ClickModifiers) {
         switch mode {
         case .plane, .buddha:
             if modifiers.contains(.option) { pickJulia(at: point); return }

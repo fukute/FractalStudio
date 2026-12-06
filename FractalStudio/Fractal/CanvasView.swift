@@ -1,3 +1,7 @@
+//  マウス操作を受け付ける描画ビュー（macOS 専用）
+//  iOS / iPadOS 版は Fractal/CanvasViewTouch.swift（指での操作）。
+//  どちらも SwiftUI からは同じ FractalCanvas という名前で使う。
+#if os(macOS)
 import SwiftUI
 import AppKit
 
@@ -269,7 +273,7 @@ struct FractalCanvas: NSViewRepresentable {
         let m = model
         v.onResize = { m.viewResized($0) }
         v.onSelectRect = { m.zoom(toNormalizedRect: $0) }
-        v.onClick = { p, flags in m.click(at: p, modifiers: flags) }
+        v.onClick = { p, flags in m.click(at: p, modifiers: ClickModifiers(flags)) }
         v.onRightClick = { m.rightClick(at: $0) }
         v.onDoubleClick = { m.doubleClick(at: $0) }
         v.onScroll = { p, f in m.zoom(at: p, factor: f) }
@@ -286,3 +290,5 @@ struct FractalCanvas: NSViewRepresentable {
         v.dragSelects = model.mode == .relief
     }
 }
+
+#endif  // os(macOS)

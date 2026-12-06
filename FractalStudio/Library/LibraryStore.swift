@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -67,7 +71,7 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var items: [LibraryItem] = []
     @Published var lastError: String?
 
-    private var thumbCache: [UUID: NSImage] = [:]
+    private var thumbCache: [UUID: PlatformImage] = [:]
 
     let folder: URL
 
@@ -141,7 +145,7 @@ final class LibraryStore: ObservableObject {
         copy.id = UUID()
         copy.created = Date()
         copy.name = item.name + T(" のコピー")
-        if let img = thumbnail(id)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        if let img = thumbnail(id)?.cg {
             writeThumbnail(img, for: copy.id)
         }
         items.insert(copy, at: 0)
@@ -169,9 +173,9 @@ final class LibraryStore: ObservableObject {
         CGImageDestinationFinalize(dest)
     }
 
-    func thumbnail(_ id: UUID) -> NSImage? {
+    func thumbnail(_ id: UUID) -> PlatformImage? {
         if let c = thumbCache[id] { return c }
-        guard let img = NSImage(contentsOf: thumbnailURL(id)) else { return nil }
+        guard let img = PlatformImage.load(contentsOf: thumbnailURL(id)) else { return nil }
         thumbCache[id] = img
         return img
     }

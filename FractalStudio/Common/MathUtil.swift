@@ -2,7 +2,9 @@ import Foundation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
+#if os(macOS)
 import AppKit
+#endif
 
 @inline(__always) func clampf(_ x: Float, _ a: Float, _ b: Float) -> Float { min(max(x, a), b) }
 @inline(__always) func lerpf(_ a: Float, _ b: Float, _ t: Float) -> Float { a + (b - a) * t }
@@ -87,12 +89,19 @@ enum ImageSaver {
         return CGImageDestinationFinalize(dest)
     }
 
+    /// 書き出し先を決める。
+    /// macOS は保存ダイアログ。iOS / iPadOS にはその仕組みが無いので、
+    /// アプリの「書類」フォルダに置く（「ファイル」アプリから取り出せる）
     static func chooseURL(defaultName: String, type: UTType) -> URL? {
+#if os(macOS)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [type]
         panel.nameFieldStringValue = defaultName
         panel.canCreateDirectories = true
         return panel.runModal() == .OK ? panel.url : nil
+#else
+        return PlatformPaths.uniqueURL(name: defaultName)
+#endif
     }
 }
 

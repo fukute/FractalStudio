@@ -1,0 +1,144 @@
+//  macOS と iOS / iPadOS の差を埋める
+//
+//  画面も計算も同じコードを使い、OS ごとに違うのはここに集める。
+//  macOS 側の書き方は変えていないので、これまでどおりに動く。
+//
+import SwiftUI
+
+#if os(macOS)
+import AppKit
+typealias PlatformImage = NSImage
+typealias PlatformColor = NSColor
+#else
+import UIKit
+typealias PlatformImage = UIImage
+typealias PlatformColor = UIColor
+#endif
+
+// ======================================================================
+//  クリックに添える修飾キー
+//
+//  AppKit の NSEvent.ModifierFlags をそのまま持ち回ると iOS で使えないので、
+//  必要な 4 つだけを自前で持つ。
+// ======================================================================
+struct ClickModifiers: OptionSet {
+    let rawValue: Int
+
+    static let shift   = ClickModifiers(rawValue: 1 << 0)
+    static let option  = ClickModifiers(rawValue: 1 << 1)   // iPad では長押しに割り当てる
+    static let command = ClickModifiers(rawValue: 1 << 2)
+    static let control = ClickModifiers(rawValue: 1 << 3)
+
+    init(rawValue: Int) { self.rawValue = rawValue }
+
+#if os(macOS)
+    init(_ f: NSEvent.ModifierFlags) {
+        var v = 0
+        if f.contains(.shift)   { v |= ClickModifiers.shift.rawValue }
+        if f.contains(.option)  { v |= ClickModifiers.option.rawValue }
+        if f.contains(.command) { v |= ClickModifiers.command.rawValue }
+        if f.contains(.control) { v |= ClickModifiers.control.rawValue }
+        self.init(rawValue: v)
+    }
+#else
+    init(_ f: UIKeyModifierFlags) {
+        var v = 0
+        if f.contains(.shift)    { v |= ClickModifiers.shift.rawValue }
+        if f.contains(.alternate){ v |= ClickModifiers.option.rawValue }
+        if f.contains(.command)  { v |= ClickModifiers.command.rawValue }
+        if f.contains(.control)  { v |= ClickModifiers.control.rawValue }
+        self.init(rawValue: v)
+    }
+#endif
+}
+
+// ======================================================================
+//  画像
+// ======================================================================
+extension PlatformImage {
+    /// CGImage から作る
+    static func from(cgImage: CGImage) -> PlatformImage {
+#if os(macOS)
+        return NSImage(cgImage: cgImage, size: CGSize(width: cgImage.width, height: cgImage.height))
+#else
+        return UIImage(cgImage: cgImage)
+#endif
+    }
+
+    /// ファイルから読む
+    static func load(contentsOf url: URL) -> PlatformImage? {
+#if os(macOS)
+        return NSImage(contentsOf: url)
+#else
+        guard let d = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: d)
+#endif
+    }
+
+    /// 中の CGImage を取り出す
+    var cg: CGImage? {
+#if os(macOS)
+        return cgImage(forProposedRect: nil, context: nil, hints: nil)
+#else
+        return cgImage
+#endif
+    }
+}
+
+extension Image {
+    /// SwiftUI の Image にする
+    init(platformImage img: PlatformImage) {
+#if os(macOS)
+        self.init(nsImage: img)
+#else
+        self.init(uiImage: img)
+#endif
+    }
+}
+
+// ======================================================================
+//  色
+// ======================================================================
+extension RGB {
+    /// SwiftUI の Color から 0〜1 の sRGB を取り出す
+    init(platformColor c: Color) {
+#if os(macOS)
+        let ns = NSColor(c).usingColorSpace(.sRGB) ?? NSColor.black
+        self.init(Float(ns.redComponent), Float(ns.greenComponent), Float(ns.blueComponent))
+#else
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
+        self.init(Float(r), Float(g), Float(b))
+#endif
+    }
+}
+
+// ======================================================================
+//  書き出し先
+//
+//  macOS は保存ダイアログを出す。iOS / iPadOS にはその仕組みが無いので、
+//  アプリの「書類」フォルダに書く。Info.plist で
+//  UIFileSharingEnabled と LSSupportsOpeningDocumentsInPlace を立ててあるので、
+//  「ファイル」アプリから取り出せる。
+// ======================================================================
+enum PlatformPaths {
+    /// 書き出したものを置く場所
+    static var documents: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+    }
+
+    /// 同じ名前があったら 2, 3… を付ける
+    static func uniqueURL(name: String) -> URL {
+        let base = documents
+        let ext = (name as NSString).pathExtension
+        let stem = (name as NSString).deletingPathExtension
+        var url = base.appendingPathComponent(name)
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = base.appendingPathComponent("\(stem) \(n).\(ext)")
+            n += 1
+        }
+        return url
+    }
+}

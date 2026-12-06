@@ -290,13 +290,32 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 | macOS | 公開中（本リポジトリ） | SwiftUI |
 | Windows | **移植中**（2D フラクタル・自然物が動きます → [port/README.md](port/README.md)） | Qt 6 Widgets |
 | Linux | **移植中**（Windows 版と同じソース） | Qt 6 Widgets |
-| iPhone | 予定 | SwiftUI |
-| iPad | 予定 | SwiftUI |
-| Android | 予定 | Qt 6 |
+| iPhone / iPad | **移植中**（Xcode に `FractalStudio-iOS` ターゲットを追加済み。下記） | SwiftUI |
+| Android | **移植中**（Windows / Linux 版と同じ Qt のソース） | Qt 6 |
 
 計算の中核（数式パーサ、多倍長・4倍精度・摂動法、高低差レンダラ、自然物エンジン、ラスタライザ）は
 プラットフォームに依存しない C で書いてあり、UI（SwiftUI）・GPU（Metal）・動画書き出し（AVFoundation）と
 分離しています。移植作業はこの3層の置き換えが中心になります。
+
+### iPhone / iPad 版
+
+Xcode プロジェクトに **`FractalStudio-iOS`** というターゲットを足してあります。
+画面も計算も macOS 版とまったく同じソースで、OS ごとに違うところだけを
+`Common/Platform.swift` に集めました。AppKit に触っていたのは 6 ファイルだけでした。
+
+| 違うところ | 扱い |
+|---|---|
+| マウス操作 | `Fractal/CanvasView.swift`（macOS）と `Fractal/CanvasViewTouch.swift`（指での操作）に分けた。SwiftUI からはどちらも `FractalCanvas` |
+| 色・画像の型 | `PlatformColor` / `PlatformImage` で吸収 |
+| 修飾キー | `NSEvent.ModifierFlags` をやめ、自前の `ClickModifiers` に |
+| 保存ダイアログ | macOS は `NSSavePanel`。iOS はアプリの「書類」フォルダに置き、「ファイル」アプリから取り出す |
+
+指での操作：なぞる＝移動（立体では向き）、つまむ＝拡大縮小、たたく＝拡大、
+2 本指でたたく＝縮小、長押し＝ option + クリック（ジュリア集合の c を拾う）。
+
+> **まだビルドしていません。** この作業環境に Xcode が無いため、
+> 書けたところまでです。Xcode で `FractalStudio-iOS` を選んで組んでみて、
+> エラーが出たらそのまま貼ってください。macOS ターゲットの設定には一切触れていません。
 
 Windows / Linux 版では、その C のソースを**1 行も変えずに**そのまま使っています。
 C と C++ の両方でビルドして、数式 8 種・自然物 15 エンジン・レイトレーサの結果が

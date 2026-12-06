@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 
 /// 0〜1 の sRGB 色
 struct RGB: Hashable, Codable {
@@ -37,8 +41,8 @@ struct RGB: Hashable, Codable {
     }
 
     init(color: Color) {
-        let ns = NSColor(color).usingColorSpace(.sRGB) ?? NSColor.black
-        self.init(Float(ns.redComponent), Float(ns.greenComponent), Float(ns.blueComponent))
+        // OS ごとの取り出し方は Common/Platform.swift にまとめてある
+        self.init(platformColor: color)
     }
 
     static let black = RGB(0, 0, 0)

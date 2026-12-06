@@ -14,8 +14,13 @@ struct FractalStudioApp: App {
 
     var body: some Scene {
         WindowGroup("Fractal Studio") {
+#if os(macOS)
             ContentView()
                 .frame(minWidth: 1150, minHeight: 720)
+#else
+            // iPhone / iPad では画面の大きさに合わせる
+            ContentView()
+#endif
         }
         .commands {
             CommandGroup(after: .sidebar) {

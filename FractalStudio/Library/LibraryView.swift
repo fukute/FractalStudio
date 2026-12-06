@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import UniformTypeIdentifiers
 
 /// お気に入りの一覧。サムネイルを選んで、そのときの状態をまるごと呼び戻す
@@ -83,7 +87,7 @@ struct LibraryView: View {
             ZStack {
                 Rectangle().fill(Color.black)
                 if let t = store.thumbnail(item.id) {
-                    Image(nsImage: t).resizable().aspectRatio(contentMode: .fill)
+                    Image(platformImage: t).resizable().aspectRatio(contentMode: .fill)
                 } else {
                     Image(systemName: "photo").foregroundColor(.secondary)
                 }
@@ -161,12 +165,16 @@ struct LibraryView: View {
                         store.exportAll(to: url)
                     }
                 }
+#if os(macOS)
+                // ファイルを選ぶ仕組みと、フォルダを開く操作は macOS だけ。
+                // iOS / iPadOS では「ファイル」アプリから出し入れする
                 Button(T("取り込む（JSON）")) {
                     let p = NSOpenPanel()
                     p.allowedContentTypes = [.json]
                     if p.runModal() == .OK, let url = p.url { store.importFile(url) }
                 }
                 Button(T("保存先のフォルダを開く")) { NSWorkspace.shared.open(store.folder) }
+#endif
                 if let e = store.lastError {
                     Text(e).font(.caption).foregroundColor(.orange)
                 }
