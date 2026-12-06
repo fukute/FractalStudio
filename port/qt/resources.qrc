@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/">
+    <!-- 自然物のカタログ。macOS 版と同じファイルをそのまま埋め込む -->
+    <file alias="NatureCatalog.json">../../FractalStudio/Nature/NatureCatalog.json</file>
+  </qresource>
+</RCC>

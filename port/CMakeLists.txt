@@ -1,0 +1,147 @@
+# Fractal Studio ― Windows / Linux 版（Qt Widgets）
+#
+# Visual Studio は .sln を開いてもよいし（port/vs/FractalStudio.sln）、
+# この CMakeLists.txt を「フォルダーを開く」で読んでもよい。
+# Linux では
+#     cmake -S port -B build -DCMAKE_BUILD_TYPE=Release
+#     cmake --build build -j
+#
+# 計算部分は macOS 版と同じ C のソースをそのまま使う。
+# MSVC の C コンパイラは C99 の複素数に対応していないので、C コアは C++ として
+# ビルドする（結果が変わらないことは port/tests/parity.c で確認している）。
+
+cmake_minimum_required(VERSION 3.19)
+project(FractalStudio VERSION 1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+set(CMAKE_INCLUDE_CURRENT_DIR ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
+find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Widgets)
+find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets)
+
+set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
+set(CORE ${ROOT}/FractalStudio/Core)
+set(SHARED ${ROOT}/shared)
+set(QTDIR_SRC ${CMAKE_CURRENT_SOURCE_DIR}/qt)
+
+# ---------------------------------------------------------------- 計算核（C コア）
+# 拡張子は .c だが C++ としてビルドする
+set(CORE_SOURCES
+    ${CORE}/formula.c
+    ${CORE}/fc_util.c
+    ${CORE}/heightfield.c
+    ${CORE}/nature.c
+    ${CORE}/n_terrain.c
+    ${CORE}/n_plants.c
+    ${CORE}/n_sky.c
+    ${CORE}/n_nebula.c
+    ${CORE}/n_misc.c
+)
+set_source_files_properties(${CORE_SOURCES} PROPERTIES LANGUAGE CXX)
+
+add_library(fccore STATIC ${CORE_SOURCES})
+target_include_directories(fccore PUBLIC ${CORE})
+target_compile_features(fccore PUBLIC cxx_std_17)
+
+# ---------------------------------------------------------------- 共有レイヤ
+add_library(fsx STATIC
+    ${SHARED}/fsx_color.cpp
+    ${SHARED}/fsx_types.cpp
+    ${SHARED}/fsx_render.cpp
+    ${SHARED}/fsx_json.cpp
+    ${SHARED}/fsx_nature.cpp
+    ${SHARED}/fsx_library.cpp
+    ${SHARED}/fsx_l10n.cpp
+    ${SHARED}/fsx_l10n_table.cpp
+)
+target_include_directories(fsx PUBLIC ${SHARED} ${CORE})
+target_link_libraries(fsx PUBLIC fccore)
+
+# ---------------------------------------------------------------- 本体
+set(UI_SOURCES
+    ${QTDIR_SRC}/MainWindow.cpp
+    ${QTDIR_SRC}/FractalPane.cpp
+    ${QTDIR_SRC}/FractalWorker.cpp
+    ${QTDIR_SRC}/NaturePane.cpp
+    ${QTDIR_SRC}/LibraryPane.cpp
+    ${QTDIR_SRC}/ImageView.cpp
+    ${QTDIR_SRC}/GradientBar.cpp
+    ${QTDIR_SRC}/Controls.cpp
+    ${QTDIR_SRC}/Tr.cpp
+    ${QTDIR_SRC}/MainWindow.h
+    ${QTDIR_SRC}/FractalPane.h
+    ${QTDIR_SRC}/FractalWorker.h
+    ${QTDIR_SRC}/NaturePane.h
+    ${QTDIR_SRC}/LibraryPane.h
+    ${QTDIR_SRC}/ImageView.h
+    ${QTDIR_SRC}/GradientBar.h
+    ${QTDIR_SRC}/Controls.h
+    ${QTDIR_SRC}/Tr.h
+    ${QTDIR_SRC}/resources.qrc
+)
+
+# 画面の部分はライブラリにしておく（確認用のプログラムからも使うため）
+add_library(fsxqt STATIC ${UI_SOURCES})
+target_include_directories(fsxqt PUBLIC ${QTDIR_SRC} ${SHARED} ${CORE})
+target_link_libraries(fsxqt PUBLIC fsx Qt${QT_VERSION_MAJOR}::Widgets)
+
+add_executable(FractalStudio WIN32 ${QTDIR_SRC}/main.cpp)
+target_link_libraries(FractalStudio PRIVATE fsxqt)
+
+# ---------------------------------------------------------------- 処理系ごとの設定
+if(MSVC)
+    # /utf-8      ソースは UTF-8。日本語の文字列をそのまま書いている
+    # /fp:precise 計算結果を macOS 版と一致させるため、浮動小数点を勝手に
+    #             まとめ直させない（/fp:fast は使わない）
+    # /bigobj     formula.c が大きい
+    add_compile_options(/utf-8 /fp:precise /bigobj /W3)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
+    # C コアの pthread / 原子操作 / __thread を Win32 に写す
+    target_compile_options(fccore PRIVATE /FI${CMAKE_CURRENT_SOURCE_DIR}/fc_port.h)
+    # <pthread.h> / <unistd.h> は MSVC に無いので、空のものを置いて行を通す
+    target_include_directories(fccore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/msvc_stubs)
+else()
+    add_compile_options(-ffp-contract=off)
+    find_package(Threads REQUIRED)
+    target_link_libraries(fccore PUBLIC Threads::Threads)
+    if(NOT APPLE)
+        target_link_libraries(fccore PUBLIC m)
+    endif()
+endif()
+
+# ---------------------------------------------------------------- 検査用
+option(FSX_BUILD_TESTS "計算の一致を確かめる小さなプログラムも作る" OFF)
+if(FSX_BUILD_TESTS)
+    add_executable(fsx_parity ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity.c)
+    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/tests/parity.c PROPERTIES LANGUAGE CXX)
+    target_link_libraries(fsx_parity PRIVATE fccore)
+
+    add_executable(fsx_render_cli ${CMAKE_CURRENT_SOURCE_DIR}/tests/render_cli.cpp)
+    target_link_libraries(fsx_render_cli PRIVATE fsx)
+
+    # 画面の見た目を PNG に落とす（画面の無い環境でも動く）
+    add_executable(fsx_shot ${CMAKE_CURRENT_SOURCE_DIR}/tests/shot.cpp)
+    target_link_libraries(fsx_shot PRIVATE fsxqt)
+endif()
+
+# ---------------------------------------------------------------- 配布
+if(WIN32)
+    # windeployqt で Qt の DLL を実行ファイルの隣に集める
+    find_program(WINDEPLOYQT windeployqt HINTS ${Qt${QT_VERSION_MAJOR}_DIR}/../../../bin)
+    if(WINDEPLOYQT)
+        add_custom_target(deploy
+            COMMAND ${WINDEPLOYQT} --release --no-translations
+                    $<TARGET_FILE:FractalStudio>
+            DEPENDS FractalStudio
+            COMMENT "Qt の DLL を集めています")
+    endif()
+endif()
+
+install(TARGETS FractalStudio RUNTIME DESTINATION bin)

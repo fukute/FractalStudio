@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fractal Studio ― Windows 版（Visual Studio 2022 / MSVC v143 / Qt 6）
+
+  必要なもの
+    ・Visual Studio 2022（「C++ によるデスクトップ開発」）
+    ・Qt 6（MSVC 2022 64-bit）。場所は Qt.props か環境変数 QTDIR で指定する
+
+  Qt VS Tools は不要。moc と rcc はこのプロジェクトが直接呼び出す。
+
+  計算部分（..\..\FractalStudio\Core\*.c）は macOS 版とまったく同じソースを使う。
+  MSVC の C コンパイラは C99 の複素数に対応していないので、C++ としてビルドし、
+  pthread などの差は ..\fc_port.h を強制インクルードして埋める。
+  結果が C ビルドと一致することは port/tests/parity.c で確かめている。
+-->
+<Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{7F2C1A40-9C3E-4C21-8B55-1E0C2F4A9D01}</ProjectGuid>
+    <RootNamespace>FractalStudio</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectName>FractalStudio</ProjectName>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props"
+            Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')"
+            Label="LocalAppDataPlatform" />
+    <Import Project="Qt.props" />
+  </ImportGroup>
+
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)build\$(Configuration)\</OutDir>
+    <IntDir>$(SolutionDir)build\obj\$(Configuration)\</IntDir>
+    <!-- moc と rcc が吐いたソースの置き場 -->
+    <GenDir>$(IntDir)gen\</GenDir>
+    <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
+    <QtLibSuffix Condition="'$(Configuration)'=='Debug'">d</QtLibSuffix>
+    <QtLibSuffix Condition="'$(Configuration)'=='Release'"></QtLibSuffix>
+  </PropertyGroup>
+
+  <!-- ================================================== 共通のコンパイル設定 -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <!--
+        /utf-8  ソースは UTF-8。日本語の文字列をそのまま書いている
+        /bigobj formula.c が大きい
+      -->
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <!-- 計算結果を macOS 版と一致させるため、浮動小数点をまとめ直させない -->
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalIncludeDirectories>
+        $(ProjectDir)..\..\shared;
+        $(ProjectDir)..\..\FractalStudio\Core;
+        $(ProjectDir)..\qt;
+        $(GenDir);
+        $(QtInclude);
+        $(QtInclude)\QtCore;
+        $(QtInclude)\QtGui;
+        $(QtInclude)\QtWidgets;
+        %(AdditionalIncludeDirectories)
+      </AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>
+        _CRT_SECURE_NO_WARNINGS;_USE_MATH_DEFINES;WIN32;_WINDOWS;
+        QT_CORE_LIB;QT_GUI_LIB;QT_WIDGETS_LIB;
+        %(PreprocessorDefinitions)
+      </PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalLibraryDirectories>$(QtLib);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>
+        Qt$(QtMajor)Core$(QtLibSuffix).lib;
+        Qt$(QtMajor)Gui$(QtLibSuffix).lib;
+        Qt$(QtMajor)Widgets$(QtLibSuffix).lib;
+        Qt$(QtMajor)EntryPoint$(QtLibSuffix).lib;
+        Shell32.lib;User32.lib;Gdi32.lib;Ole32.lib;%(AdditionalDependencies)
+      </AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
+    <ClCompile>
+      <Optimization>Disabled</Optimization>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+    <ClCompile>
+      <Optimization>MaxSpeed</Optimization>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <PreprocessorDefinitions>NDEBUG;QT_NO_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <!-- ====================================================== 計算核（C コア） -->
+  <!--
+    拡張子は .c だが C++ としてビルドする。fc_port.h を頭に差し込んで、
+    pthread・原子操作・__thread・sysconf を Win32 に写す。
+  -->
+  <ItemGroup>
+    <ClCompile Include="..\..\FractalStudio\Core\formula.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\fc_util.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\heightfield.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\nature.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\n_terrain.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\n_plants.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\n_sky.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\n_nebula.c" />
+    <ClCompile Include="..\..\FractalStudio\Core\n_misc.c" />
+  </ItemGroup>
+
+  <!-- ============================================ 共有レイヤ（画面に依存しない） -->
+  <ItemGroup>
+    <ClCompile Include="..\..\shared\fsx_color.cpp" />
+    <ClCompile Include="..\..\shared\fsx_types.cpp" />
+    <ClCompile Include="..\..\shared\fsx_render.cpp" />
+    <ClCompile Include="..\..\shared\fsx_json.cpp" />
+    <ClCompile Include="..\..\shared\fsx_nature.cpp" />
+    <ClCompile Include="..\..\shared\fsx_library.cpp" />
+    <ClCompile Include="..\..\shared\fsx_l10n.cpp" />
+    <ClCompile Include="..\..\shared\fsx_l10n_table.cpp" />
+  </ItemGroup>
+
+  <!-- ========================================================== 画面（Qt） -->
+  <ItemGroup>
+    <ClCompile Include="..\qt\main.cpp" />
+    <ClCompile Include="..\qt\MainWindow.cpp" />
+    <ClCompile Include="..\qt\FractalPane.cpp" />
+    <ClCompile Include="..\qt\FractalWorker.cpp" />
+    <ClCompile Include="..\qt\NaturePane.cpp" />
+    <ClCompile Include="..\qt\LibraryPane.cpp" />
+    <ClCompile Include="..\qt\ImageView.cpp" />
+    <ClCompile Include="..\qt\GradientBar.cpp" />
+    <ClCompile Include="..\qt\Controls.cpp" />
+    <ClCompile Include="..\qt\Tr.cpp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClInclude Include="..\fc_port.h" />
+    <ClInclude Include="..\qt\Tr.h" />
+    <ClInclude Include="..\..\shared\fsx_color.h" />
+    <ClInclude Include="..\..\shared\fsx_types.h" />
+    <ClInclude Include="..\..\shared\fsx_render.h" />
+    <ClInclude Include="..\..\shared\fsx_json.h" />
+    <ClInclude Include="..\..\shared\fsx_nature.h" />
+    <ClInclude Include="..\..\shared\fsx_library.h" />
+    <ClInclude Include="..\..\shared\fsx_l10n.h" />
+  </ItemGroup>
+
+  <!-- =========================================== moc（Q_OBJECT を持つヘッダ） -->
+  <ItemGroup>
+    <CustomBuild Include="..\qt\MainWindow.h">
+      <FileType>Document</FileType>
+      <Message>moc MainWindow.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\FractalPane.h">
+      <FileType>Document</FileType>
+      <Message>moc FractalPane.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\FractalWorker.h">
+      <FileType>Document</FileType>
+      <Message>moc FractalWorker.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\NaturePane.h">
+      <FileType>Document</FileType>
+      <Message>moc NaturePane.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\LibraryPane.h">
+      <FileType>Document</FileType>
+      <Message>moc LibraryPane.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\ImageView.h">
+      <FileType>Document</FileType>
+      <Message>moc ImageView.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\GradientBar.h">
+      <FileType>Document</FileType>
+      <Message>moc GradientBar.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+    <CustomBuild Include="..\qt\Controls.h">
+      <FileType>Document</FileType>
+      <Message>moc Controls.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
+
+    <!-- rcc（自然物カタログの埋め込み） -->
+    <CustomBuild Include="..\qt\resources.qrc">
+      <FileType>Document</FileType>
+      <Message>rcc resources.qrc</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\rcc.exe" "%(FullPath)" -name resources -o "$(GenDir)qrc_resources.cpp"</Command>
+      <Outputs>$(GenDir)qrc_resources.cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\rcc.exe;..\..\FractalStudio\Nature\NatureCatalog.json</AdditionalInputs>
+    </CustomBuild>
+  </ItemGroup>
+
+  <!-- moc / rcc が作ったソース -->
+  <ItemGroup>
+    <ClCompile Include="$(GenDir)moc_MainWindow.cpp" />
+    <ClCompile Include="$(GenDir)moc_FractalPane.cpp" />
+    <ClCompile Include="$(GenDir)moc_FractalWorker.cpp" />
+    <ClCompile Include="$(GenDir)moc_NaturePane.cpp" />
+    <ClCompile Include="$(GenDir)moc_LibraryPane.cpp" />
+    <ClCompile Include="$(GenDir)moc_ImageView.cpp" />
+    <ClCompile Include="$(GenDir)moc_GradientBar.cpp" />
+    <ClCompile Include="$(GenDir)moc_Controls.cpp" />
+    <ClCompile Include="$(GenDir)qrc_resources.cpp" />
+  </ItemGroup>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+
+  <!-- ======================================== C コアだけに効く設定（上書き） -->
+  <Target Name="FcCoreOptions" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile Condition="'%(Extension)' == '.c'">
+        <CompileAs>CompileAsCpp</CompileAs>
+        <ForcedIncludeFiles>$(ProjectDir)..\fc_port.h;%(ForcedIncludeFiles)</ForcedIncludeFiles>
+        <AdditionalIncludeDirectories>$(ProjectDir)..\msvc_stubs;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+        <ConformanceMode>false</ConformanceMode>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+
+  <!-- ====================== ビルドのあとに Qt の DLL を実行ファイルの隣に置く -->
+  <Target Name="DeployQt" AfterTargets="Build" Condition="Exists('$(QtBin)\windeployqt.exe')">
+    <Exec Command="&quot;$(QtBin)\windeployqt.exe&quot; --no-translations --no-system-d3d-compiler --no-opengl-sw &quot;$(TargetPath)&quot;"
+          ContinueOnError="true" />
+  </Target>
+
+</Project>

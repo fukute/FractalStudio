@@ -1,0 +1,78 @@
+// 反復回数マップの計算と着色（macOS 版 Fractal/FormulaEngine.swift に対応）
+#pragma once
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "fsx_types.h"
+
+namespace fsx {
+
+/// 行や画素を並列に処理する（macOS 版の DispatchQueue.concurrentPerform に相当）
+void parallelFor(int n, const std::function<void(int)> &body);
+int  hardwareThreads();
+
+/// 反復回数マップ（着色前）。値 < 0 は集合の内部。aux は収束判定時の偏角 (0..1)
+struct IterationMap {
+    int width = 0;
+    int height = 0;
+    std::vector<float> values;
+    std::vector<float> aux;
+    std::vector<float> feat;        // 軌道統計（着色方式用。不要なときは空）
+    bool convergence = false;
+    int  method = 0;
+    int  digits = 0;
+    int  ss = 1;                    // 1画素あたりの標本数（縦横それぞれ）
+    std::vector<double> orbitKey{0.0};
+    bool gpu = false;
+    float lineScale = 1;            // 出力1画素あたりの格子セル数
+
+    bool valid() const { return width > 0 && height > 0 && values.size() == size_t(width) * size_t(height); }
+};
+
+/// 計算の中断を伝える
+struct CancelToken {
+    volatile int flag = 0;
+    void cancel() { flag = 1; }
+    bool cancelled() const { return flag != 0; }
+};
+
+/// コンパイル済みの数式（C コアの fc_formula を持つ）
+class CompiledFormula {
+public:
+    static CompiledFormula *compile(const std::string &formula, const std::string &z0, std::string &err);
+    ~CompiledFormula();
+    void *raw() const { return ptr_; }
+    bool perturbable() const { return perturbable_; }
+    const std::string &key() const { return key_; }
+
+private:
+    CompiledFormula() = default;
+    void *ptr_ = nullptr;
+    bool perturbable_ = false;
+    std::string key_;
+};
+
+/// 反復回数マップを計算する
+bool compute(const CompiledFormula &f, const Settings2D &s, const Region2D &region, double baseScale,
+             int width, int height, CancelToken *token, const ColorSettings *colors, IterationMap &out);
+
+/// 平面表示用：n×n の細かさで計算する（結果の画像は width×height）
+bool computeAA(const CompiledFormula &f, const Settings2D &s, const Region2D &region, double baseScale,
+               int width, int height, CancelToken *token, const ColorSettings *colors, IterationMap &out);
+
+/// 平滑化反復値 → グラデーション位置
+float colorPosition(float v, float a, bool convergence, float density, float offset, ColorMapping mapping);
+
+/// 着色（RGBX 32bit の並びを返す）。縮小・仕上げまで行う
+/// outW / outH に実際の出力サイズが入る
+std::vector<uint32_t> colorize(const IterationMap &map, const ColorSettings &c,
+                               const std::vector<uint32_t> &packedLut, double phase,
+                               int &outW, int &outH);
+
+/// 仕上げ：明るさ・コントラスト・彩度・ガンマをかけ、最後に階調の段差を散らす
+void finish(std::vector<uint32_t> &px, int width, int height, const ColorSettings &c);
+
+}  // namespace fsx

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="計算核 (C)">
+      <UniqueIdentifier>{a1000000-0000-0000-0000-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="共有レイヤ">
+      <UniqueIdentifier>{a1000000-0000-0000-0000-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="画面 (Qt)">
+      <UniqueIdentifier>{a1000000-0000-0000-0000-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="自動生成">
+      <UniqueIdentifier>{a1000000-0000-0000-0000-000000000004}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClCompile Include="..\..\FractalStudio\Core\formula.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\fc_util.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\heightfield.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\nature.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\n_terrain.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\n_plants.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\n_sky.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\n_nebula.c"><Filter>計算核 (C)</Filter></ClCompile>
+    <ClCompile Include="..\..\FractalStudio\Core\n_misc.c"><Filter>計算核 (C)</Filter></ClCompile>
+
+    <ClCompile Include="..\..\shared\fsx_color.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_types.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_render.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_json.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_nature.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_library.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_l10n.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+    <ClCompile Include="..\..\shared\fsx_l10n_table.cpp"><Filter>共有レイヤ</Filter></ClCompile>
+
+    <ClCompile Include="..\qt\main.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\MainWindow.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\FractalPane.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\FractalWorker.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\NaturePane.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\LibraryPane.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\ImageView.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\GradientBar.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\Controls.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\Tr.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ClInclude Include="..\fc_port.h"><Filter>計算核 (C)</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_color.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_types.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_render.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_json.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_nature.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_library.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\..\shared\fsx_l10n.h"><Filter>共有レイヤ</Filter></ClInclude>
+    <ClInclude Include="..\qt\Tr.h"><Filter>画面 (Qt)</Filter></ClInclude>
+  </ItemGroup>
+
+  <ItemGroup>
+    <CustomBuild Include="..\qt\MainWindow.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\FractalPane.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\FractalWorker.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\NaturePane.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\LibraryPane.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\ImageView.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\GradientBar.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\Controls.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\resources.qrc"><Filter>画面 (Qt)</Filter></CustomBuild>
+  </ItemGroup>
+</Project>

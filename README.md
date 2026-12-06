@@ -285,20 +285,25 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 
 ## ロードマップ
 
-現在は **macOS 版のみ**です。今後、以下のプラットフォームへの移植を予定しています。
-
-| 対象 | 状態 |
-|---|---|
-| macOS | 公開中（本リポジトリ） |
-| Windows | 予定 |
-| iPhone | 予定 |
-| iPad | 予定 |
-| Android | 予定 |
-| Linux | 予定 |
+| 対象 | 状態 | 画面 |
+|---|---|---|
+| macOS | 公開中（本リポジトリ） | SwiftUI |
+| Windows | **移植中**（2D フラクタル・自然物が動きます → [port/README.md](port/README.md)） | Qt 6 Widgets |
+| Linux | **移植中**（Windows 版と同じソース） | Qt 6 Widgets |
+| iPhone | 予定 | SwiftUI |
+| iPad | 予定 | SwiftUI |
+| Android | 予定 | Qt 6 |
 
 計算の中核（数式パーサ、多倍長・4倍精度・摂動法、高低差レンダラ、自然物エンジン、ラスタライザ）は
 プラットフォームに依存しない C で書いてあり、UI（SwiftUI）・GPU（Metal）・動画書き出し（AVFoundation）と
 分離しています。移植作業はこの3層の置き換えが中心になります。
+
+Windows / Linux 版では、その C のソースを**1 行も変えずに**そのまま使っています。
+C と C++ の両方でビルドして、数式 8 種・自然物 15 エンジン・レイトレーサの結果が
+ビット単位で一致することを確かめてあります（`port/tests/parity.c`）。
+その上に、画面に依存しない共通部分（`shared/`、macOS 版の Swift を C++ に写したもの）を置き、
+いちばん上だけを Qt で作っています。iPhone / iPad では SwiftUI をそのまま使えるので、
+Qt の層は要りません。
 
 機能面では、GPU による計算の適用範囲の拡大、自然物各カテゴリの表現の作り直しを進めています。
 
@@ -310,7 +315,16 @@ FractalStudio/
   Core/     C コア（数式パーサ、多倍長・4倍精度・摂動法、高低差レンダラ、自然物エンジン、ラスタライザ）
   Fractal/  2D/高低差/3D の画面、Metal シェーダ、動画書き出し
   Nature/   自然物カタログ(JSON)・UI
+  Library/  お気に入りライブラリ
   FractalStudio-Bridging-Header.h   Swift から C コアを呼ぶためのヘッダ
+
+shared/     画面に依存しない共通部分（C++）。macOS 版の Swift を写したもの。移植版が使う
+port/
+  qt/       Windows / Linux 版の画面（Qt 6 Widgets）
+  vs/       Visual Studio 2022 のソリューション
+  tools/    対訳表を macOS 版から生成するスクリプト
+  tests/    C ビルドと C++ ビルドで計算が一致するかを確かめるプログラム
+  README.md 移植版のビルド手順
 ```
 
 ## ライセンス
