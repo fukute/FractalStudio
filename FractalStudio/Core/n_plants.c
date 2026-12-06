@@ -376,7 +376,7 @@ static void sc_tree(tree_t *t, const fc_nctx *c, float bx, float groundY, float 
     if (N < 300) N = 300;
     if (N > 6000) N = 6000;
     if (t->mode == 5) N = N * 4 / 5;
-    float *ax = malloc(sizeof(float) * N * 3);
+    float *ax = (float *)malloc(sizeof(float) * N * 3);
     int na = 0, tries = 0;
     float bx0 = bx - rx * 1.5f, bx1 = bx + rx * 1.5f, by0 = bot - ry * 0.4f, by1 = top + ry * 0.4f;
     if (t->mode == 6) by0 = groundY;
@@ -395,12 +395,12 @@ static void sc_tree(tree_t *t, const fc_nctx *c, float bx, float groundY, float 
     float di = R * 0.6f, dk = D * 2.2f;
     if (t->mode == 5) { D *= 0.8f; dk = D * 1.8f; }
     int cap = 40000, nn = 0;
-    scnode *nd = malloc(sizeof(scnode) * cap);
-    float *dir = malloc(sizeof(float) * 3 * cap);
-    int *cnt = malloc(sizeof(int) * cap);
-    int *near = malloc(sizeof(int) * N);
-    float *nd2 = malloc(sizeof(float) * N);
-    char *alive = malloc(N);
+    scnode *nd = (scnode *)malloc(sizeof(scnode) * cap);
+    float *dir = (float *)malloc(sizeof(float) * 3 * cap);
+    int *cnt = (int *)malloc(sizeof(int) * cap);
+    int *near = (int *)malloc(sizeof(int) * N);
+    float *nd2 = (float *)malloc(sizeof(float) * N);
+    char *alive = (char *)malloc(N);
     for (int i = 0; i < na; i++) { near[i] = -1; nd2[i] = 1e30f; alive[i] = 1; }
     // ---- 幹（または低木の株）----
     int roots = t->mode == 6 ? 4 + t->branches : 1;
@@ -634,14 +634,14 @@ int nature_tree(const fc_nctx *c, uint32_t *out) {
     float gx0 = minx - 4, gy0 = fminf(miny, groundY) - 4, gz0 = -crx * 1.3f - 4;
     float ext = fmaxf(fmaxf(maxx - minx, maxy - gy0), crx * 2.6f) + 8;
     float cs = ext / G;
-    float *grid = calloc((size_t)G * G * G, sizeof(float));
+    float *grid = (float *)calloc((size_t)G * G * G, sizeof(float));
     for (int i = 0; i < t.nleaf; i++) {
         tleaf *l = &t.leaf[i];
         int ix = (int)((l->x - gx0) / cs), iy = (int)((l->y - gy0) / cs), iz = (int)((l->z - gz0) / cs);
         if ((unsigned)ix < G && (unsigned)iy < G && (unsigned)iz < G) grid[(iz * G + iy) * G + ix] += l->r * l->r * l->asp;
     }
-    float *shadowT = malloc(sizeof(float) * (t.nleaf + 1));
-    float *skyT = malloc(sizeof(float) * (t.nleaf + 1));
+    float *shadowT = (float *)malloc(sizeof(float) * (t.nleaf + 1));
+    float *skyT = (float *)malloc(sizeof(float) * (t.nleaf + 1));
     #define GRID_MARCH(px, py, pz, dx, dy, dz, out) do { \
         float sum_ = 0, qx_ = (px), qy_ = (py), qz_ = (pz); \
         for (int st_ = 0; st_ < G; st_++) { \
@@ -660,7 +660,7 @@ int nature_tree(const fc_nctx *c, uint32_t *out) {
     }
     // 正規化：上位 10% の遮蔽量で透過率 0.08 程度
     if (t.nleaf > 10) {
-        float *tmp = malloc(sizeof(float) * t.nleaf);
+        float *tmp = (float *)malloc(sizeof(float) * t.nleaf);
         memcpy(tmp, shadowT, sizeof(float) * t.nleaf);
         for (int i = 1; i < t.nleaf; i++) { float v = tmp[i]; int j = i - 1; while (j >= 0 && tmp[j] > v && i - j < 64) { tmp[j + 1] = tmp[j]; j--; } tmp[j + 1] = v; }
         // 近似ソートで十分（大きい値の目安）
@@ -674,7 +674,7 @@ int nature_tree(const fc_nctx *c, uint32_t *out) {
     for (int i = 0; i < t.nleaf; i++) { shadowT[i] = expf(-shadowT[i] * kS); skyT[i] = expf(-skyT[i] * kS * 0.6f); }
     // ---- 地面の影（葉と枝を太陽の反対側へ投影）----
     {
-        float *mask = calloc((size_t)W * H, sizeof(float));
+        float *mask = (float *)calloc((size_t)W * H, sizeof(float));
         float horizonY = H * 0.8f;
         #define GROUND_SPLAT(X, Y, Z, RAD, A) do { \
             float tt_ = ((Y) - groundY) / 0.8f; \
@@ -695,7 +695,7 @@ int nature_tree(const fc_nctx *c, uint32_t *out) {
         }
         // ぼかし（箱フィルタ）
         int br = (int)fmaxf(2, H * 0.006f);
-        float *tmp = malloc(sizeof(float) * (size_t)W * H);
+        float *tmp = (float *)malloc(sizeof(float) * (size_t)W * H);
         for (int pass = 0; pass < 2; pass++) {
             for (int y = 0; y < H; y++) { float acc = 0; for (int x = -br; x < W + br; x++) { if (x + br < W && x + br >= 0) acc += mask[(size_t)y * W + x + br]; if (x - br - 1 >= 0 && x - br - 1 < W) acc -= mask[(size_t)y * W + x - br - 1]; if (x >= 0 && x < W) tmp[(size_t)y * W + x] = acc / (2 * br + 1); } }
             for (int x = 0; x < W; x++) { float acc = 0; for (int y = -br; y < H + br; y++) { if (y + br < H && y + br >= 0) acc += tmp[(size_t)(y + br) * W + x]; if (y - br - 1 >= 0 && y - br - 1 < H) acc -= tmp[(size_t)(y - br - 1) * W + x]; if (y >= 0 && y < H) mask[(size_t)y * W + x] = acc / (2 * br + 1); } }
@@ -716,7 +716,7 @@ int nature_tree(const fc_nctx *c, uint32_t *out) {
     // ---- 描画：奥から手前へ（枝と葉を混ぜて）----
     int nItems = t.nseg + t.nleaf;
     typedef struct { float z; int idx; } ditem;
-    ditem *items = malloc(sizeof(ditem) * (size_t)(nItems + 1));
+    ditem *items = (ditem *)malloc(sizeof(ditem) * (size_t)(nItems + 1));
     for (int i = 0; i < t.nseg; i++) { items[i].z = t.seg[i].z; items[i].idx = -1 - i; }
     for (int i = 0; i < t.nleaf; i++) { items[t.nseg + i].z = t.leaf[i].z; items[t.nseg + i].idx = i; }
     // 幹・太枝は手前の葉に隠れるよう、そのままの奥行きで並べる

@@ -3,7 +3,7 @@
 #include "fc_util.h"
 #include <stdio.h>
 #include <ctype.h>
-#include <complex.h>
+#include "fc_cplx.h"
 
 // ======================================================================
 // 多倍長固定小数点（BigFixed）
@@ -290,7 +290,7 @@ static void bc_div(bc *r, const bc *a, const bc *b) {
     bf_mul(&r->im, &num.im, &inv);
 }
 static void bc_from(bc *r, double re, double im, int n) { bf_from_double(&r->re, re, n); bf_from_double(&r->im, im, n); }
-static double complex bc_to(const bc *a) { return bf_to_double(&a->re) + I * bf_to_double(&a->im); }
+static dcplx bc_to(const bc *a) { return bf_to_double(&a->re) + I * bf_to_double(&a->im); }
 
 // ======================================================================
 // 4倍精度（double-double）
@@ -483,7 +483,7 @@ typedef struct {
     int allowZ;
 } parser;
 
-static double complex eval_op(int op, double complex A, double complex B, int n) {
+static dcplx eval_op(int op, dcplx A, dcplx B, int n) {
     switch (op) {
         case OP_ADD: return A + B;
         case OP_SUB: return A - B;
@@ -491,7 +491,7 @@ static double complex eval_op(int op, double complex A, double complex B, int n)
         case OP_DIV: return A / B;
         case OP_NEG: return -A;
         case OP_SQR: return A * A;
-        case OP_POWI: { double complex r = 1, b = A; int e = n; while (e) { if (e & 1) r *= b; b *= b; e >>= 1; } return r; }
+        case OP_POWI: { dcplx r = 1, b = A; int e = n; while (e) { if (e & 1) r *= b; b *= b; e >>= 1; } return r; }
         case OP_POW: return (A == 0) ? 0 : cexp(B * clog(A));
         case OP_CONJ: return conj(A);
         case OP_RE: return creal(A);
@@ -512,7 +512,7 @@ static double complex eval_op(int op, double complex A, double complex B, int n)
     return 0;
 }
 
-static int emit(parser *p, int op, int a, int b, int n, double complex k) {
+static int emit(parser *p, int op, int a, int b, int n, dcplx k) {
     prog *pr = p->pr;
     // 定数畳み込み
     int unary = (op >= OP_NEG && op != OP_POW);
@@ -520,8 +520,8 @@ static int emit(parser *p, int op, int a, int b, int n, double complex k) {
         int ca = a >= 0 && pr->code[a].op == OP_CONST;
         int cb = unary || (b >= 0 && pr->code[b].op == OP_CONST);
         if (ca && cb) {
-            double complex A = pr->code[a].cr + I * pr->code[a].ci;
-            double complex B = unary ? 0 : pr->code[b].cr + I * pr->code[b].ci;
+            dcplx A = pr->code[a].cr + I * pr->code[a].ci;
+            dcplx B = unary ? 0 : pr->code[b].cr + I * pr->code[b].ci;
             k = eval_op(op, A, B, n);
             op = OP_CONST; a = b = -1;
         }
@@ -758,8 +758,8 @@ int fc_formula_perturbable(const fc_formula *f) { return f && f->main.perturbabl
 // ======================================================================
 // 評価器
 // ======================================================================
-static double complex run_double(const prog *pr, double complex z, double complex c, double complex zp) {
-    double complex R[MAXINS];
+static dcplx run_double(const prog *pr, dcplx z, dcplx c, dcplx zp) {
+    dcplx R[MAXINS];
     for (int i = 0; i < pr->len; i++) {
         const ins *in = &pr->code[i];
         switch (in->op) {
@@ -827,7 +827,7 @@ static cdd run_dd(const prog *pr, cdd z, cdd c, cdd zp) {
 }
 
 /// 多倍長で1回評価。refOut に各命令の値（倍精度）を書き出す
-static void run_big(const prog *pr, const bc *z, const bc *c, const bc *zp, int n, bc *out, double complex *refOut) {
+static void run_big(const prog *pr, const bc *z, const bc *c, const bc *zp, int n, bc *out, dcplx *refOut) {
     static __thread bc R[MAXINS];
     for (int i = 0; i < pr->len; i++) {
         const ins *in = &pr->code[i];
@@ -875,11 +875,11 @@ static inline double diffabs(double c, double d) {
 }
 
 /// 摂動：参照値 R（各命令）と変数の微小量から、各命令の微小量を求める
-static double complex run_delta(const prog *pr, const double complex *Rv, double complex dz, double complex dc,
-                                double complex dzp, double complex *D) {
+static dcplx run_delta(const prog *pr, const dcplx *Rv, dcplx dz, dcplx dc,
+                                dcplx dzp, dcplx *D) {
     for (int i = 0; i < pr->len; i++) {
         const ins *in = &pr->code[i];
-        double complex r;
+        dcplx r;
         switch (in->op) {
             case OP_CONST: r = 0; break;
             case OP_Z: r = dz; break;
@@ -887,16 +887,16 @@ static double complex run_delta(const prog *pr, const double complex *Rv, double
             case OP_ZP: r = dzp; break;
             case OP_ADD: r = D[in->a] + D[in->b]; break;
             case OP_SUB: r = D[in->a] - D[in->b]; break;
-            case OP_MUL: { double complex A = Rv[in->a], B = Rv[in->b], a = D[in->a], b = D[in->b]; r = A * b + a * B + a * b; break; }
+            case OP_MUL: { dcplx A = Rv[in->a], B = Rv[in->b], a = D[in->a], b = D[in->b]; r = A * b + a * B + a * b; break; }
             case OP_DIV: {
-                double complex A = Rv[in->a], B = Rv[in->b], a = D[in->a], b = D[in->b];
+                dcplx A = Rv[in->a], B = Rv[in->b], a = D[in->a], b = D[in->b];
                 r = (a * B - A * b) / (B * (B + b));
                 break;
             }
             case OP_NEG: r = -D[in->a]; break;
-            case OP_SQR: { double complex A = Rv[in->a], a = D[in->a]; r = (2 * A + a) * a; break; }
+            case OP_SQR: { dcplx A = Rv[in->a], a = D[in->a]; r = (2 * A + a) * a; break; }
             case OP_POWI: {
-                double complex A = Rv[in->a], a = D[in->a], Pp = A + a, S = 1, Aj = 1;
+                dcplx A = Rv[in->a], a = D[in->a], Pp = A + a, S = 1, Aj = 1;
                 for (int j = 1; j < in->n; j++) { Aj *= A; S = Pp * S + Aj; }
                 r = a * S;
                 break;
@@ -905,7 +905,7 @@ static double complex run_delta(const prog *pr, const double complex *Rv, double
             case OP_RE: r = creal(D[in->a]); break;
             case OP_IM: r = cimag(D[in->a]); break;
             case OP_FOLD: {
-                double complex A = Rv[in->a], a = D[in->a];
+                dcplx A = Rv[in->a], a = D[in->a];
                 r = diffabs(creal(A), creal(a)) + I * diffabs(cimag(A), cimag(a));
                 break;
             }
@@ -931,10 +931,10 @@ struct fc_job {
     dd cxdd, cydd;
     // 摂動法
     int M;                    // 参照軌道の長さ
-    double complex *zref;     // M+1
-    double complex *refv;     // M * main.len
-    double complex *z0ref;    // z0.len
-    double complex cref;      // 参照点の c（倍精度近似）
+    dcplx *zref;     // M+1
+    dcplx *refv;     // M * main.len
+    dcplx *z0ref;    // z0.len
+    dcplx cref;      // 参照点の c（倍精度近似）
 };
 
 static dd bf_to_dd(const bf *a) {
@@ -983,9 +983,9 @@ fc_job *fc_job_create(const fc_formula *f, const fc_params *pin, const char *cx,
     // ---- 参照軌道（多倍長） ----
     const prog *pm = &f->main;
     int maxIt = j->p.maxIter;
-    j->zref = (double complex *)malloc(sizeof(double complex) * (size_t)(maxIt + 2));
-    j->refv = (double complex *)malloc(sizeof(double complex) * (size_t)(maxIt + 1) * (size_t)pm->len);
-    j->z0ref = (double complex *)malloc(sizeof(double complex) * (size_t)f->z0.len);
+    j->zref = (dcplx *)malloc(sizeof(dcplx) * (size_t)(maxIt + 2));
+    j->refv = (dcplx *)malloc(sizeof(dcplx) * (size_t)(maxIt + 1) * (size_t)pm->len);
+    j->z0ref = (dcplx *)malloc(sizeof(dcplx) * (size_t)f->z0.len);
     bc c, z, zp, nz;
     bc center;
     center.re = bx; center.im = by;
@@ -1010,12 +1010,12 @@ fc_job *fc_job_create(const fc_formula *f, const fc_params *pin, const char *cx,
         run_big(pm, &z, &c, &zp, n, &nz, j->refv + (size_t)m * pm->len);
         zp = z;
         z = nz;
-        double complex zd = bc_to(&z);
+        dcplx zd = bc_to(&z);
         j->zref[m + 1] = zd;
         double r2 = creal(zd) * creal(zd) + cimag(zd) * cimag(zd);
         if (!(r2 <= refB2)) { m++; break; }
         if (j->p.convergence) {
-            double complex dlt = zd - j->zref[m];
+            dcplx dlt = zd - j->zref[m];
             if (creal(dlt) * creal(dlt) + cimag(dlt) * cimag(dlt) < j->p.epsilon * 1e-6) { m++; break; }
         }
     }
@@ -1034,17 +1034,17 @@ int fc_job_method(const fc_job *j) { return j ? j->method : 0; }
 int fc_job_digits(const fc_job *j) { return j ? (j->method == 3 ? j->digits : (j->method == 2 ? 31 : 16)) : 0; }
 int fc_job_ref_length(const fc_job *j) { return j ? j->M : 0; }
 
-static inline double cabs2(double complex z) { return creal(z) * creal(z) + cimag(z) * cimag(z); }
+static inline double cabs2(dcplx z) { return creal(z) * creal(z) + cimag(z) * cimag(z); }
 
 // ---------- 周期判定（Brent 方式） ----------
 //   集合の内部の点は、何度も写像すると必ず周期軌道に吸い込まれる。
 //   そこで「少し前の z」と比べて、ほとんど同じ位置に戻ったら内部と判断して打ち切る。
 //   比較する相手を 8, 16, 32 … 回ごとに取り直すので、どんな周期でも見つかる。
-typedef struct { double complex zc; int cnt, check; double eps2; } percheck;
-static inline void per_init(percheck *q, double complex z, double eps2) {
+typedef struct { dcplx zc; int cnt, check; double eps2; } percheck;
+static inline void per_init(percheck *q, dcplx z, double eps2) {
     q->zc = z; q->cnt = 0; q->check = 8; q->eps2 = eps2;
 }
-static inline int per_step(percheck *q, double complex z) {
+static inline int per_step(percheck *q, dcplx z) {
     if (cabs2(z - q->zc) < q->eps2) return 1;
     if (++q->cnt >= q->check) { q->cnt = 0; q->check <<= 1; q->zc = z; }
     return 0;
@@ -1155,8 +1155,8 @@ static void pixel_offsets(const fc_job *j, int x, int y, double *ox, double *oy)
     *oy = (0.5 - (y + 0.5) / j->h) * j->scale * j->h / j->w;
 }
 
-static inline double complex cpow_int_fast(double complex b, int e) {
-    double complex r = 1;
+static inline dcplx cpow_int_fast(dcplx b, int e) {
+    dcplx r = 1;
     while (e) { if (e & 1) r *= b; b *= b; e >>= 1; }
     return r;
 }
@@ -1167,7 +1167,7 @@ static inline double complex cpow_int_fast(double complex b, int e) {
 // ---------------------------------------------------------------
 typedef struct {
     double B2, logB, eps;
-    double complex jc;
+    dcplx jc;
     cdd jcdd, zero;
     int om, per;
     double pe2;
@@ -1191,8 +1191,8 @@ static void px_double(const fc_job *j, const pxc *k, int x, int y, float *vo, fl
     int maxIt = j->p.maxIter;
     double ox, oy;
     pixel_offsets(j, x, y, &ox, &oy);
-    double complex pix = (j->cxd + ox) + I * (j->cyd + oy);
-    double complex c, z, zp = 0;
+    dcplx pix = (j->cxd + ox) + I * (j->cyd + oy);
+    dcplx c, z, zp = 0;
     if (j->p.julia) { c = k->jc; z = pix; }
     else { c = pix; z = run_double(&f->z0, 0, c, 0); }
     float v = -1, a = 0;
@@ -1217,7 +1217,7 @@ static void px_double(const fc_job *j, const pxc *k, int x, int y, float *vo, fl
         z = zr + I * zi;
     } else {
         for (int it = 0; it < maxIt; it++) {
-            double complex nz = (f->fast == 2) ? z * z + c : (f->fast >= 3) ? cpow_int_fast(z, f->fast) + c : run_double(pm, z, c, zp);
+            dcplx nz = (f->fast == 2) ? z * z + c : (f->fast >= 3) ? cpow_int_fast(z, f->fast) + c : run_double(pm, z, c, zp);
             zp = z;
             z = nz;
             double r2 = cabs2(z);
@@ -1289,13 +1289,13 @@ static void px_perturb(const fc_job *j, const pxc *k, int x, int y, float *vo, f
     const prog *pm = &f->main;
     int L = pm->len;
     int maxIt = j->p.maxIter;
-    double complex D[MAXINS], Dz0[MAXINS];
-    const double complex *zref = j->zref;
+    dcplx D[MAXINS], Dz0[MAXINS];
+    const dcplx *zref = j->zref;
     int M = j->M, fast = f->fast;
     double ox, oy;
     pixel_offsets(j, x, y, &ox, &oy);
-    double complex off = ox + I * oy;
-    double complex dc, dz, dzp = 0;
+    dcplx off = ox + I * oy;
+    dcplx dc, dz, dzp = 0;
     if (j->p.julia) { dc = 0; dz = off; }
     else { dc = off; dz = run_delta(&f->z0, j->z0ref, 0, dc, 0, Dz0); }
     int m = 0;
@@ -1303,15 +1303,15 @@ static void px_perturb(const fc_job *j, const pxc *k, int x, int y, float *vo, f
     double prev = cabs2(zref[0] + dz);
     const int om = k->om;
     ostat st;
-    double complex zlast = zref[0] + dz;
+    dcplx zlast = zref[0] + dz;
     if (om) {
-        double complex cf = j->p.julia ? k->jc : (j->cxd + ox) + I * (j->cyd + oy);
+        dcplx cf = j->p.julia ? k->jc : (j->cxd + ox) + I * (j->cyd + oy);
         os_init(&st, j, creal(cf), cimag(cf), creal(zlast), cimag(zlast));
     }
     percheck pq;
     if (k->per) per_init(&pq, zref[0] + dz, j->p.periodEps2 > 0 ? j->p.periodEps2 : 1e-30);
     for (int it = 0; it < maxIt; it++) {
-        double complex ndz;
+        dcplx ndz;
         if (fast == 2) {
             // (2Z + dz)·dz + dc を実数演算で（複素乗算の例外処理を避けて高速化）
             double Zr = creal(zref[m]), Zi = cimag(zref[m]);
@@ -1319,22 +1319,22 @@ static void px_perturb(const fc_job *j, const pxc *k, int x, int y, float *vo, f
             double ar = 2 * Zr + dr, ai = 2 * Zi + di;
             ndz = (ar * dr - ai * di + creal(dc)) + I * (ar * di + ai * dr + cimag(dc));
         } else if (fast >= 3) {
-            double complex A = zref[m], Pp = A + dz, S = 1, Aj = 1;
+            dcplx A = zref[m], Pp = A + dz, S = 1, Aj = 1;
             for (int kk = 1; kk < fast; kk++) { Aj *= A; S = Pp * S + Aj; }
             ndz = dz * S + dc;
         } else {
             ndz = run_delta(pm, j->refv + (size_t)m * L, dz, dc, dzp, D);
         }
-        double complex oldFull = zref[m] + dz;
+        dcplx oldFull = zref[m] + dz;
         dzp = dz;
         dz = ndz;
         m++;
-        double complex zf = zref[m] + dz;
+        dcplx zf = zref[m] + dz;
         double r2 = cabs2(zf);
         if (om) { os_step(&st, creal(zf), cimag(zf)); zlast = zf; }
         if (!isfinite(r2)) { v = (float)it; break; }
         if (j->p.convergence) {
-            double complex d = zf - oldFull;
+            dcplx d = zf - oldFull;
             if (cabs2(d) < k->eps) {
                 v = (float)it;
                 a = (float)(carg(zf) / (2 * M_PI));
@@ -1424,7 +1424,7 @@ typedef struct {
     int hasState;
     double cr, ci;          // 現在の状態
     double F;               // 寄与（画面内の軌道点の数）
-    double complex *orb, *orb2;
+    dcplx *orb, *orb2;
     int n, n2;              // 軌道長
     int esc, esc2;          // 脱出した反復回数（-1 = 脱出せず）
 } bbchain;
@@ -1454,11 +1454,11 @@ static inline void bb_atomic_add(float *p, float v) {
 }
 
 /// 軌道を計算する。戻り値：脱出した反復回数（脱出しなければ -1）。orb に z1.. を入れ、*len に長さ
-static int bb_orbit(const fc_bb *bb, double cr, double ci, double complex *orb, int *len) {
+static int bb_orbit(const fc_bb *bb, double cr, double ci, dcplx *orb, int *len) {
     const fc_formula *f = bb->f;
     int maxIt = bb->maxAll;
     double B2 = bb->p.bailout * bb->p.bailout;
-    double complex c, z, zp = 0;
+    dcplx c, z, zp = 0;
     if (bb->p.julia) { c = bb->p.cRe + I * bb->p.cIm; z = cr + I * ci; }
     else {
         c = cr + I * ci;
@@ -1483,7 +1483,7 @@ static int bb_orbit(const fc_bb *bb, double cr, double ci, double complex *orb, 
         return -1;
     }
     for (int it = 0; it < maxIt; it++) {
-        double complex nz = (f->fast >= 3) ? cpow_int_fast(z, f->fast) + c : run_double(&f->main, z, c, zp);
+        dcplx nz = (f->fast >= 3) ? cpow_int_fast(z, f->fast) + c : run_double(&f->main, z, c, zp);
         zp = z;
         z = nz;
         orb[it] = z;
@@ -1505,7 +1505,7 @@ static inline int bb_layer_len(const fc_bb *bb, int L, int esc, int len) {
     return len;
 }
 
-static inline int bb_pix(const fc_bb *bb, double complex z, int *px, int *py) {
+static inline int bb_pix(const fc_bb *bb, dcplx z, int *px, int *py) {
     double x = ((creal(z) - bb->p.cx) / bb->p.scale + 0.5) * bb->W;
     double y = (0.5 - (cimag(z) - bb->p.cy) / (bb->p.scale * bb->H / bb->W)) * bb->H;
     if (!(x >= 0 && x < bb->W && y >= 0 && y < bb->H)) return 0;
@@ -1514,7 +1514,7 @@ static inline int bb_pix(const fc_bb *bb, double complex z, int *px, int *py) {
 }
 
 /// 画面内に入る軌道点の数（寄与）
-static double bb_contrib(const fc_bb *bb, int esc, const double complex *orb, int len) {
+static double bb_contrib(const fc_bb *bb, int esc, const dcplx *orb, int len) {
     int best = 0;
     for (int L = 0; L < bb->p.layers; L++) {
         int n = bb_layer_len(bb, L, esc, len);
@@ -1526,7 +1526,7 @@ static double bb_contrib(const fc_bb *bb, int esc, const double complex *orb, in
     return cnt;
 }
 
-static void bb_splat(fc_bb *bb, int esc, const double complex *orb, int len, float w) {
+static void bb_splat(fc_bb *bb, int esc, const dcplx *orb, int len, float w) {
     for (int L = 0; L < bb->p.layers; L++) {
         int n = bb_layer_len(bb, L, esc, len);
         float *a = bb->acc + (size_t)L * bb->W * bb->H;
@@ -1546,8 +1546,8 @@ static void bb_task(void *ctx, int t) {
     bbchain *ch = &bb->ch[t];
     long long n = bb->quota[t];
     if (!ch->orb) {
-        ch->orb = malloc(sizeof(double complex) * (size_t)bb->maxAll);
-        ch->orb2 = malloc(sizeof(double complex) * (size_t)bb->maxAll);
+        ch->orb = (dcplx *)malloc(sizeof(dcplx) * (size_t)bb->maxAll);
+        ch->orb2 = (dcplx *)malloc(sizeof(dcplx) * (size_t)bb->maxAll);
     }
     if (bb->method == 1) {
         for (long long k = 0; k < n; k++) {
@@ -1589,7 +1589,7 @@ static void bb_task(void *ctx, int t) {
         int len, esc = bb_orbit(bb, cr, ci, ch->orb2, &len);
         double F = bb_contrib(bb, esc, ch->orb2, len);
         if (F > 0 && bb_u(&ch->rng) < F / ch->F) {
-            double complex *tmp = ch->orb; ch->orb = ch->orb2; ch->orb2 = tmp;
+            dcplx *tmp = ch->orb; ch->orb = ch->orb2; ch->orb2 = tmp;
             ch->cr = cr; ch->ci = ci; ch->F = F; ch->n = len; ch->esc = esc;
         }
         bb_splat(bb, ch->esc, ch->orb, ch->n, (float)(1.0 / ch->F));
@@ -1598,7 +1598,7 @@ static void bb_task(void *ctx, int t) {
 
 fc_bb *fc_bb_create(const fc_formula *f, const fc_bb_params *p, unsigned seed) {
     if (!f || !p || p->width < 1 || p->height < 1) return NULL;
-    fc_bb *bb = calloc(1, sizeof(fc_bb));
+    fc_bb *bb = (fc_bb *)calloc(1, sizeof(fc_bb));
     bb->f = f;
     bb->p = *p;
     if (bb->p.layers != 3) bb->p.layers = 1;
@@ -1609,7 +1609,7 @@ fc_bb *fc_bb_create(const fc_formula *f, const fc_bb_params *p, unsigned seed) {
         if (bb->p.maxIter[L] < 2) bb->p.maxIter[L] = 2;
         if (bb->p.maxIter[L] > bb->maxAll) bb->maxAll = bb->p.maxIter[L];
     }
-    bb->acc = calloc((size_t)bb->p.layers * bb->W * bb->H, sizeof(float));
+    bb->acc = (float *)calloc((size_t)bb->p.layers * bb->W * bb->H, sizeof(float));
     double R = p->sampleRadius > 0 ? p->sampleRadius : 2.2;
     bb->sx0 = -R; bb->sx1 = R; bb->sy0 = -R; bb->sy1 = R;
     if (!p->julia && f->fast == 2) { bb->sx0 = -2.1; bb->sx1 = 0.8; bb->sy0 = -1.25; bb->sy1 = 1.25; }
@@ -1645,7 +1645,7 @@ void fc_bb_render(const fc_bb *bb, const fc_bb_look *lk, uint32_t *out) {
     for (int L = 0; L < bb->p.layers; L++) {
         const float *a = bb->acc + (size_t)L * N;
         size_t step = N / 200000 + 1, m = 0;
-        float *s = malloc(sizeof(float) * (N / step + 1));
+        float *s = (float *)malloc(sizeof(float) * (N / step + 1));
         for (size_t i = 0; i < N; i += step) if (a[i] > 0) s[m++] = a[i];
         if (m > 0) {
             qsort(s, m, sizeof(float), bb_cmpf);
@@ -1696,7 +1696,7 @@ void fc_bb_free(fc_bb *bb) {
 //   2. f(c) = z_p(c) = 0 をニュートン法で解く（z は多倍長、導関数は指数つき倍精度）
 //   3. 核のまわりのミニ集合の大きさを見積もる（Heiland-Allen の方法）
 // ======================================================================
-typedef struct { double complex m; long e; } cfe;      // m · 2^e
+typedef struct { dcplx m; long e; } cfe;      // m · 2^e
 static cfe cfe_norm(cfe a) {
     double mag = fmax(fabs(creal(a.m)), fabs(cimag(a.m)));
     if (mag == 0 || !isfinite(mag)) return a;
@@ -1716,7 +1716,7 @@ static cfe cfe_add(cfe a, cfe b) {
     if (d < 200) r.m = a.m + (ldexp(creal(b.m), (int)-d) + I * ldexp(cimag(b.m), (int)-d));
     return cfe_norm(r);
 }
-static cfe cfe_from(double complex z) { cfe r = { z, 0 }; return cfe_norm(r); }
+static cfe cfe_from(dcplx z) { cfe r = { z, 0 }; return cfe_norm(r); }
 static cfe cfe_inv(cfe a) { cfe r = { 1.0 / a.m, -a.e }; return cfe_norm(r); }
 static double cfe_log10abs(cfe a) { return a.m == 0 ? -1e30 : log10(cabs(a.m)) + a.e * 0.30102999566398120; }
 
@@ -1766,7 +1766,7 @@ static void bc_pow_int(bc *r, const bc *z, int d) {
     *r = acc;
 }
 // 四角形 p[0..3] が原点を囲むか（交差数）
-static int surrounds_origin(const double complex *p) {
+static int surrounds_origin(const dcplx *p) {
     int odd = 0;
     for (int i = 0; i < 4; i++) {
         double ax = creal(p[i]), ay = cimag(p[i]);
@@ -1805,7 +1805,7 @@ int fc_nucleus_find(const char *cxs, const char *cys, double radius, int power, 
     int period = 0;
     for (int p = 1; p <= maxPeriod; p++) {
         if (cancel && *cancel) return 0;
-        double complex q[4];
+        dcplx q[4];
         int big = 0;
         for (int k = 0; k < 4; k++) {
             // とても小さい値でも符号と比が正しく出るよう、共通の指数でそろえる
@@ -1841,8 +1841,8 @@ int fc_nucleus_find(const char *cxs, const char *cys, double radius, int power, 
         bc z = c;                                          // z_1
         cfe dz = cfe_from(1.0);                            // dz_1/dc
         for (int i = 1; i < period; i++) {
-            double complex zd = bc_to(&z);
-            double complex zp = 1;
+            dcplx zd = bc_to(&z);
+            dcplx zp = 1;
             for (int k = 1; k < power; k++) zp *= zd;      // z^(d-1)
             dz = cfe_add(cfe_mul(cfe_from(power * zp), dz), cfe_from(1.0));
             bc t;
@@ -1873,8 +1873,8 @@ int fc_nucleus_find(const char *cxs, const char *cys, double radius, int power, 
         bc z = c;
         cfe l = cfe_from(1.0), b = cfe_from(1.0);
         for (int i = 1; i < period; i++) {
-            double complex zd = bc_to(&z);
-            double complex zp = 1;
+            dcplx zd = bc_to(&z);
+            dcplx zp = 1;
             for (int k = 1; k < power; k++) zp *= zd;
             l = cfe_mul(l, cfe_from(power * zp));
             if (l.m != 0) b = cfe_add(b, cfe_inv(l));
@@ -1932,8 +1932,8 @@ int fc_job_gpu_power(const fc_job *j) {
     if (j->M < 1) return 0;
     if (!j->p.julia) {
         /* 初期値 z0 が c に依存する式（z0 = c など）は非対応 */
-        double complex D[MAXINS];
-        double complex d = run_delta(&j->f->z0, j->z0ref, 0, 1.0 + 0.0 * I, 0, D);
+        dcplx D[MAXINS];
+        dcplx d = run_delta(&j->f->z0, j->z0ref, 0, 1.0 + 0.0 * I, 0, D);
         if (creal(d) != 0 || cimag(d) != 0) return 0;
     }
     return j->f->fast;
