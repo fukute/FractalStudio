@@ -53,6 +53,9 @@ public:
     ///   Windows  %APPDATA%\FractalStudio\Library
     ///   Linux    ~/.local/share/FractalStudio/Library
     static std::string defaultFolder();
+    /// OS ごとの既定を使わず、置き場所を指定する（Android のようにアプリ専用の
+    /// 場所が決まっている環境で、起動時に 1 回呼ぶ）
+    static void setDefaultFolder(const std::string &path);
 
     explicit Library(std::string folder);
 

@@ -96,6 +96,52 @@ Arch なら `sudo pacman -S base-devel cmake qt6-base` です。
 
 ---
 
+## Android でのビルド
+
+画面は Windows / Linux 版とまったく同じ `port/qt` のコードです。
+窓が細いときは、絵を上・パネルを下に積む配置に自動で切り替わります
+（横 820 px 未満で切り替え。最小 354 px まで縮むので、縦持ちのスマートフォンに収まります）。
+指でつまんで拡大、なぞって移動もできます。
+
+### 用意するもの
+
+Qt のインストーラで次を選びます。
+
+- `Qt 6.8.x` → `Android`
+- 「Qt Design Studio」は不要
+- Android Studio（SDK / NDK / JDK 17）
+
+Qt Creator の「デバイス」→「Android」で SDK と NDK の場所を設定すると、
+足りないものを自動で入れてくれます。
+
+### 建てる
+
+Qt Creator で `port/CMakeLists.txt` を開き、キットに Android (arm64-v8a) を選んでビルドします。
+コマンドラインからは次のとおりです。
+
+```sh
+~/Qt/6.8.1/android_arm64_v8a/bin/qt-cmake -S port -B build-android \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DANDROID_SDK_ROOT=$HOME/Android/Sdk \
+    -DANDROID_NDK_ROOT=$HOME/Android/Sdk/ndk/26.1.10909125
+cmake --build build-android --target apk -j
+```
+
+`port/android/AndroidManifest.xml` とアイコンはそのまま使われます。
+
+### Android ならではの注意
+
+| | |
+|---|---|
+| 速さ | 摂動法の深い拡大は、スマートフォンでは数十秒かかることがあります。「なめらかさ」を 1×1 に落とすと速くなります |
+| 保存先 | ライブラリはアプリ専用の場所に入ります。PNG の書き出しは「名前を付けて保存」から選んだ場所に出ます |
+| メモリ | 書き出しの大きさを上げすぎるとアプリが落ちます。端末では 4000×3000 くらいまでを目安に |
+
+> ビルドは**まだ確認していません**（この作業環境に Android NDK が無いため）。
+> 画面の作り（細い窓での配置・タッチ操作）は Linux 上で確認済みです。
+
+---
+
 ## 計算核を Windows へ持っていくときの勘どころ
 
 計算核は C99 で書かれていて、Apple の clang 向けです。MSVC との差は 4 つだけでした。

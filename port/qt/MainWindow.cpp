@@ -3,6 +3,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QInputDialog>
+#include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QSettings>
@@ -25,13 +26,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
     setCentralWidget(tabs_);
 
-    statusBar()->showMessage(QString());
+    // 下の帯。showMessage は文字の長さで窓の最小幅が決まってしまうので、
+    // 縮んでよいラベルを自分で置く（細い画面でも窓を小さくできるようにするため）
+    statusLabel_ = new QLabel(this);
+    statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    statusBar()->addWidget(statusLabel_, 1);
+    statusBar()->setSizeGripEnabled(false);
+
     connect(fractal_, &FractalPane::statusChanged, this,
-            [this](const QString &s) { if (tabs_->currentIndex() == 0) statusBar()->showMessage(s); });
+            [this](const QString &s) { if (tabs_->currentIndex() == 0) statusLabel_->setText(s); });
     connect(nature_, &NaturePane::statusChanged, this,
-            [this](const QString &s) { if (tabs_->currentIndex() == 1) statusBar()->showMessage(s); });
+            [this](const QString &s) { if (tabs_->currentIndex() == 1) statusLabel_->setText(s); });
     connect(library_, &LibraryPane::statusChanged, this,
-            [this](const QString &s) { statusBar()->showMessage(s); });
+            [this](const QString &s) { statusLabel_->setText(s); });
 
     connect(library_, &LibraryPane::requestLoad, this, [this](const fsx::Snapshot &s) {
         if (s.isNature()) {
@@ -47,6 +54,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     trWatch(this, [this] { setWindowTitle(TQ("フラクタル スタジオ")); });
     resize(1360, 900);
+}
+
+/// 窓の幅で、横に並べるか上下に積むかを決める。
+/// タブは一度に 1 つしか見えないので、見えていないタブも一緒に切り替える
+/// （そうしないと、隠れているタブの最小幅が窓を縮められなくする）
+void MainWindow::resizeEvent(QResizeEvent *e) {
+    QMainWindow::resizeEvent(e);
+    bool compact = width() < 820;
+    fractal_->setCompact(compact);
+    nature_->setCompact(compact);
 }
 
 void MainWindow::buildMenus() {

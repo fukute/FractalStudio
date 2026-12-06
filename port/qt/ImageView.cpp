@@ -1,7 +1,9 @@
 #include "ImageView.h"
 
+#include <QGestureEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPinchGesture>
 #include <QResizeEvent>
 #include <QWheelEvent>
 #include <cmath>
@@ -11,6 +13,36 @@ ImageView::ImageView(QWidget *parent) : QWidget(parent) {
     setCursor(Qt::OpenHandCursor);
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_OpaquePaintEvent, true);
+    // 指でつまんで拡大できるようにする（タッチ画面・Android 用。マウスでも邪魔にならない）
+    grabGesture(Qt::PinchGesture);
+}
+
+bool ImageView::event(QEvent *e) {
+    if (e->type() == QEvent::Gesture) {
+        auto *ge = static_cast<QGestureEvent *>(e);
+        if (QGesture *g = ge->gesture(Qt::PinchGesture)) {
+            if (handlePinch(static_cast<QPinchGesture *>(g))) return true;
+        }
+    }
+    return QWidget::event(e);
+}
+
+/// 指でつまむ操作。少し動いてから送る（途中で何度も計算させない）
+bool ImageView::handlePinch(QPinchGesture *g) {
+    if (img_.isNull()) return false;
+    if (g->state() == Qt::GestureStarted) pinchAcc_ = 1.0;
+
+    pinchAcc_ *= g->scaleFactor();
+
+    bool finished = (g->state() == Qt::GestureFinished || g->state() == Qt::GestureCanceled);
+    if (!finished && std::fabs(std::log(pinchAcc_)) < 0.22) return true;   // まだ小さい
+    if (std::fabs(std::log(pinchAcc_)) < 1e-6) return true;
+
+    double u = 0.5, v = 0.5;
+    toImageUV(mapFromGlobal(g->centerPoint().toPoint()), u, v);
+    emit zoomed(pinchAcc_, u, v);
+    pinchAcc_ = 1.0;
+    return true;
 }
 
 void ImageView::setImage(const QImage &img) {

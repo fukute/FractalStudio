@@ -32,6 +32,7 @@ signals:
     void sizeChanged(int w, int h);
 
 protected:
+    bool event(QEvent *e) override;
     void paintEvent(QPaintEvent *e) override;
     void mousePressEvent(QMouseEvent *e) override;
     void mouseMoveEvent(QMouseEvent *e) override;
@@ -42,6 +43,7 @@ protected:
 private:
     QRect drawRect() const;
     bool toImageUV(const QPoint &p, double &u, double &v) const;
+    bool handlePinch(class QPinchGesture *g);
 
     QImage img_;
     bool fit_ = true;
@@ -52,4 +54,5 @@ private:
     QPoint lastPos_;
     QPoint dragOffset_;
     int wheelAcc_ = 0;
+    double pinchAcc_ = 1.0;   // つまむ操作の倍率をためる
 };

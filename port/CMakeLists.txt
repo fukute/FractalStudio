@@ -92,8 +92,27 @@ add_library(fsxqt STATIC ${UI_SOURCES})
 target_include_directories(fsxqt PUBLIC ${QTDIR_SRC} ${SHARED} ${CORE})
 target_link_libraries(fsxqt PUBLIC fsx Qt${QT_VERSION_MAJOR}::Widgets)
 
-add_executable(FractalStudio WIN32 ${QTDIR_SRC}/main.cpp)
-target_link_libraries(FractalStudio PRIVATE fsxqt)
+set(APP_EXTRA "")
+if(WIN32)
+    # 実行ファイルに埋め込むアイコン
+    set(APP_EXTRA ${CMAKE_CURRENT_SOURCE_DIR}/vs/FractalStudio.rc)
+endif()
+
+if(ANDROID AND QT_VERSION_MAJOR GREATER_EQUAL 6)
+    # Android は APK を組み立てる必要があるので、Qt の仕組みに任せる
+    qt_add_executable(FractalStudio MANUAL_FINALIZATION ${QTDIR_SRC}/main.cpp)
+    target_link_libraries(FractalStudio PRIVATE fsxqt)
+    set_target_properties(FractalStudio PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/android
+        QT_ANDROID_TARGET_SDK_VERSION 34
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_VERSION_NAME "1.0"
+        QT_ANDROID_VERSION_CODE 1)
+    qt_finalize_executable(FractalStudio)
+else()
+    add_executable(FractalStudio WIN32 ${QTDIR_SRC}/main.cpp ${APP_EXTRA})
+    target_link_libraries(FractalStudio PRIVATE fsxqt)
+endif()
 
 # ---------------------------------------------------------------- 処理系ごとの設定
 if(MSVC)
@@ -117,6 +136,9 @@ else()
 endif()
 
 # ---------------------------------------------------------------- 検査用
+if(ANDROID)
+    set(FSX_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+endif()
 option(FSX_BUILD_TESTS "計算の一致を確かめる小さなプログラムも作る" OFF)
 if(FSX_BUILD_TESTS)
     add_executable(fsx_parity ${CMAKE_CURRENT_SOURCE_DIR}/tests/parity.c)
@@ -145,3 +167,15 @@ if(WIN32)
 endif()
 
 install(TARGETS FractalStudio RUNTIME DESTINATION bin)
+
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+    # デスクトップ環境のメニューとアイコン
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/linux/fractalstudio.desktop
+            DESTINATION share/applications)
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/assets/icon512.png
+            DESTINATION share/icons/hicolor/512x512/apps
+            RENAME fractalstudio.png)
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.png
+            DESTINATION share/icons/hicolor/256x256/apps
+            RENAME fractalstudio.png)
+endif()

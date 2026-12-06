@@ -23,6 +23,8 @@ int main(int argc, char **argv) {
     QString lang = argc > 2 ? argv[2] : "ja";
     int tab = argc > 3 ? atoi(argv[3]) : 0;
     int waitMs = argc > 4 ? atoi(argv[4]) : 2500;
+    int winW = argc > 5 ? atoi(argv[5]) : 1400;
+    int winH = argc > 6 ? atoi(argv[6]) : 900;
 
     fsx::setLanguage(fsx::languageFromCode(lang.toUtf8().constData(), fsx::Lang::JA));
 
@@ -34,11 +36,26 @@ int main(int argc, char **argv) {
     std::printf("catalog: %s\n", fsx::NatureCatalog::loaded() ? "ok" : "NG");
 
     MainWindow w;
-    w.resize(1400, 900);
+    w.resize(winW, winH);
     w.show();
-    if (auto *tabs = w.findChild<QTabWidget *>()) tabs->setCurrentIndex(tab);
+    if (auto *tabs = w.findChild<QTabWidget *>()) {
+        tabs->setCurrentIndex(tab);
+        // いちばん細くできる幅を見る（スマートフォンに収まるかの確認）
+        for (int i = 0; i < tabs->count(); i++)
+            std::printf("tab %d min width = %d\n", i, tabs->widget(i)->minimumSizeHint().width());
+        std::printf("window min width = %d\n", w.minimumSizeHint().width());
+    }
 
     QTimer::singleShot(waitMs, &app, [&] {
+        w.resize(winW, winH);   // 文字が入ってから、もう一度その大きさにしてみる
+        std::printf("actual %dx%d  min=%d\n", w.width(), w.height(), w.minimumSizeHint().width());
+        // どの部品が幅を決めているかを見る
+        for (QWidget *c : w.findChildren<QWidget *>()) {
+            int mw = c->minimumSizeHint().width();
+            if (mw > 340)
+                std::printf("  %-18s %-22s min=%d\n", c->metaObject()->className(),
+                            c->objectName().toUtf8().constData(), mw);
+        }
         QPixmap p = w.grab();
         if (p.save(out, "PNG")) std::printf("saved %s (%dx%d)\n", out.toUtf8().constData(), p.width(), p.height());
         else std::printf("save failed\n");

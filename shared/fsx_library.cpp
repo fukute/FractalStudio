@@ -282,7 +282,15 @@ void snapshotFromJson(const Json &j, Snapshot &out) {
 }
 
 // ------------------------------------------------------------------ Library
+static std::string &folderOverride() {
+    static std::string s;
+    return s;
+}
+
+void Library::setDefaultFolder(const std::string &path) { folderOverride() = path; }
+
 std::string Library::defaultFolder() {
+    if (!folderOverride().empty()) return folderOverride();
 #if defined(_WIN32)
     const char *appdata = std::getenv("APPDATA");
     std::string base = appdata && *appdata ? appdata : ".";

@@ -56,20 +56,21 @@ NaturePane::NaturePane(QWidget *parent) : QWidget(parent) {
         QFont f = l->font();
         f.setPointSizeF(f.pointSizeF() - 0.5);
         l->setFont(f);
+        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     }
     row->addWidget(nameLabel_, 1);
     row->addWidget(statusLabel_);
     lv->addLayout(row);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->addWidget(left);
-    splitter->addWidget(buildPanel());
-    splitter->setStretchFactor(0, 1);
-    splitter->setSizes({820, 420});
+    splitter_ = new QSplitter(Qt::Horizontal, this);
+    splitter_->addWidget(left);
+    splitter_->addWidget(buildPanel());
+    splitter_->setStretchFactor(0, 1);
+    splitter_->setSizes({820, 420});
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
-    root->addWidget(splitter);
+    root->addWidget(splitter_);
 
     thread_ = new QThread(this);
     worker_ = new NatureWorker;
@@ -250,10 +251,12 @@ QWidget *NaturePane::buildPanel() {
         outWidthSpin_->setRange(64, 20000);
         outWidthSpin_->setValue(1600);
         outWidthSpin_->setSingleStep(100);
+        outWidthSpin_->setMaximumWidth(86);
         outHeightSpin_ = new QSpinBox(box);
         outHeightSpin_->setRange(64, 20000);
         outHeightSpin_->setValue(1200);
         outHeightSpin_->setSingleStep(100);
+        outHeightSpin_->setMaximumWidth(86);
         connect(outWidthSpin_, &QSpinBox::valueChanged, this, [this](int) { scheduleRender(); });
         connect(outHeightSpin_, &QSpinBox::valueChanged, this, [this](int) { scheduleRender(); });
         row->addWidget(outWidthSpin_);
@@ -271,9 +274,22 @@ QWidget *NaturePane::buildPanel() {
     auto *scroll = new QScrollArea;
     scroll->setWidget(inner);
     scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setMinimumWidth(400);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setMinimumWidth(320);
     return scroll;
+}
+
+/// 細い画面ではパネルを下に回す
+void NaturePane::setCompact(bool on) {
+    if (!splitter_) return;
+    Qt::Orientation want = on ? Qt::Vertical : Qt::Horizontal;
+    if (splitter_->orientation() == want) return;
+    splitter_->setOrientation(want);
+    // 上下に積むときは、絵とパネルで高さを分け合う
+    splitter_->setStretchFactor(0, on ? 3 : 1);
+    splitter_->setStretchFactor(1, on ? 2 : 0);
+    if (on) splitter_->setSizes({int(height() * 0.5), int(height() * 0.5)});
+    else splitter_->setSizes({int(width() * 0.65), int(width() * 0.35)});
 }
 
 // ------------------------------------------------------------------ 一覧
@@ -398,6 +414,8 @@ void NaturePane::rebuildPalette() {
         QFont f = lb->font();
         f.setPointSizeF(f.pointSizeF() - 1.0);
         lb->setFont(f);
+        // 細い画面では縮んでよい（全文はツールチップで見られる）
+        lb->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         row->addWidget(lb, 1);
     }
 }

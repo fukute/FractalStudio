@@ -4,10 +4,14 @@
 // macOS 版とまったく同じものを使う。この下の Qt のコードが画面だけを作る。
 #include <QApplication>
 #include <QFile>
+#include <QIcon>
 #include <QLocale>
 #include <QMessageBox>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTextStream>
+
+#include "fsx_library.h"
 
 #include "MainWindow.h"
 #include "Tr.h"
@@ -26,6 +30,7 @@ int main(int argc, char **argv) {
     QApplication::setOrganizationName("FractalStudio");
     QApplication::setApplicationName("FractalStudio");
     QApplication::setApplicationDisplayName("Fractal Studio");
+    QApplication::setWindowIcon(QIcon(":/icon.png"));
 
     // ---- 表示言語。前回選んだもの、無ければ OS の言語に合わせる
     {
@@ -34,6 +39,14 @@ int main(int argc, char **argv) {
         if (code.isEmpty()) code = QLocale::system().name().left(2);
         fsx::setLanguage(fsx::languageFromCode(code.toUtf8().constData(), fsx::Lang::EN));
     }
+
+#ifdef Q_OS_ANDROID
+    // Android ではアプリ専用の場所にしか書けない
+    fsx::Library::setDefaultFolder(
+        (QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/Library")
+            .toUtf8()
+            .constData());
+#endif
 
     // ---- 自然物のカタログ（実行ファイルに埋め込んである）
     {

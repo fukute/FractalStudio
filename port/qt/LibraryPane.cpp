@@ -132,14 +132,19 @@ LibraryPane::LibraryPane(QWidget *parent)
             emit statusChanged(QString::fromUtf8(fsx::TF("%d / %d 件", n, int(store_.items().size())).c_str()));
         });
 
+        // 細い画面でも収まるように 2 段に分ける
         row->addWidget(load);
         row->addWidget(ren);
         row->addWidget(dup);
         row->addWidget(del);
         row->addStretch(1);
-        row->addWidget(exp);
-        row->addWidget(imp);
         v->addLayout(row);
+
+        auto *row2 = new QHBoxLayout;
+        row2->addStretch(1);
+        row2->addWidget(exp);
+        row2->addWidget(imp);
+        v->addLayout(row2);
     }
 
     refresh();

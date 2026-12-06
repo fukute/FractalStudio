@@ -43,22 +43,24 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
         QFont f = l->font();
         f.setPointSizeF(f.pointSizeF() - 0.5);
         l->setFont(f);
+        // 細い画面では切れてよい。窓の最小幅をここで決めさせない
+        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     }
     infoRow->addWidget(regionLabel_, 1);
     infoRow->addWidget(methodLabel_);
     infoRow->addWidget(statusLabel_);
     lv->addLayout(infoRow);
 
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->addWidget(left);
-    splitter->addWidget(buildPanel());
-    splitter->setStretchFactor(0, 1);
-    splitter->setStretchFactor(1, 0);
-    splitter->setSizes({900, 380});
+    splitter_ = new QSplitter(Qt::Horizontal, this);
+    splitter_->addWidget(left);
+    splitter_->addWidget(buildPanel());
+    splitter_->setStretchFactor(0, 1);
+    splitter_->setStretchFactor(1, 0);
+    splitter_->setSizes({900, 380});
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
-    root->addWidget(splitter);
+    root->addWidget(splitter_);
 
     // 計算は別スレッドで
     thread_ = new QThread(this);
@@ -108,9 +110,23 @@ QWidget *FractalPane::buildPanel() {
     auto *scroll = new QScrollArea;
     scroll->setWidget(inner);
     scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setMinimumWidth(360);
+    // 細い画面（スマートフォンなど）では横にもずらせるようにする
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setMinimumWidth(300);
     return scroll;
+}
+
+/// 横に並べるか、上下に積むか。細い画面ではパネルを下に回す
+void FractalPane::setCompact(bool on) {
+    if (!splitter_) return;
+    Qt::Orientation want = on ? Qt::Vertical : Qt::Horizontal;
+    if (splitter_->orientation() == want) return;
+    splitter_->setOrientation(want);
+    // 上下に積むときは、絵とパネルで高さを分け合う
+    splitter_->setStretchFactor(0, on ? 3 : 1);
+    splitter_->setStretchFactor(1, on ? 2 : 0);
+    if (on) splitter_->setSizes({int(height() * 0.55), int(height() * 0.45)});
+    else splitter_->setSizes({int(width() * 0.7), int(width() * 0.3)});
 }
 
 QWidget *FractalPane::buildFormulaGroup() {

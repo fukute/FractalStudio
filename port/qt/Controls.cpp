@@ -15,8 +15,9 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
     row->setSpacing(6);
 
     auto *name = new QLabel(this);
-    name->setMinimumWidth(132);
-    name->setMaximumWidth(132);
+    // 幅をそろえると読みやすい。ただし細い画面でも収まる大きさにしておく
+    name->setMinimumWidth(116);
+    name->setMaximumWidth(116);
     name->setWordWrap(false);
     name->setTextInteractionFlags(Qt::NoTextInteraction);
     trWatch(name, [name, jaLabel] {
@@ -28,7 +29,7 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
 
     slider_ = new QSlider(Qt::Horizontal, this);
     slider_->setRange(0, kSteps);
-    slider_->setMinimumWidth(90);
+    slider_->setMinimumWidth(56);
     row->addWidget(slider_, 1);
 
     spin_ = new QDoubleSpinBox(this);
@@ -43,7 +44,7 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
         double p = std::pow(10.0, -decimals);
         spin_->setSingleStep(st < p ? p : st);
     }
-    spin_->setMinimumWidth(78);
+    spin_->setMinimumWidth(72);
     spin_->setMaximumWidth(96);
     row->addWidget(spin_);
 

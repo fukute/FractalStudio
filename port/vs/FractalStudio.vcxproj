@@ -184,6 +184,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ResourceCompile Include="FractalStudio.rc" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ClInclude Include="..\fc_port.h" />
     <ClInclude Include="..\qt\Tr.h" />
     <ClInclude Include="..\..\shared\fsx_color.h" />

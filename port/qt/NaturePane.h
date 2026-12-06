@@ -45,6 +45,10 @@ public:
     void applySnapshot(const fsx::Snapshot &s);
     QImage currentImage() const { return view_->image(); }
 
+public:
+    /// 細い画面向けに、パネルを下に回す
+    void setCompact(bool on);
+
 public slots:
     void saveHighRes();
     void scheduleRender();
@@ -64,6 +68,7 @@ private:
     void pushToWorker();
 
     ImageView *view_ = nullptr;
+    class QSplitter *splitter_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QLabel *nameLabel_ = nullptr;
     ChoiceBox *categoryBox_ = nullptr;

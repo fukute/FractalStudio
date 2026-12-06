@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Fractal Studio
+Name[ja]=フラクタル スタジオ
+GenericName=Fractal generator
+GenericName[ja]=フラクタル生成
+Comment=Draw fractals from formulas, and fractal landscapes, plants, clouds and skies
+Comment[ja]=数式から描くフラクタルと、山・植物・雲・空などの自然物フラクタル
+Exec=FractalStudio
+Icon=fractalstudio
+Terminal=false
+Categories=Graphics;2DGraphics;Science;Math;
+Keywords=fractal;mandelbrot;julia;landscape;terrain;
+StartupNotify=true
+StartupWMClass=FractalStudio

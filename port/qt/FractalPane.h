@@ -28,6 +28,10 @@ public:
     void applySnapshot(const fsx::Snapshot &s);
     QImage currentImage() const { return view_->image(); }
 
+public:
+    /// 細い画面向けに、パネルを下に回す
+    void setCompact(bool on);
+
 public slots:
     void savePNG();
     void saveHighRes();
@@ -63,6 +67,7 @@ private:
     static std::string offsetCoord(const std::string &v, double delta, int digits);
 
     ImageView *view_ = nullptr;
+    class QSplitter *splitter_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QLabel *regionLabel_ = nullptr;
     QLabel *methodLabel_ = nullptr;

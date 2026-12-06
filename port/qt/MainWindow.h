@@ -13,6 +13,9 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow(QWidget *parent = nullptr);
 
+protected:
+    void resizeEvent(QResizeEvent *e) override;
+
 private:
     void buildMenus();
     void setLanguage(fsx::Lang l);
@@ -24,4 +27,5 @@ private:
     LibraryPane *library_ = nullptr;
     QAction *langJA_ = nullptr;
     QAction *langEN_ = nullptr;
+    class QLabel *statusLabel_ = nullptr;
 };
