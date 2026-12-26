@@ -141,7 +141,7 @@ struct FractalView: View {
             .split(separator: "\n")
             .first(where: { $0.contains(Character("×")) })
             .map(String.init)
-        return zoom ?? model.methodText
+        return zoom ?? (model.methodText.isEmpty ? model.statusText : model.methodText)
     }
 
     private var helpText: String {
@@ -419,6 +419,8 @@ private struct Space3DSection: View {
 
 // MARK: - 画面上のズーム操作
 
+/// 幅は決め打ちにしない。スライダが残りの幅に合わせて縮むので、
+/// iPhone の縦画面のような狭い所でも端が切れない
 struct ZoomBar: View {
     @ObservedObject var model: FractalModel
 
@@ -427,26 +429,28 @@ struct ZoomBar: View {
             Button {
                 model.zoomStep(2.0)
             } label: {
-                Image(systemName: "minus.magnifyingglass").frame(width: 18, height: 18)
+                ZoomBarIcon(name: "minus.magnifyingglass")
             }
             .help(T("縮小（1/2）"))
             Slider(value: Binding(get: { model.zoomSliderValue }, set: { model.zoomSliderValue = $0 }),
                    in: model.zoomSliderRange, onEditingChanged: { editing in model.zoomSliderEditing(editing) })
-                .frame(width: 220)
+                .frame(minWidth: 60, maxWidth: 220)
                 .help(T("拡大率（対数目盛）"))
             Button {
                 model.zoomStep(0.5)
             } label: {
-                Image(systemName: "plus.magnifyingglass").frame(width: 18, height: 18)
+                ZoomBarIcon(name: "plus.magnifyingglass")
             }
             .help(T("拡大（2倍）"))
             Text(model.zoomLabel)
                 .font(.caption.monospacedDigit())
-                .frame(width: 92, alignment: .trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 66, alignment: .trailing)
             Button {
                 model.resetView()
             } label: {
-                Image(systemName: "arrow.counterclockwise").frame(width: 18, height: 18)
+                ZoomBarIcon(name: "arrow.counterclockwise")
             }
             .help(T("初期表示に戻す"))
         }

@@ -31,8 +31,18 @@ final class NatureModel: ObservableObject {
     private var work: DispatchWorkItem?
     private let queue = DispatchQueue(label: "nature.render", qos: .userInitiated)
 
+    /// 自然物のタブを開いたか。開くまでは計算しない。
+    /// 起動直後に重い地形を描き始めると、最初に見えているフラクタルの表示が遅くなる
+    private var active = false
+
     init() {
         loadPreset()
+    }
+
+    func activate() {
+        guard !active else { return }
+        active = true
+        schedule()
     }
 
     var preset: NaturePreset? {
@@ -135,6 +145,7 @@ final class NatureModel: ObservableObject {
     func outputSizeChanged() { schedule() }
 
     func schedule() {
+        guard active else { return }
         work?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.render() }
         work = item

@@ -60,22 +60,50 @@ struct LibraryView: View {
             Divider()
             footer
         }
+#if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
+#endif
     }
 
     // MARK: - 上段
 
+    private var searchField: some View {
+        TextField(T("名前・覚え書き・式で検索"), text: $search).textFieldStyle(.roundedBorder)
+    }
+
+    private var kindPicker: some View {
+        Picker("", selection: $kindFilter) {
+            ForEach(kinds, id: \.self) { Text(T($0)).tag($0) }
+        }
+        .labelsHidden()
+    }
+
+    private var countText: some View {
+        Text(String(format: T("%d / %d 件"), shown.count, store.items.count)).foregroundColor(.secondary).font(.caption)
+    }
+
     private var header: some View {
-        HStack {
-            TextField(T("名前・覚え書き・式で検索"), text: $search)
-                .textFieldStyle(.roundedBorder).frame(width: 240)
-            Picker("", selection: $kindFilter) {
-                ForEach(kinds, id: \.self) { Text(T($0)).tag($0) }
+        Group {
+#if os(macOS)
+            HStack {
+                searchField.frame(width: 240)
+                kindPicker.pickerStyle(.segmented).frame(width: 380)
+                Toggle(T("新しい順"), isOn: $sortNewest).checkboxStyle()
+                Spacer()
+                countText
             }
-            .pickerStyle(.segmented).frame(width: 380)
-            Toggle(T("新しい順"), isOn: $sortNewest).checkboxStyle()
-            Spacer()
-            Text(String(format: T("%d / %d 件"), shown.count, store.items.count)).foregroundColor(.secondary).font(.caption)
+#else
+            // iPhone の幅に収まるように 2 段にする
+            VStack(spacing: 8) {
+                searchField
+                HStack {
+                    kindPicker.pickerStyle(.menu)
+                    Toggle(T("新しい順"), isOn: $sortNewest).checkboxStyle()
+                    Spacer()
+                    countText
+                }
+            }
+#endif
         }
         .padding(10)
     }
@@ -134,31 +162,53 @@ struct LibraryView: View {
 
     // MARK: - 下段
 
+    private var nameField: some View {
+        TextField(T("保存する名前"), text: $newName).textFieldStyle(.roundedBorder)
+    }
+
+    private var saveButton: some View {
+        Button(T("現在の状態を保存")) {
+            let name = newName.trimmingCharacters(in: .whitespaces)
+            let s = snapshot()
+            let auto = s.natureID.flatMap { NatureCatalog.byID[$0]?.name }
+                ?? String(format: "%@ ×%.3g", T(s.kindName), s.magnitude)
+            let item = store.add(name: name.isEmpty ? auto : name, snapshot: s, thumbnail: thumbnail())
+            selection = item.id
+            newName = ""
+        }
+        .buttonStyle(.borderedProminent)
+    }
+
+    /// 選んでいる 1 件への操作
+    @ViewBuilder private var selectionButtons: some View {
+        if let id = selection, let item = store.items.first(where: { $0.id == id }) {
+            Button(T("読み込む")) { apply(item) }
+            Button(T("名前を変える")) {
+                let n = newName.trimmingCharacters(in: .whitespaces)
+                if !n.isEmpty { store.rename(id, to: n); newName = "" }
+            }
+            Button(T("削除"), role: .destructive) { store.remove(id); selection = nil }
+        }
+    }
+
     private var footer: some View {
         VStack(spacing: 8) {
+#if os(macOS)
             HStack {
-                TextField(T("保存する名前"), text: $newName).textFieldStyle(.roundedBorder).frame(width: 220)
-                Button(T("現在の状態を保存")) {
-                    let name = newName.trimmingCharacters(in: .whitespaces)
-                    let s = snapshot()
-                    let auto = s.natureID.flatMap { NatureCatalog.byID[$0]?.name }
-                        ?? String(format: "%@ ×%.3g", T(s.kindName), s.magnitude)
-                    let item = store.add(name: name.isEmpty ? auto : name, snapshot: s, thumbnail: thumbnail())
-                    selection = item.id
-                    newName = ""
-                }
-                .buttonStyle(.borderedProminent)
-                if let id = selection, let item = store.items.first(where: { $0.id == id }) {
-                    Button(T("読み込む")) { apply(item) }
-                    Button(T("名前を変える")) {
-                        let n = newName.trimmingCharacters(in: .whitespaces)
-                        if !n.isEmpty { store.rename(id, to: n); newName = "" }
-                    }
-                    Button(T("削除"), role: .destructive) { store.remove(id); selection = nil }
-                }
+                nameField.frame(width: 220)
+                saveButton
+                selectionButtons
                 Spacer()
                 Button(T("閉じる")) { dismiss() }
             }
+#else
+            HStack { nameField; saveButton }
+            HStack {
+                selectionButtons
+                Spacer()
+                Button(T("閉じる")) { dismiss() }
+            }
+#endif
             HStack {
                 Button(T("書き出す（JSON）")) {
                     if let url = ImageSaver.chooseURL(defaultName: "fractal_library.json", type: .json) {

@@ -16,6 +16,42 @@ typealias PlatformColor = UIColor
 #endif
 
 // ======================================================================
+//  画面用の計算に使う量の上限
+//
+//  iPhone / iPad は画素が細かいわりに計算が遅く、メモリも少ない。画面の画素を
+//  そのまま計算すると、切り替えのたびに待たされ、古い iPad ではメモリが足りずに
+//  落ちる。画面に出す絵だけ量を抑える（PNG・動画の書き出しには効かない）。
+//  macOS は従来どおり。
+// ======================================================================
+enum RenderBudget {
+#if os(macOS)
+    /// 画面に出す絵の画素数
+    static let displayPixels = Int.max
+    /// なめらか仕上げの標本数
+    static let aaSamples = 40_000_000
+    /// 高低差の地形の点数
+    static let reliefCells = 24_000_000
+    /// すぐに出す下絵の画素数
+    static let quickPixels = 500_000
+#else
+    private static let small = ProcessInfo.processInfo.physicalMemory < 3_500_000_000
+        || ProcessInfo.processInfo.activeProcessorCount < 4
+    static let displayPixels = small ? 1_000_000 : 1_600_000
+    static let aaSamples = small ? 4_000_000 : 7_000_000
+    static let reliefCells = small ? 1_000_000 : 2_500_000
+    static let quickPixels = small ? 100_000 : 200_000
+#endif
+
+    /// 縦横比を保って、画素数が limit に収まる大きさにする
+    static func fit(_ w: Int, _ h: Int, limit: Int) -> (Int, Int) {
+        let n = Double(w) * Double(h)
+        guard n > Double(limit) else { return (w, h) }
+        let k = (Double(limit) / n).squareRoot()
+        return (max(16, Int(Double(w) * k)), max(16, Int(Double(h) * k)))
+    }
+}
+
+// ======================================================================
 //  クリックに添える修飾キー
 //
 //  AppKit の NSEvent.ModifierFlags をそのまま持ち回ると iOS で使えないので、
@@ -57,6 +93,24 @@ struct ClickModifiers: OptionSet {
 //
 //  SwiftUI には OS 片方にしか無い指定がある。ここで振り分ける。
 // ======================================================================
+
+/// 絵の上に重ねるズーム操作のボタンに使う絵記号。
+/// 指で押す iPhone / iPad では、押しやすいように当たり判定を広げる
+struct ZoomBarIcon: View {
+    let name: String
+#if os(macOS)
+    private let side: CGFloat = 18
+#else
+    private let side: CGFloat = 30
+#endif
+
+    var body: some View {
+        Image(systemName: name)
+            .frame(width: side, height: side)
+            .contentShape(Rectangle())
+    }
+}
+
 extension View {
     /// チェックボックス。macOS は本物のチェックボックス、
     /// iOS / iPadOS にはその見た目が無いので、押して切り替わるボタンにする

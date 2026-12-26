@@ -68,7 +68,6 @@
   "フラクタル スタジオ": "Fractal Studio",
   "計算部分は macOS 版と同じ C のコードを使っています。": "The computation uses the same C code as the macOS version.",
 
-  "計算中…": "Computing…",
   "中心 %s, %s ／ 倍率 %.4g 倍": "Centre %s, %s / %.4g×",
   "%s / %d桁": "%s / %d digits",
   "%s ／ 倍率 %.4g 倍 ／ %s": "%s / %.4g× / %s"

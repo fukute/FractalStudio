@@ -1,8 +1,8 @@
 // 移植用の互換ヘッダ（MSVC 用）
 //
-// C コア（FractalStudio/Core/*.c）は macOS では C としてそのままビルドされる。
+// C コア（FractalStudio/Core/*.c）は macOS では C としてビルドされる。
 // Windows 版ではこのヘッダを /FI でソースの先頭に差し込み、処理系ごとの差を埋める。
-// コアのソースには手を入れない。
+// 複素数の表記だけはコアの側を Core/fc_cplx.h の名前に直してある。
 //
 //   埋める差:
 //     1. 複素数    Core/fc_cplx.h が受け持つ（C なら C99、C++ なら std::complex）

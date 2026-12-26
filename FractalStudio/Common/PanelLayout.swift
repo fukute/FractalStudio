@@ -128,7 +128,7 @@ struct CanvasInfoOverlay: View {
         .font(.system(size: compact ? 10 : 11, design: .monospaced))
         .foregroundColor(.white)
         .lineLimit(compact ? nil : 3)
-        .frame(maxWidth: compact ? 260 : 560, alignment: .leading)
+        .frame(maxWidth: compact ? (expanded ? 260 : nil) : 560, alignment: .leading)
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
         .background(Color.black.opacity(0.55))

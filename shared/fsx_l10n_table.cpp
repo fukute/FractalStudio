@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 869 項目（macOS 版から 806、移植版で足したもの 63）
+// 873 項目（macOS 版から 811、移植版で足したもの 62）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -76,6 +76,7 @@ const Entry kEntries[] = {
     {"つる草", "Vine"},
     {"なし", "None"},
     {"なし（最速）", "None (fastest)"},
+    {"なぞる: 回転 / 2本指でなぞる: 平行移動 / ピンチ: 拡大縮小\\n長押し: その点を回転中心に", "Drag: rotate / Two-finger drag: pan / Pinch: zoom\\nLong press: rotate around that point"},
     {"なだらかな丘陵", "Rolling hills"},
     {"なだらかな丘（尖りを抑える）", "Gentle hills (suppress peaks)"},
     {"なめらかさ", "Smoothness"},
@@ -166,6 +167,7 @@ const Entry kEntries[] = {
     {"セピア", "Sepia"},
     {"セルの数", "Cell count"},
     {"ソフトシャドウ", "Soft shadow"},
+    {"タップ: 2倍拡大 / 2本指タップ: 縮小 / なぞる: 移動\\nピンチ: 拡大縮小 / 長押し(マンデルブロ型): その点のジュリア集合へ", "Tap: zoom in 2× / Two-finger tap: zoom out / Drag: pan\\nPinch: zoom / Long press (Mandelbrot type): go to that point's Julia set"},
     {"タンポポの綿毛", "Dandelion seed head"},
     {"ダリア", "Dahlia"},
     {"チャセンシダ", "Spleenwort"},
@@ -252,6 +254,7 @@ const Entry kEntries[] = {
     {"ロジスティック (λ)", "Logistic (λ)"},
     {"ワイン", "Wine"},
     {"ヴィリディス（科学可視化）", "Viridis (scientific)"},
+    {"・GPU", " · GPU"},
     {"・地形 %d×%d", " · terrain %d×%d"},
     {"一つ前に戻る", "Step back"},
     {"一様サンプリング", "Uniform sampling"},
@@ -781,6 +784,7 @@ const Entry kEntries[] = {
     {"計算方式: ", "Method: "},
     {"計算精度", "Precision"},
     {"計算部分は macOS 版と同じ C のコードを使っています。", "The computation uses the same C code as the macOS version."},
+    {"設定パネルの表示・非表示（⌘\\\\）", "Show or hide the settings panel (⌘\\\\)"},
     {"試写（下書き画質・約8分の1の時間）", "Preview render (draft quality, about one eighth of the time)"},
     {"読み込む", "Load"},
     {"谷の深さ", "Valley depth"},
@@ -881,7 +885,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 869;
+const int kCount = 873;
 
 }  // namespace l10n_table
 }  // namespace fsx

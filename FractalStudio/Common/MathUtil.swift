@@ -27,6 +27,15 @@ final class CancelToken {
     var cPointer: UnsafePointer<Int32> { UnsafePointer(flag) }
 }
 
+/// 行ごとに並列で回す。中断されたら残りの行は飛ばす（呼び出し側で中断を確かめて結果を捨てる）
+@inline(__always)
+func parallelRows(_ n: Int, _ token: CancelToken? = nil, _ body: (Int) -> Void) {
+    DispatchQueue.concurrentPerform(iterations: n) { y in
+        if let token, token.isCancelled { return }
+        body(y)
+    }
+}
+
 let sRGBSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
 /// RGBX(8bit) の配列から CGImage を作る（行0が上）

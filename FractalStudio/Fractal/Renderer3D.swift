@@ -6,6 +6,9 @@ import simd
 /// Metal（GPU）によるレイマーチング・レンダラ
 final class Renderer3D {
     static let shared = Renderer3D()
+    /// GPU があるかどうかだけを見る。shared を作るとシェーダの組み立てまで走って
+    /// 画面が固まるので、画面側の判定にはこちらを使う
+    static let hasDevice = MTLCreateSystemDefaultDevice() != nil
 
     let device: MTLDevice?
     let queue: MTLCommandQueue?

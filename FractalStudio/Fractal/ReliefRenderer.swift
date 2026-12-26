@@ -13,12 +13,17 @@ final class ReliefData {
     let blockSize = 16
     let region: Region2D
 
-    init(gw: Int, gh: Int, region: Region2D) {
+    /// どの設定から作ったか（FractalModel が作り直しの要否を見分けるのに使う）
+    var version = 0
+    /// すぐに出すための粗い地形か
+    var coarse = false
+
+    init(gw: Int, gh: Int, region: Region2D, height: [Float], color: [Float]) {
         self.gw = gw
         self.gh = gh
         self.region = region
-        height = [Float](repeating: 0, count: gw * gh)
-        color = [Float](repeating: 0, count: gw * gh * 3)
+        self.height = height
+        self.color = color
         ao = [Float](repeating: 1, count: gw * gh)
         blockMax = [Float](repeating: 0, count: Int(fc_hf_block_count(Int32(gw), Int32(gh), 16)))
     }
@@ -26,12 +31,23 @@ final class ReliefData {
 
 enum ReliefRenderer {
     /// 反復マップと配色から高さ・色を作る
+    /// token を渡すと途中で止められる（止めたときは nil）
     static func build(map: IterationMap, packedColors: [UInt32], settings r: ReliefSettings, region: Region2D,
                       lut: [RGB], tintRange: Float = 1,
-                      contours: Int = 0, contourStrength: Double = 0, lineScale: Float = 1) -> ReliefData {
+                      contours: Int = 0, contourStrength: Double = 0, lineScale: Float = 1,
+                      token: CancelToken? = nil) -> ReliefData? {
         let gw = map.width, gh = map.height
-        let d = ReliefData(gw: gw, gh: gh, region: region)
         let vals = map.values
+        /// 高さの配列を行ごとに並列で書き換える
+        func eachRow(_ a: inout [Float], _ body: (Int, UnsafeMutablePointer<Float>, UnsafePointer<Float>) -> Void) {
+            a.withUnsafeMutableBufferPointer { ab in
+                vals.withUnsafeBufferPointer { vb in
+                    guard let ap = ab.baseAddress, let vp = vb.baseAddress else { return }
+                    parallelRows(gh, token) { y in body(y, ap, vp) }
+                }
+            }
+        }
+        var stopped: Bool { token?.isCancelled ?? false }
         // 外側の値の分布（間引いた標本）
         var samples: [Float] = []
         samples.reserveCapacity(65536)
@@ -55,79 +71,94 @@ enum ReliefRenderer {
             // ポテンシャル G = log|z|/2^n に基づく高さ 1 - G^k（境界に近いほど高く、上は細かな凹凸の台地になる）
             let den = logf(1 + (p90 - vmin))
             let top = 1 - expf(-steep * logf(1 + (p995 - vmin) * 4) / den)
-            for k in 0..<(gw * gh) {
-                let v = vals[k]
-                if v < 0 { h[k] = interior; continue }
-                let x = logf(1 + max(0, v - vmin)) / den
-                var t = (1 - expf(-steep * x)) / max(1e-3, top)
-                t = min(1, max(0, t))
-                h[k] = r.invert ? 1 - t : t
+            let invert = r.invert
+            eachRow(&h) { y, hp, vp in
+                for k in (y * gw)..<((y + 1) * gw) {
+                    let v = vp[k]
+                    if v < 0 { hp[k] = interior; continue }
+                    let x = logf(1 + max(0, v - vmin)) / den
+                    var t = (1 - expf(-steep * x)) / max(1e-3, top)
+                    t = min(1, max(0, t))
+                    hp[k] = invert ? 1 - t : t
+                }
             }
         case .distance:
             // 距離推定：d ≈ 1 / (ln2·|∇ν|)（セル単位）。境界に近いほど高い
             var dist = [Float](repeating: 0, count: gw * gh)
-            for y in 0..<gh {
+            eachRow(&dist) { y, dp, vp in
                 for x in 0..<gw {
                     let k = y * gw + x
-                    let v = vals[k]
-                    if v < 0 { dist[k] = 0; continue }
+                    let v = vp[k]
+                    if v < 0 { dp[k] = 0; continue }
                     func at(_ xx: Int, _ yy: Int) -> Float {
-                        let u = vals[min(gh - 1, max(0, yy)) * gw + min(gw - 1, max(0, xx))]
+                        let u = vp[min(gh - 1, max(0, yy)) * gw + min(gw - 1, max(0, xx))]
                         return u < 0 ? v + 8 : u
                     }
                     let gx = (at(x + 1, y) - at(x - 1, y)) * 0.5, gy = (at(x, y + 1) - at(x, y - 1)) * 0.5
-                    dist[k] = 1 / (0.693147 * max(1e-5, sqrtf(gx * gx + gy * gy)))
+                    dp[k] = 1 / (0.693147 * max(1e-5, sqrtf(gx * gx + gy * gy)))
                 }
             }
+            if stopped { return nil }
             var ds = Swift.stride(from: 0, to: dist.count, by: max(1, dist.count / 65536)).map { dist[$0] }
             ds.sort()
             let dref = max(1, ds.isEmpty ? 1 : ds[Int(Double(ds.count - 1) * 0.9)])
             let lref = logf(1 + dref)
-            for k in 0..<(gw * gh) {
-                if vals[k] < 0 { h[k] = interior; continue }
-                var t = 1 - min(1, logf(1 + dist[k]) / lref)
-                t = powf(t, 1 / steep * 2.2)
-                h[k] = r.invert ? 1 - t : t
+            let invert = r.invert, dd = dist
+            eachRow(&h) { y, hp, vp in
+                for k in (y * gw)..<((y + 1) * gw) {
+                    if vp[k] < 0 { hp[k] = interior; continue }
+                    var t = 1 - min(1, logf(1 + dd[k]) / lref)
+                    t = powf(t, 1 / steep * 2.2)
+                    hp[k] = invert ? 1 - t : t
+                }
             }
         default:
             // 上位 0.5% を基準にし、それより上は対数で緩やかに伸ばして最大で割る（頭打ちで平らにならない）
             let span = max(1e-3, p995 - vmin)
-            var xmax: Float = 1
-            for k in 0..<(gw * gh) where vals[k] >= 0 {
-                var x = (vals[k] - vmin) / span
-                if x > 1 { x = 1 + 0.35 * logf(x) }
-                if x > xmax { xmax = x }
-            }
-            for k in 0..<(gw * gh) {
-                let v = vals[k]
-                if v < 0 { h[k] = interior; continue }
-                var x = max(0, (v - vmin) / span)
-                if x > 1 { x = 1 + 0.35 * logf(x) }
-                x /= xmax
-                var t: Float
-                switch r.mapping {
-                case .linear: t = x
-                case .log: t = logf(1 + x * 30) / logf(31)
-                case .sqrt: t = sqrtf(x)
-                default: t = 1 - expf(-x * 2.5 * steep / 2.2)
+            var rowMax = [Float](repeating: 1, count: gh)      // 行ごとの最大。あとでまとめる
+            eachRow(&rowMax) { y, mp, vp in
+                var m: Float = 1
+                for k in (y * gw)..<((y + 1) * gw) where vp[k] >= 0 {
+                    var x = (vp[k] - vmin) / span
+                    if x > 1 { x = 1 + 0.35 * logf(x) }
+                    if x > m { m = x }
                 }
-                t = min(1, max(0, t))
-                h[k] = r.invert ? 1 - t : t
+                mp[y] = m
+            }
+            let xmax = rowMax.max() ?? 1, mapping = r.mapping, invert = r.invert
+            eachRow(&h) { y, hp, vp in
+                for k in (y * gw)..<((y + 1) * gw) {
+                    let v = vp[k]
+                    if v < 0 { hp[k] = interior; continue }
+                    var x = max(0, (v - vmin) / span)
+                    if x > 1 { x = 1 + 0.35 * logf(x) }
+                    x /= xmax
+                    var t: Float
+                    switch mapping {
+                    case .linear: t = x
+                    case .log: t = logf(1 + x * 30) / logf(31)
+                    case .sqrt: t = sqrtf(x)
+                    default: t = 1 - expf(-x * 2.5 * steep / 2.2)
+                    }
+                    t = min(1, max(0, t))
+                    hp[k] = invert ? 1 - t : t
+                }
             }
         }
+        if stopped { return nil }
         // 色付けは尖りを抑える前の高さで（色の境目が変わらないように）
         let hTint = h
         // 尖りの抑制：3×3 の中央値に近づける（針のような1点だけの突起を消す）
         if r.despike > 0 {
             let passes = 1 + Int(r.despike * 2.5)
             let a = Float(min(1, r.despike * 1.2))
-            for _ in 0..<passes { h = medianBlend(h, gw, gh, a) }
+            for _ in 0..<passes where !stopped { h = medianBlend(h, gw, gh, a) }
         }
         // 傾斜の上限：周りより突き出た点を「周りの最低値＋上限」までに抑える
         if r.maxSlope > 0 {
             let worldW: Float = 2
             let d = Float(r.maxSlope) * (worldW / Float(gw)) / max(0.01, Float(r.heightScale))
-            for _ in 0..<6 { h = limitPeaks(h, gw, gh, d) }
+            for _ in 0..<6 where !stopped { h = limitPeaks(h, gw, gh, d) }
         }
         // 頂上を丸める：高い所ほど高低差を圧縮
         if r.topRound > 0 {
@@ -145,26 +176,28 @@ enum ReliefRenderer {
             let k = Float(r.terraces)
             for q in 0..<h.count { h[q] = floorf(h[q] * k) / k }
         }
+        if stopped { return nil }
         // 色（線形 RGB）
         var col = [Float](repeating: 0, count: gw * gh * 3)
         let tint = Float(r.heightTint)
         let wireStep = r.wireframe > 0 ? max(2, gw / r.wireframe) : 0
-        for k in 0..<(gw * gh) {
-            let p = packedColors[k]
-            var c = RGB(Float(p & 0xFF) / 255, Float((p >> 8) & 0xFF) / 255, Float((p >> 16) & 0xFF) / 255)
-            if tint > 0 && !lut.isEmpty {
-                let li = min(lut.count - 1, max(0, Int(hTint[k] * tintRange * Float(lut.count - 1))))
-                c = c.mix(lut[li], tint)
+        eachRow(&col) { y, cp, _ in
+            for x in 0..<gw {
+                let k = y * gw + x
+                let p = packedColors[k]
+                var c = RGB(Float(p & 0xFF) / 255, Float((p >> 8) & 0xFF) / 255, Float((p >> 16) & 0xFF) / 255)
+                if tint > 0 && !lut.isEmpty {
+                    let li = min(lut.count - 1, max(0, Int(hTint[k] * tintRange * Float(lut.count - 1))))
+                    c = c.mix(lut[li], tint)
+                }
+                var l = c.linear
+                if wireStep > 0, x % wireStep == 0 || y % wireStep == 0 { l = RGB(l.r * 0.25, l.g * 0.25, l.b * 0.25) }
+                cp[3 * k] = l.r
+                cp[3 * k + 1] = l.g
+                cp[3 * k + 2] = l.b
             }
-            var l = c.linear
-            if wireStep > 0 {
-                let x = k % gw, y = k / gw
-                if x % wireStep == 0 || y % wireStep == 0 { l = RGB(l.r * 0.25, l.g * 0.25, l.b * 0.25) }
-            }
-            col[3 * k] = l.r
-            col[3 * k + 1] = l.g
-            col[3 * k + 2] = l.b
         }
+        if stopped { return nil }
         // 柱状化：ブロック単位で平均
         if r.columns && r.columnSize > 1 {
             let bs = r.columnSize
@@ -200,30 +233,31 @@ enum ReliefRenderer {
             let n = Float(contours)
             let lw = max(1, lineScale)
             let cS = Float(min(1, max(0, contourStrength)))
-            for y in 0..<gh {
+            let hh = h
+            eachRow(&col) { y, cp, vp in
                 let ym = max(0, y - 1) * gw, yp = min(gh - 1, y + 1) * gw, yc = y * gw
                 for x in 0..<gw {
                     let k = yc + x
-                    if vals[k] < 0 { continue }          // 集合の内部には線を引かない
-                    let gx = (h[yc + min(gw - 1, x + 1)] - h[yc + max(0, x - 1)]) * 0.5
-                    let gy = (h[yp + x] - h[ym + x]) * 0.5
+                    if vp[k] < 0 { continue }            // 集合の内部には線を引かない
+                    let gx = (hh[yc + min(gw - 1, x + 1)] - hh[yc + max(0, x - 1)]) * 0.5
+                    let gy = (hh[yp + x] - hh[ym + x]) * 0.5
                     let grad = sqrtf(gx * gx + gy * gy)
                     // 線の間隔（格子セル）。線幅の1.5倍より詰まったら引かない（全面が暗くなるのを防ぐ）
                     let spacing = 1 / max(1e-6, grad * n)
                     let fade = min(1, max(0, (spacing - 1.5 * lw) / (2 * lw)))
                     if fade <= 0 { continue }
-                    let f = h[k] * n - floorf(h[k] * n)
+                    let f = hh[k] * n - floorf(hh[k] * n)
                     let d2 = min(f, 1 - f) * spacing
                     if d2 >= lw { continue }
                     let mul = 1 - cS * fade * (1 - d2 / lw)
-                    col[3 * k] *= mul
-                    col[3 * k + 1] *= mul
-                    col[3 * k + 2] *= mul
+                    cp[3 * k] *= mul
+                    cp[3 * k + 1] *= mul
+                    cp[3 * k + 2] *= mul
                 }
             }
         }
-        d.height = h
-        d.color = col
+        if stopped { return nil }
+        let d = ReliefData(gw: gw, gh: gh, region: region, height: h, color: col)
         d.height.withUnsafeBufferPointer { hb in
             d.blockMax.withUnsafeMutableBufferPointer { bb in
                 fc_hf_build_blocks(Int32(gw), Int32(gh), hb.baseAddress, Int32(d.blockSize), bb.baseAddress)
@@ -352,10 +386,12 @@ enum ReliefRenderer {
     }
 
     /// 描画（行並列）
+    /// draft：下見用。1 画素 1 点で描く（なめらかさの設定がオンでも 4 分の 1 の時間で済む）
     static func render(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
-                       token: CancelToken?) -> CGImage? {
+                       token: CancelToken?, draft: Bool = false) -> CGImage? {
         var out = [UInt32](repeating: 0xFF00_0000, count: W * H)
-        let base = makeParams(d, settings: r, camera: camera)
+        var base = makeParams(d, settings: r, camera: camera)
+        if draft { base.supersample = 1 }
         d.height.withUnsafeBufferPointer { hb in
             d.color.withUnsafeBufferPointer { cb in
                 d.ao.withUnsafeBufferPointer { ab in

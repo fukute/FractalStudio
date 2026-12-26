@@ -8,6 +8,12 @@ struct NatureView: View {
     @State private var showPanel = true
 
     var body: some View {
+        layout
+            // このタブを初めて開いたときに描き始める（起動直後の計算を取り合わない）
+            .onAppear { model.activate() }
+    }
+
+    private var layout: some View {
         // 広いときは「一覧・画像・パラメータ」の 3 列。
         // 狭いときは一覧とパラメータをまとめて引き出しに入れ、画像を広く使う
         PanelLayout(panelWidth: 310, contentMinWidth: 740, isOpen: $showPanel) { wide in
@@ -96,15 +102,15 @@ struct NatureView: View {
                     Spacer()
                     HStack(spacing: 8) {
                         Button { model.viewZoom = max(1, model.viewZoom / 1.5) } label: {
-                            Image(systemName: "minus.magnifyingglass").frame(width: 18, height: 18)
+                            ZoomBarIcon(name: "minus.magnifyingglass")
                         }
-                        Slider(value: $model.viewZoom, in: 1...8).frame(width: 180)
+                        Slider(value: $model.viewZoom, in: 1...8).frame(minWidth: 60, maxWidth: 180)
                         Button { model.viewZoom = min(8, model.viewZoom * 1.5) } label: {
-                            Image(systemName: "plus.magnifyingglass").frame(width: 18, height: 18)
+                            ZoomBarIcon(name: "plus.magnifyingglass")
                         }
                         Text(String(format: "×%.1f", model.viewZoom)).font(.caption.monospacedDigit()).frame(width: 40)
                         Button { model.viewZoom = 1 } label: {
-                            Image(systemName: "arrow.counterclockwise").frame(width: 18, height: 18)
+                            ZoomBarIcon(name: "arrow.counterclockwise")
                         }
                     }
                     .buttonStyle(.borderless)

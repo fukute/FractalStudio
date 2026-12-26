@@ -25,7 +25,8 @@ final class CompiledFormula {
     deinit { fc_formula_free(ptr) }
 }
 
-/// 反復回数マップ（色付け前）。値 < 0 は集合の内部。aux は収束判定時の偏角(0..1)
+/// 反復回数マップ（色付け前）。値 < 0 は集合の内部。
+/// aux は収束判定時の偏角(0..1)。収束判定でないときは使わないので空
 struct IterationMap {
     let width: Int
     let height: Int
@@ -43,6 +44,32 @@ struct IterationMap {
     var gpu: Bool = false
     /// 出力1画素あたりの格子セル数。等高線の太さをこれに合わせる（地形モードで格子が細かいとき用）
     var lineScale: Float = 1
+    /// 粗い下絵のとき 1 未満にする。隣の点までの距離が広いぶん傾きが大きく出るので、
+    /// 陰影の強さを仕上げの絵とそろえるために掛ける
+    var gradScale: Float = 1
+
+    /// 点を間引いた小さな地図（下絵用）。計算し直さずに作れる
+    func thinned(to maxCount: Int) -> IterationMap {
+        let k = Int((Double(values.count) / Double(max(1, maxCount))).squareRoot().rounded(.up))
+        guard k > 1, width / k >= 8, height / k >= 8 else { return self }
+        let w = width / k, h = height / k
+        func pick(_ a: [Float]) -> [Float] {
+            guard a.count == width * height else { return [] }
+            var o = [Float](repeating: 0, count: w * h)
+            for y in 0..<h {
+                let row = (y * k + k / 2) * width + k / 2
+                for x in 0..<w { o[y * w + x] = a[row + x * k] }
+            }
+            return o
+        }
+        var m = IterationMap(width: w, height: h, values: pick(values), aux: pick(aux), convergence: convergence,
+                             method: method, digits: digits)
+        m.feat = pick(feat)
+        m.orbitKey = orbitKey
+        m.gpu = gpu
+        m.gradScale = Float(max(1, ss)) / Float(k)
+        return m
+    }
 }
 
 /// 多倍長10進文字列の演算
@@ -75,7 +102,9 @@ enum FormulaEngine {
     }
 
     static func compute(_ f: CompiledFormula, settings s: Settings2D, region: Region2D, baseScale: Double,
-                        width w: Int, height h: Int, token: CancelToken?, colors: ColorSettings? = nil) -> IterationMap? {
+                        width w: Int, height h: Int, token: CancelToken?, colors: ColorSettings? = nil,
+                        quick: Bool = false) -> IterationMap? {
+        // quick：小さな下絵。GPU は起動の手間（初回はカーネルの組み立て）があるので CPU で済ませる
         guard w > 0, h > 0 else { return nil }
         var p = fc_params()
         p.julia = s.julia ? 1 : 0
@@ -95,7 +124,7 @@ enum FormulaEngine {
         p.periodicity = s.periodicity ? 1 : 0
         // GPU で計算できる式なら、浅い拡大でも摂動法にして GPU に回す（CPU より速い）。
         // 精度を自分で指定している場合はその指定を尊重する
-        if s.useGPU, stat == 0, !s.convergence, s.precision == .auto,
+        if s.useGPU, !quick, stat == 0, !s.convergence, s.precision == .auto,
            FractalGPU.shared.isAvailable, !s.z0.contains("c"),
            region.scale > 1e-34, fc_formula_gpu_power(f.ptr) >= 2 {
             var q = p
@@ -106,7 +135,7 @@ enum FormulaEngine {
                     let meth = Int(fc_job_method(gj)), dig = Int(fc_job_digits(gj))
                     fc_job_free(gj)
                     var m = IterationMap(width: w, height: h, values: g,
-                                         aux: [Float](repeating: 0, count: w * h), convergence: false,
+                                         aux: [], convergence: false,
                                          method: meth, digits: dig)
                     m.feat = []
                     m.orbitKey = colors?.orbitKey ?? [0]
@@ -124,11 +153,11 @@ enum FormulaEngine {
         var aux = [Float](repeating: 0, count: w * h)
         var feat = [Float](repeating: 0, count: stat != 0 ? w * h : 0)
         // 精度を「摂動法」に指定している場合も GPU を試す。対応外なら nil が返り CPU に落ちる
-        if s.useGPU, stat == 0, !s.convergence, s.precision == .perturbation,
+        if s.useGPU, !quick, stat == 0, !s.convergence, s.precision == .perturbation,
            FractalGPU.shared.isAvailable, region.scale > 1e-34,
            let g = FractalGPU.shared.render(job: job, settings: s, scale: region.scale,
                                             maxIter: Int(p.maxIter), width: w, height: h, token: token) {
-            var m = IterationMap(width: w, height: h, values: g, aux: aux, convergence: false,
+            var m = IterationMap(width: w, height: h, values: g, aux: [], convergence: false,
                                  method: Int(fc_job_method(job)), digits: Int(fc_job_digits(job)))
             m.feat = feat
             m.orbitKey = colors?.orbitKey ?? [0]
@@ -148,7 +177,7 @@ enum FormulaEngine {
             }
         }
         if let token, token.isCancelled { return nil }
-        var m = IterationMap(width: w, height: h, values: values, aux: aux, convergence: s.convergence,
+        var m = IterationMap(width: w, height: h, values: values, aux: s.convergence ? aux : [], convergence: s.convergence,
                              method: Int(fc_job_method(job)), digits: Int(fc_job_digits(job)))
         m.feat = feat
         m.orbitKey = colors?.orbitKey ?? [0]
@@ -168,9 +197,15 @@ enum FormulaEngine {
         return m * density + offset
     }
 
-    static func colorize(_ map: IterationMap, colors c: ColorSettings, lut: [RGB], phase: Double = 0) -> CGImage? {
-        guard var px = colorizePacked(map, colors: c, lut: lut, phase: phase) else { return nil }
-        if c.grain > 0.001 && !map.convergence && !c.method.isPattern { px = reduceGrain(px, map: map, colors: c, phase: phase) }
+    /// token を渡すと途中で止められる（止めたときは nil）。画面用の描画では必ず渡すこと。
+    /// 渡さないと、表示を切り替えても前の着色が終わるまで次の計算が始まらない
+    static func colorize(_ map: IterationMap, colors c: ColorSettings, lut: [RGB], phase: Double = 0,
+                         token: CancelToken? = nil) -> CGImage? {
+        guard var px = colorizePacked(map, colors: c, lut: lut, phase: phase, token: token) else { return nil }
+        if c.grain > 0.001 && !map.convergence && !c.method.isPattern {
+            px = reduceGrain(px, map: map, colors: c, phase: phase, token: token)
+        }
+        if let token, token.isCancelled { return nil }
         let n = max(1, map.ss)
         if n == 1 {
             finish(&px, width: map.width, height: map.height, colors: c)
@@ -184,7 +219,7 @@ enum FormulaEngine {
         px.withUnsafeBufferPointer { sb in
             out.withUnsafeMutableBufferPointer { ob in
                 guard let sp = sb.baseAddress, let op = ob.baseAddress else { return }
-                DispatchQueue.concurrentPerform(iterations: h) { y in
+                parallelRows(h, token) { y in
                     for x in 0..<w {
                         var r: UInt32 = 0, g: UInt32 = 0, b: UInt32 = 0
                         for j in 0..<n {
@@ -199,23 +234,25 @@ enum FormulaEngine {
                 }
             }
         }
+        if let token, token.isCancelled { return nil }
         finish(&out, width: w, height: h, colors: c)
         return makeCGImage(out, w, h)
     }
 
     /// ざらつきの抑制：色が1画素より細かく変わっている所（カオス的な領域）を、周りの平均の色に近づける
-    static func reduceGrain(_ px: [UInt32], map: IterationMap, colors c: ColorSettings, phase: Double) -> [UInt32] {
+    static func reduceGrain(_ px: [UInt32], map: IterationMap, colors c: ColorSettings, phase: Double,
+                            token: CancelToken? = nil) -> [UInt32] {
         let w = map.width, h = map.height
         guard w > 4, h > 4 else { return px }
         let ss = max(1, map.ss), r = ss + 1
         let density = Float(c.density), offset = Float(c.offset + phase), mapping = c.mapping
-        let grain = Float(c.grain), ssF = Float(ss)
+        let grain = Float(c.grain), ssF = Float(ss) * map.gradScale
         // 横 → 縦の箱ぼかし
         var tmp = [UInt32](repeating: 0, count: w * h)
         var blur = [UInt32](repeating: 0, count: w * h)
         func pass(_ src: UnsafePointer<UInt32>, _ dst: UnsafeMutablePointer<UInt32>, horizontal: Bool) {
             let outer = horizontal ? h : w, inner = horizontal ? w : h
-            DispatchQueue.concurrentPerform(iterations: outer) { o in
+            parallelRows(outer, token) { o in
                 var sr = 0, sg = 0, sb = 0, cnt = 0
                 @inline(__always) func idx(_ k: Int) -> Int { horizontal ? o * w + k : k * w + o }
                 for k in 0..<min(inner, r + 1) { let p = src[idx(k)]; sr += Int(p & 0xFF); sg += Int((p >> 8) & 0xFF); sb += Int((p >> 16) & 0xFF); cnt += 1 }
@@ -237,7 +274,7 @@ enum FormulaEngine {
                                   let op = ob.baseAddress, let vp = vb.baseAddress else { return }
                             pass(pp, tp, horizontal: true)
                             pass(UnsafePointer(tp), bp, horizontal: false)
-                            DispatchQueue.concurrentPerform(iterations: h) { y in
+                            parallelRows(h, token) { y in
                                 for x in 0..<w {
                                     let i = y * w + x
                                     let v = vp[i]
@@ -268,9 +305,10 @@ enum FormulaEngine {
 
     /// 平面表示用：n×n の細かさで計算する（結果の画像は w×h）
     static func computeAA(_ f: CompiledFormula, settings s: Settings2D, region: Region2D, baseScale: Double,
-                          width w: Int, height h: Int, token: CancelToken?, colors: ColorSettings? = nil) -> IterationMap? {
+                          width w: Int, height h: Int, token: CancelToken?, colors: ColorSettings? = nil,
+                          maxSamples: Int = 40_000_000) -> IterationMap? {
         var n = max(1, min(4, s.supersample))
-        while n > 1 && w * n * h * n > 40_000_000 { n -= 1 }
+        while n > 1 && w * n * h * n > maxSamples { n -= 1 }
         guard var m = compute(f, settings: s, region: region, baseScale: baseScale, width: w * n, height: h * n, token: token, colors: colors) else { return nil }
         m.ss = n
         return m
@@ -291,7 +329,8 @@ enum FormulaEngine {
         return qs.map { samples[min(samples.count - 1, max(0, Int($0 * Double(samples.count - 1))))] }
     }
 
-    static func colorizePacked(_ map: IterationMap, colors c: ColorSettings, lut: [RGB], phase: Double = 0) -> [UInt32]? {
+    static func colorizePacked(_ map: IterationMap, colors c: ColorSettings, lut: [RGB], phase: Double = 0,
+                               token: CancelToken? = nil) -> [UInt32]? {
         let n = lut.count
         guard n > 0 else { return nil }
         let packedLUT = lut.map { $0.packed }
@@ -340,7 +379,7 @@ enum FormulaEngine {
         let cStrength = Float(min(1, max(0, c.contourStrength)))
         // 線の太さ（格子セル）。出力画素より格子が細かい地形モードでは太くして消えないようにする
         let lineW = max(1, map.lineScale)
-        let ssF = Float(max(1, map.ss))
+        let ssF = Float(max(1, map.ss)) * map.gradScale
         var hl = SIMD3<Float>(-cosf(la) * 0.8, -sinf(la) * 0.8, 0.58)
         hl = hl / (hl.x * hl.x + hl.y * hl.y + hl.z * hl.z).squareRoot()
         let hlight = hl
@@ -358,7 +397,8 @@ enum FormulaEngine {
                     feat.withUnsafeBufferPointer { fb in
                         histogram.withUnsafeBufferPointer { hb in
                             packedLUT.withUnsafeBufferPointer { lb in
-                                guard let vp = vb.baseAddress, let ap = ab.baseAddress, let lp = lb.baseAddress else { return }
+                                guard let vp = vb.baseAddress, let lp = lb.baseAddress else { return }
+                                let ap = ab.count == w * h ? ab.baseAddress : nil
                                 let fp = fb.baseAddress, hp = hb.baseAddress, hn = hb.count
                                 @inline(__always) func look(_ t: Float) -> UInt32 {
                                     var idx = Int(fractf(t) * nf)
@@ -379,13 +419,13 @@ enum FormulaEngine {
                                     guard let fp else { return 0 }
                                     return min(0.999, max(0, (fp[i] - lo) / span))
                                 }
-                                DispatchQueue.concurrentPerform(iterations: h) { y in
+                                parallelRows(h, token) { y in
                                     let row = y * w
                                     for x in 0..<w {
                                         let i = row + x
                                         let v = vp[i]
                                         if v < 0 && !(colorIn) { out[i] = interior; continue }
-                                        let base = colorPosition(max(0, v), ap[i], convergence: conv, density: density, offset: offset, mapping: mapping)
+                                        let base = colorPosition(max(0, v), ap?[i] ?? 0, convergence: conv, density: density, offset: offset, mapping: mapping)
                                         switch method {
                                         case .smooth:
                                             out[i] = conv ? scalePacked(look(base), 1 / (1 + v * 0.05 * density)) : look(base)
@@ -518,6 +558,7 @@ enum FormulaEngine {
                 }
             }
         }
+        if let token, token.isCancelled { return nil }
         return px
     }
 

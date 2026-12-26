@@ -9,13 +9,13 @@ import simd
 final class FractalModel: ObservableObject {
     // MARK: 設定
     @Published var mode: FractalDimensionMode = .plane {
-        didSet { if mode != oldValue { mapDirty = true; scheduleRender() } }
+        didSet { if mode != oldValue { modeChanged() } }
     }
     @Published var settings2D = Settings2D() {
         didSet { if settings2D != oldValue { formulaChanged() } }
     }
     @Published var region = Region2D(-0.6, 0, 3.6) {
-        didSet { if region != oldValue { mapDirty = true; scheduleRender() } }
+        didSet { if region != oldValue { mapVersion += 1; scheduleRender() } }
     }
     @Published var baseRegion = Region2D(-0.6, 0, 3.6)
     @Published var colors = ColorSettings() {
@@ -41,7 +41,13 @@ final class FractalModel: ObservableObject {
     @Published var buddha = BuddhaSettings() {
         didSet { if buddha != oldValue { buddhaChanged(old: oldValue) } }
     }
-    @Published var image: CGImage?
+    /// 画面に出ている絵。新しい絵が来たら、それまでの見かけの拡大（heldZoom）は役目を終える
+    @Published var image: CGImage? {
+        didSet {
+            imageMode = mode
+            if heldZoom != 1 { heldZoom = 1 }
+        }
+    }
     @Published var isRendering = false
     @Published var statusText = ""
     @Published var formulaError = ""
@@ -58,17 +64,43 @@ final class FractalModel: ObservableObject {
     @Published var exportPreview: CGImage?
     @Published var exportProgress: Double?
     @Published var stillSize: ExportSize = .fhd
-    let metalAvailable = Renderer3D.shared.isAvailable
+    let metalAvailable = Renderer3D.hasDevice
 
     private(set) var viewPixelSize = CGSize(width: 1000, height: 700)
-    private var lastMap: IterationMap?
+    /// 描画領域の大きさが分かったか（分かるまでは描かない）
+    private var sized = false
+
+    // 計算結果の使い回し。設定が変わるたびに番号を増やし、結果には作ったときの番号を付けておく。
+    // 番号が同じなら計算し直さない（表示方式を切り替えて戻っただけなら、何も計算しなくてよい）
+    /// 反復計算に効く設定（式・範囲・大きさ・軌道統計）の番号
+    private var mapVersion = 1
+    /// 高低差の地形の形と色に効く設定の番号
+    private var lookVersion = 1
+    private var terrainVersion: Int { mapVersion << 32 | lookVersion }
+    private var planeMap: IterationMap?
+    private var planeMapVersion = 0
+    /// planeMap がなめらか仕上げまで済んだものか
+    private var planeMapDone = false
+    private var reliefMap: IterationMap?
+    private var reliefMapVersion = 0
     private var reliefData: ReliefData?
-    private var mapDirty = true
-    private var reliefDirty = true
+    /// 表示方式ごとの、描き終わった絵と、そのときの設定
+    private var finished: [FractalDimensionMode: (inputs: RenderInputs, image: CGImage, method: String, status: String)] = [:]
+    /// いま画面に出ている絵を描いた表示方式
+    private var imageMode: FractalDimensionMode = .plane
     private var lastDepth: (values: [Float], w: Int, h: Int)?
     private var token: CancelToken?
     private var exportToken: CancelToken?
-    private var renderWork: DispatchWorkItem?
+    private var renderScheduled = false
+    private var scheduleID = 0
+    /// すぐに出す下絵を計算中か。この間は次の注文が来ても、下絵が出るまで少しだけ待つ
+    /// （そうしないと、動かし続けている間は計算が打ち切られ続けて何も出ない）
+    private var quickBusy = false
+    private var quickStart = Date.distantPast
+    private var renderAgain = false
+    private var recolorToken: CancelToken?
+    private var recolorBusy = false
+    private var recolorAgain = false
     private let renderQueue = DispatchQueue(label: "fractal.render", qos: .userInitiated)
     private var buddhaSession: BuddhaSession?
     private var history2D: [Region2D] = []
@@ -77,8 +109,79 @@ final class FractalModel: ObservableObject {
     private var interactionEnd: DispatchWorkItem?
 
     init() {
-        scheduleRender()
+        // GPU の準備（シェーダの組み立て）は時間がかかるので、裏で先に済ませておく
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = FractalGPU.shared.isAvailable
+            _ = Renderer3D.shared.isAvailable
+        }
+        // 最初の計算は描画領域の大きさが分かってから（viewResized）。念のため、来なければ仮の大きさで描く
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, !self.sized else { return }
+            self.scheduleRender()
+        }
     }
+
+    /// 絵を決める設定ひとそろい。前に描いた絵をそのまま使えるかの判定に使う
+    private struct RenderInputs: Equatable {
+        var size: CGSize
+        var gradient: GradientPalette
+        var settings2D: Settings2D?
+        var region: Region2D?
+        var baseScale: Double?
+        var colors: ColorSettings?
+        var relief: ReliefSettings?
+        var reliefCamera: Camera3D?
+        var settings3D: Settings3D?
+        var camera: Camera3D?
+    }
+
+    private var currentInputs: RenderInputs {
+        var i = RenderInputs(size: viewPixelSize, gradient: gradient)
+        if mode == .space {
+            i.settings3D = settings3D
+            i.camera = camera
+        } else {
+            i.settings2D = settings2D
+            i.region = region
+            i.baseScale = baseRegion.scale
+            i.colors = colors
+            if mode == .relief {
+                i.relief = relief
+                i.reliefCamera = reliefCamera
+            }
+        }
+        return i
+    }
+
+    private func modeChanged() {
+        heldZoom = 1
+        pendingZoom = 1
+        sliderZoom = nil
+        frozenSliderRange = nil
+        // 前に描いたときから何も変わっていなければ、その絵をそのまま出す
+        if mode != .buddha, let f = finished[mode], f.inputs == currentInputs {
+            stopRendering()
+            scheduleID += 1             // 予約済みの計算も取りやめる
+            renderScheduled = false
+            isRendering = false
+            image = f.image
+            methodText = f.method
+            statusText = f.status
+            return
+        }
+        methodText = ""
+        statusText = T("計算中…")
+        scheduleRender(force: true)
+    }
+
+    /// 描き終わった絵を覚えておく
+    private func remember(_ i: RenderInputs) {
+        guard mode != .buddha, i == currentInputs, let image else { return }
+        finished[mode] = (i, image, methodText, statusText)
+    }
+
+    /// tk で始めた計算の結果を、まだ画面に出してよいか
+    private func isCurrent(_ tk: CancelToken) -> Bool { token === tk && !tk.isCancelled }
 
     // MARK: - 数式・種類
 
@@ -105,7 +208,7 @@ final class FractalModel: ObservableObject {
             return
         }
         formulaError = ""
-        mapDirty = true
+        mapVersion += 1
         scheduleRender()
     }
 
@@ -156,13 +259,14 @@ final class FractalModel: ObservableObject {
     /// 描画領域の大きさが変わったとき。サイズが落ち着いてから描き直す（チラつき防止）
     func viewResized(_ size: CGSize) {
         let w = max(16, size.width.rounded()), h = max(16, size.height.rounded())
-        if abs(w - viewPixelSize.width) < 2 && abs(h - viewPixelSize.height) < 2 { return }
-        let first = viewPixelSize.width <= 16
+        if sized && abs(w - viewPixelSize.width) < 2 && abs(h - viewPixelSize.height) < 2 { return }
+        let first = !sized
+        sized = true
         viewPixelSize = CGSize(width: w, height: h)
         resizeWork?.cancel()
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.mapDirty = true
+            self.mapVersion += 1
             self.scheduleRender()
         }
         resizeWork = item
@@ -227,13 +331,16 @@ final class FractalModel: ObservableObject {
 
     /// ドラッグ中の画面上の拡大（計算せずに今の画像を拡大・縮小して見せる）
     var displayZoom: Double {
-        var z = pendingZoom
+        var z = pendingZoom * heldZoom
         if let s = sliderZoom { z *= pow(10, s - zoomExponent) }
         return min(64, max(1.0 / 64, z))
     }
 
     /// ホイールでの拡大のうち、まだ計算に反映していない分
     @Published var pendingZoom: Double = 1
+    /// 拡大率を確定してから新しい絵が届くまでの間、いまの絵を拡大して見せておく分。
+    /// これが無いと、指やスライダを離した瞬間に元の大きさへ戻って見える
+    @Published private(set) var heldZoom: Double = 1
     private var wheelWork: DispatchWorkItem?
 
     private var zoomExponentRaw: Double { log10(max(1e-300, baseRegion.scale / max(1e-300, region.scale))) }
@@ -247,6 +354,7 @@ final class FractalModel: ObservableObject {
     /// ボタンでの拡大縮小（factor < 1 で拡大）。画面中央を中心に
     func zoomStep(_ factor: Double) {
         pushHistory()
+        heldZoom /= factor
         switch mode {
         case .space:
             camera.distance = max(1e-9, camera.distance * factor)
@@ -269,6 +377,7 @@ final class FractalModel: ObservableObject {
         } else {
             if let v = sliderZoom, abs(v - zoomExponent) > 1e-6 {
                 pushHistory()
+                heldZoom *= pow(10, v - zoomExponent)
                 zoomExponent = v
             }
             sliderZoom = nil
@@ -337,6 +446,7 @@ final class FractalModel: ObservableObject {
                 if abs(z - 1) > 1e-3 {
                     var r = self.region
                     r.scale = self.region.scale / z
+                    self.heldZoom *= z
                     self.region = r
                 }
             }
@@ -407,8 +517,18 @@ final class FractalModel: ObservableObject {
             beginInteraction()
             panCamera(&reliefCamera, dx: dx, dy: dy)
         case .space:
+            beginInteraction()
             panCamera(&camera, dx: dx, dy: dy)
         }
+    }
+
+    /// 指でなぞった・つまんだ結果をまとめて反映する（指を離したときに 1 回だけ呼ぶ）。
+    /// center は新しく中心にする点（0〜1）、fraction は表示範囲を何倍にするか（0.5 で 2 倍に拡大）
+    func applyGesture(center: CGPoint, fraction: Double) {
+        guard fraction > 0, fraction.isFinite, mode != .space else { return }
+        pushHistory()
+        let o = mode == .relief ? (dx: 0.0, dy: 0.0) : offsetAt(center)
+        region = shifted(region, dx: o.dx, dy: o.dy, scale: region.scale * fraction)
     }
 
     private func panCamera(_ cam: inout Camera3D, dx: CGFloat, dy: CGFloat) {
@@ -423,6 +543,7 @@ final class FractalModel: ObservableObject {
             reliefCamera.yaw -= Double(dx) * 0.008
             reliefCamera.pitch = max(0.03, min(1.55, reliefCamera.pitch + Double(dy) * 0.008))
         } else {
+            beginInteraction()
             camera.yaw -= Double(dx) * 0.008
             camera.pitch = max(-1.55, min(1.55, camera.pitch + Double(dy) * 0.008))
         }
@@ -496,32 +617,99 @@ final class FractalModel: ObservableObject {
 
     // MARK: - レンダリング
 
-    func scheduleRender() {
-        renderWork?.cancel()
-        let item = DispatchWorkItem { [weak self] in self?.startRender() }
-        renderWork = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03, execute: item)
+    /// 描き直しを頼む。続けて呼ばれても 1 回にまとめる。
+    /// force：下絵を待たずに、いますぐ前の計算を捨てる（表示方式の切り替えなど）
+    func scheduleRender(force: Bool = false, delay: Double = 0.02) {
+        if !force, quickBusy {
+            // 下絵がもうすぐ出る。出してから次を描く（動かしている間も絵が付いてくるように）。
+            // ただし長くは待たない
+            let left = 0.4 - Date().timeIntervalSince(quickStart)
+            if left > 0 {
+                if !renderAgain {
+                    renderAgain = true
+                    let tk = token
+                    DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in
+                        guard let self, self.renderAgain, self.token === tk else { return }
+                        self.scheduleRender(force: true)
+                    }
+                }
+                return
+            }
+        }
+        stopRendering()
+        if renderScheduled { return }
+        renderScheduled = true
+        scheduleID += 1
+        let id = scheduleID
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.scheduleID == id else { return }
+            self.renderScheduled = false
+            self.startRender()
+        }
+    }
+
+    /// 進行中の計算を捨てる
+    private func stopRendering() {
+        token?.cancel()
+        recolorToken?.cancel()
+        quickBusy = false
+        renderAgain = false
+    }
+
+    /// 下絵ができた。次の注文が待っていればすぐに出して取りかかる。
+    /// 戻り値が false なら、この計算の続き（仕上げ）はもう要らない
+    @discardableResult
+    private func quickDone(_ tk: CancelToken, _ img: CGImage?, showNow: Bool) -> Bool {
+        guard isCurrent(tk) else { return false }
+        quickBusy = false
+        let again = renderAgain
+        if let img, showNow || again { image = img }
+        if again { scheduleRender(force: true, delay: 0) }
+        return !again
     }
 
     private func colorsChanged() {
         if mode == .buddha { retoneBuddha(); return }
-        reliefDirty = true
+        lookVersion += 1
         // 軌道統計を使う着色方式に変えたときは反復計算からやり直す
-        if let m = lastMap, m.orbitKey != colors.orbitKey, colors.method.orbitStat != 0 || m.orbitKey != [0] {
-            mapDirty = true
+        if let k = (mode == .relief ? reliefMap : planeMap)?.orbitKey, k != colors.orbitKey,
+           colors.method.orbitStat != 0 || k != [0] {
+            mapVersion += 1
         }
-        if mode == .plane, let map = lastMap, !isRendering, !mapDirty {
-            let c = colors, lut = gradient.lut(1024)
-            let tk = token
-            renderQueue.async { [weak self] in
-                let img = FormulaEngine.colorize(map, colors: c, lut: lut)
-                DispatchQueue.main.async {
-                    guard let self, self.token === tk else { return }
-                    self.image = img
-                }
-            }
+        if mode == .plane, planeMap != nil, planeMapVersion == mapVersion, !isRendering {
+            recolor()
         } else {
             scheduleRender()
+        }
+    }
+
+    /// 反復計算はそのままで色だけ塗り直す。まず間引いた下絵を出し、そのあと仕上げる。
+    /// スライダを動かしている間は下絵だけを次々に出す（全画素の着色を何十回もためない）
+    private func recolor() {
+        guard let map = planeMap else { return }
+        recolorToken?.cancel()
+        if recolorBusy { recolorAgain = true; return }
+        recolorBusy = true
+        let tk = CancelToken()
+        recolorToken = tk
+        let c = colors, lut = gradient.lut(1024), ver = mapVersion, inputs = currentInputs
+        renderQueue.async { [weak self] in
+            let q = FormulaEngine.colorize(map.thinned(to: RenderBudget.quickPixels), colors: c, lut: lut)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.recolorBusy = false
+                let again = self.recolorAgain
+                self.recolorAgain = false
+                guard self.mode == .plane, self.mapVersion == ver else { return }
+                if let q { self.image = q }
+                if again { self.recolor() }
+            }
+            guard let img = FormulaEngine.colorize(map, colors: c, lut: lut, token: tk) else { return }
+            DispatchQueue.main.async {
+                guard let self, !tk.isCancelled, self.recolorToken === tk, self.mode == .plane, self.mapVersion == ver else { return }
+                self.image = img
+                self.remember(inputs)
+            }
         }
     }
 
@@ -540,21 +728,15 @@ final class FractalModel: ObservableObject {
         a.waterLevel = 0; b.waterLevel = 0
         a.shininess = 0; b.shininess = 0
         a.shadeSoftness = 0; b.shadeSoftness = 0
-        if a.detail != b.detail { mapDirty = true }
-        if a != b { reliefDirty = true }
+        if a != b { lookVersion += 1 }
         scheduleRender()
     }
 
-    /// 高低差用のグリッドサイズ
-    private var reliefGrid: (Int, Int) {
-        Self.gridSize(Int(viewPixelSize.width), Int(viewPixelSize.height), detail: relief.detail)
-    }
-
     /// 地形グリッドの大きさ：出力画素数 × 細かさ（上限 4096 幅・約1600万点）
-    static func gridSize(_ w: Int, _ h: Int, detail: Double) -> (Int, Int) {
+    static func gridSize(_ w: Int, _ h: Int, detail: Double, maxCells: Double = 24_000_000) -> (Int, Int) {
         let aspect = Double(max(1, h)) / Double(max(1, w))
         var gw = Double(max(64, w)) * detail
-        gw = min(gw, 8192, (24_000_000 / aspect).squareRoot())
+        gw = min(gw, 8192, (maxCells / aspect).squareRoot())
         let iw = max(64, Int(gw))
         return (iw, max(32, Int(Double(iw) * aspect)))
     }
@@ -634,12 +816,20 @@ final class FractalModel: ObservableObject {
         reliefCamera = cam
     }
 
+    /// 画面に出す絵の大きさ。iPhone / iPad では計算の量を抑えて、拡大して表示する
+    private var displaySize: (Int, Int) {
+        RenderBudget.fit(max(16, Int(viewPixelSize.width)), max(16, Int(viewPixelSize.height)),
+                         limit: RenderBudget.displayPixels)
+    }
+
     private func startRender() {
         token?.cancel()
         let tk = CancelToken()
         token = tk
-        let w = max(16, Int(viewPixelSize.width)), h = max(16, Int(viewPixelSize.height))
+        let (w, h) = displaySize
         isRendering = true
+        quickBusy = mode != .buddha
+        quickStart = Date()
         let start = Date()
         if mode != .buddha { buddhaSession = nil }
         switch mode {
@@ -707,7 +897,7 @@ final class FractalModel: ObservableObject {
                     let img = sess.image(look: look, lut: lut)
                     let n = sess.samples
                     DispatchQueue.main.async {
-                        guard let self, self.token === tk else { return }
+                        guard let self, self.isCurrent(tk) else { return }
                         self.image = img
                         self.statusText = String(format: T("標本 %.1f / %.0f 百万  %.1f秒"), Double(n) / 1e6, Double(target) / 1e6,
                                                  Date().timeIntervalSince(start))
@@ -715,9 +905,8 @@ final class FractalModel: ObservableObject {
                 }
             }
             DispatchQueue.main.async {
-                guard let self, self.token === tk else { return }
+                guard let self, self.isCurrent(tk) else { return }
                 self.isRendering = false
-                self.mapDirty = false
             }
         }
     }
@@ -730,31 +919,48 @@ final class FractalModel: ObservableObject {
     private func render2D(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
         var err = ""
         guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
+            quickBusy = false
             isRendering = false
             formulaError = err
             return
         }
+        // 反復計算が済んでいるなら色だけ塗る（別の表示方式で色を変えて戻ってきたとき）
+        if planeMap != nil, planeMapVersion == mapVersion, planeMapDone {
+            quickBusy = false
+            isRendering = false
+            recolor()
+            return
+        }
         let s = settings2D, r = region, c = colors, lut = gradient.lut(1024), base = baseRegion.scale
+        let ver = mapVersion, inputs = currentInputs
+        // 別の表示方式の絵が出たままなら、下絵でもよいのですぐに差し替える
+        let stale = imageMode != .plane || image == nil
         renderQueue.async { [weak self] in
-            let pw = max(8, w / 4), ph = max(8, h / 4)
-            // 粗い下絵は、本番の計算に時間がかかるときだけ表示する（すぐ終わる場合のチラつき防止）
-            if let m = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: pw, height: ph, token: tk, colors: c),
-               let img = FormulaEngine.colorize(m, colors: c, lut: lut) {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    guard let self, self.token === tk, self.isRendering else { return }
-                    self.image = img
+            // 粗い下絵。本番がすぐ終わるときは出さない（チラつき防止）
+            let (qw, qh) = RenderBudget.fit(max(8, w / 4), max(8, h / 4), limit: RenderBudget.quickPixels)
+            var pre: CGImage?
+            if var m = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: qw, height: qh, token: tk, colors: c, quick: true) {
+                m.gradScale = Float(qw) / Float(w)
+                pre = FormulaEngine.colorize(m, colors: c, lut: lut, token: tk)
+            }
+            DispatchQueue.main.async {
+                guard let self, self.quickDone(tk, pre, showNow: stale), !stale, let pre else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self, self.isCurrent(tk), self.isRendering, self.planeMapVersion != ver else { return }
+                    self.image = pre
                 }
             }
             // まず 1 画素 1 点で全体を表示し、そのあと細かく計算してなめらかに仕上げる（途中経過が見える）
-            guard let first = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: w, height: h, token: tk, colors: c) else { return }
-            let img1 = FormulaEngine.colorize(first, colors: c, lut: lut)
+            guard let first = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: w, height: h, token: tk, colors: c),
+                  let img1 = FormulaEngine.colorize(first, colors: c, lut: lut, token: tk) else { return }
             let it = s.effectiveIter(scale: r.scale, baseScale: base)
             let want = max(1, min(4, s.supersample))
             let el1 = Date().timeIntervalSince(start)
             DispatchQueue.main.async {
-                guard let self, self.token === tk else { return }
-                self.lastMap = first
-                self.mapDirty = false
+                guard let self, self.isCurrent(tk) else { return }
+                self.planeMap = first
+                self.planeMapVersion = ver
+                self.planeMapDone = want == 1
                 self.image = img1
                 self.methodText = T(PrecisionMode.methodName(first.method)) + String(format: T("（有効桁 約%d桁）・反復 %d 回"), first.digits, it) + (first.gpu ? T("・GPU") : "")
                 if want > 1 {
@@ -762,18 +968,22 @@ final class FractalModel: ObservableObject {
                 } else {
                     self.isRendering = false
                     self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el1)
+                    self.remember(inputs)
                 }
             }
             guard want > 1, !tk.isCancelled else { return }
-            guard let full = FormulaEngine.computeAA(f, settings: s, region: r, baseScale: base, width: w, height: h, token: tk, colors: c) else { return }
-            let img = FormulaEngine.colorize(full, colors: c, lut: lut)
+            guard let full = FormulaEngine.computeAA(f, settings: s, region: r, baseScale: base, width: w, height: h, token: tk, colors: c,
+                                                     maxSamples: RenderBudget.aaSamples),
+                  let img = FormulaEngine.colorize(full, colors: c, lut: lut, token: tk) else { return }
             let el = Date().timeIntervalSince(start)
             DispatchQueue.main.async {
-                guard let self, self.token === tk else { return }
-                self.lastMap = full
+                guard let self, self.isCurrent(tk) else { return }
+                self.planeMap = full
+                self.planeMapDone = true
                 self.image = img
                 self.isRendering = false
                 self.statusText = String(format: T("%d×%d  %d×%d点/画素  %.2f秒"), w, h, full.ss, full.ss, el)
+                self.remember(inputs)
             }
         }
     }
@@ -781,6 +991,7 @@ final class FractalModel: ObservableObject {
     private func renderRelief(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
         var err = ""
         guard let f = FormulaEngine.compiled(settings2D, error: &err) else {
+            quickBusy = false
             isRendering = false
             formulaError = err
             return
@@ -790,82 +1001,112 @@ final class FractalModel: ObservableObject {
         var c = colors
         c.hillshade = 0
         let rs = relief, cam = reliefCamera
-        let (gw, gh) = reliefGrid
-        let needMap = mapDirty || reliefData == nil || reliefData?.gw != gw || reliefData?.gh != gh || reliefData?.region != r
-        let needBuild = needMap || reliefDirty
-        let existing = reliefData
-        let oldMap = lastMap
-        let quick = interacting
+        let (gw, gh) = Self.gridSize(w, h, detail: rs.detail, maxCells: Double(RenderBudget.reliefCells))
+        let ver = mapVersion, tver = terrainVersion, inputs = currentInputs
+        // 使い回せるもの：地形そのもの／反復計算の結果（平面表示で計算したものでもよい）
+        let current = reliefData?.version == tver ? reliefData : nil
+        let map = reliefMapVersion == ver ? reliefMap : nil
+        let near = map ?? (planeMapVersion == ver ? planeMap : nil)
+        let dragging = interacting
+        let (qw, qh) = RenderBudget.fit(w, h, limit: RenderBudget.quickPixels)
         renderQueue.async { [weak self] in
-            var data = existing
-            var map = oldMap
-            if needBuild {
-                if needMap || map == nil || map?.width != gw || map?.height != gh {
-                    map = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: c)
+            // ---- 下絵：地形がまだ無ければ粗い地形を作って、小さく描いてすぐに出す
+            var data = current
+            if data == nil {
+                let (cw, ch) = RenderBudget.fit(gw, gh, limit: RenderBudget.quickPixels / 2)
+                let m = near?.thinned(to: RenderBudget.quickPixels / 2)
+                    ?? FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: cw, height: ch, token: tk, colors: c, quick: true)
+                if let m, let d = Self.buildRelief(map: m, colors: c, lut: lut, settings: rs, region: r,
+                                                   tintRange: tr, grid: m.width, outWidth: w, token: tk) {
+                    d.version = tver
+                    d.coarse = true
+                    data = d
                 }
-                guard let m = map,
-                      let built = Self.buildRelief(map: m, colors: c, lut: lut, settings: rs, region: r,
-                                                   tintRange: tr, grid: gw, outWidth: w) else { return }
-                data = built
             }
-            guard let d = data else { return }
-            if tk.isCancelled { return }
-            // 低解像度の下見 → 本描画
-            let div = quick ? 3 : 2
-            if let pre = ReliefRenderer.render(d, settings: rs, camera: cam, width: max(16, w / div), height: max(16, h / div), token: tk) {
+            if let d = data {
+                let pre = ReliefRenderer.render(d, settings: rs, camera: cam, width: qw, height: qh, token: tk, draft: true)
                 DispatchQueue.main.async {
-                    guard let self, self.token === tk else { return }
-                    self.image = pre
+                    guard let self, self.isCurrent(tk) else { return }
                     self.reliefData = d
-                    if let map { self.lastMap = map }
-                    self.mapDirty = false
-                    self.reliefDirty = false
+                    guard self.quickDone(tk, pre, showNow: true), dragging else { return }
+                    self.isRendering = false        // 動かしている間は下絵だけ。止まったら仕上げる
                 }
             }
-            if quick || tk.isCancelled {
-                DispatchQueue.main.async { if self?.token === tk { self?.isRendering = false } }
-                return
+            if dragging || tk.isCancelled { return }
+
+            // ---- 仕上げ：細かい地形を作って、画面の大きさで描く
+            if data == nil || data!.coarse || data!.gw != gw || data!.gh != gh {
+                var full = map
+                if full == nil || full!.width != gw || full!.height != gh {
+                    full = FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: c)
+                }
+                guard let m = full,
+                      let built = Self.buildRelief(map: m, colors: c, lut: lut, settings: rs, region: r,
+                                                   tintRange: tr, grid: gw, outWidth: w, token: tk) else { return }
+                built.version = tver
+                data = built
+                let mid = ReliefRenderer.render(built, settings: rs, camera: cam, width: max(16, w / 2), height: max(16, h / 2), token: tk, draft: true)
+                DispatchQueue.main.async {
+                    guard let self, self.isCurrent(tk) else { return }
+                    self.reliefMap = m
+                    self.reliefMapVersion = ver
+                    self.reliefData = built
+                    if let mid { self.image = mid }
+                }
             }
-            guard let img = ReliefRenderer.render(d, settings: rs, camera: cam, width: w, height: h, token: tk) else { return }
+            guard let d = data,
+                  let img = ReliefRenderer.render(d, settings: rs, camera: cam, width: w, height: h, token: tk) else { return }
             let el = Date().timeIntervalSince(start)
             DispatchQueue.main.async {
-                guard let self, self.token === tk else { return }
+                guard let self, self.isCurrent(tk) else { return }
                 self.image = img
                 self.isRendering = false
-                if let m = map { self.methodText = T(PrecisionMode.methodName(m.method)) + String(format: T("・地形 %d×%d"), gw, gh) }
+                if let m = self.reliefMap { self.methodText = T(PrecisionMode.methodName(m.method)) + String(format: T("・地形 %d×%d"), gw, gh) }
                 self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el)
+                self.remember(inputs)
             }
         }
     }
 
     private func render3D(_ tk: CancelToken, _ w: Int, _ h: Int, _ start: Date) {
         guard metalAvailable else {
+            quickBusy = false
             isRendering = false
             statusText = T("Metal が利用できません")
             return
         }
         let s = settings3D, cam = camera
         let grad = Renderer3D.gradientData(gradient)
+        let inputs = currentInputs, dragging = interacting
+        let (pw, ph) = RenderBudget.fit(max(8, w / 3), max(8, h / 3), limit: RenderBudget.quickPixels)
         renderQueue.async { [weak self] in
-            let pw = max(8, w / 3), ph = max(8, h / 3)
-            let pp = Renderer3D.makeParams(camera: cam, settings: s, width: pw, height: ph, aa: 1)
-            if let out = Renderer3D.shared.render(params: pp, gradient: grad, width: pw, height: ph, token: tk) {
+            guard Renderer3D.shared.isAvailable else {
                 DispatchQueue.main.async {
-                    guard let self, self.token === tk else { return }
-                    self.image = out.image
+                    guard let self, self.isCurrent(tk) else { return }
+                    self.quickBusy = false
+                    self.isRendering = false
+                    self.statusText = T("Metal が利用できません")
                 }
+                return
             }
-            if tk.isCancelled { return }
+            let pp = Renderer3D.makeParams(camera: cam, settings: s, width: pw, height: ph, aa: 1)
+            let pre = Renderer3D.shared.render(params: pp, gradient: grad, width: pw, height: ph, token: tk)
+            DispatchQueue.main.async {
+                guard let self, self.quickDone(tk, pre?.image, showNow: true), dragging else { return }
+                self.isRendering = false            // 動かしている間は下絵だけ。止まったら仕上げる
+            }
+            if dragging || tk.isCancelled { return }
             let fp = Renderer3D.makeParams(camera: cam, settings: s, width: w, height: h, aa: s.antialias)
             guard let out = Renderer3D.shared.render(params: fp, gradient: grad, width: w, height: h, token: tk) else { return }
             let el = Date().timeIntervalSince(start)
             DispatchQueue.main.async {
-                guard let self, self.token === tk else { return }
+                guard let self, self.isCurrent(tk) else { return }
                 self.image = out.image
                 self.lastDepth = (out.depth, out.width, out.height)
                 self.isRendering = false
                 self.methodText = T("GPU レイマーチング")
                 self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el)
+                self.remember(inputs)
             }
         }
     }
@@ -1567,13 +1808,14 @@ final class FractalModel: ObservableObject {
     /// 地形データを作る。等高線は地形の高さに沿って（色付けの後に）引くので、
     /// texture 側には焼き込まない。線幅は出力解像度に合わせる
     static func buildRelief(map: IterationMap, colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings,
-                            region r: Region2D, tintRange tr: Float, grid gw: Int, outWidth w: Int) -> ReliefData? {
+                            region r: Region2D, tintRange tr: Float, grid gw: Int, outWidth w: Int,
+                            token: CancelToken? = nil) -> ReliefData? {
         var cc = c
         cc.contours = 0
-        guard let packed = FormulaEngine.colorizePacked(map, colors: cc, lut: lut) else { return nil }
+        guard let packed = FormulaEngine.colorizePacked(map, colors: cc, lut: lut, token: token) else { return nil }
         return ReliefRenderer.build(map: map, packedColors: packed, settings: rs, region: r, lut: lut, tintRange: tr,
                                     contours: c.contours, contourStrength: c.contourStrength,
-                                    lineScale: Float(gw) / Float(max(1, w)) * 1.5)
+                                    lineScale: Float(gw) / Float(max(1, w)) * 1.5, token: token)
     }
 
 }
