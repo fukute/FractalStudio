@@ -8,10 +8,10 @@
 //      1 本指でなぞる      平面：位置を動かす／高低差・立体：向きを変える
 //      2 本指でなぞる      位置を動かす（どの表示方式でも）
 //      つまむ              拡大・縮小（どの表示方式でも、指の間の点を中心に）
-//      軽くたたく          その点を中心に拡大（macOS の左クリックと同じ）
-//      2 本指でたたく      縮小
+//      2 回たたく          平面・高低差：その点を 2 倍に拡大
+//                          （1 回だけでは何もしない。ボタンを押し損ねたときに拡大されてしまうため）
+//      2 本指でたたく      平面：縮小
 //      長押し              macOS の option + クリック（ジュリア集合の c を拾うなど）
-//      2 回たたく          高低差のとき、その点を 2 倍に拡大
 //
 //  指に絵が付いてくるようにする工夫
 //      なぞる・つまむの間は計算をせず、いまの絵をそのまま動かす・拡大する（GPU の合成だけ
@@ -93,12 +93,8 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
         pinch.delegate = self
         addGestureRecognizer(pinch)
 
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-        addGestureRecognizer(tap)
-
         let twice = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         twice.numberOfTapsRequired = 2
-        twice.delegate = self
         addGestureRecognizer(twice)
 
         let twoTap = UITapGestureRecognizer(target: self, action: #selector(handleTwoFingerTap(_:)))
@@ -111,11 +107,9 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
     }
 
     /// 同時に受け付けてよい組み合わせ。
-    /// つまむ＋なぞる：片方だけになると、2 本指で拡大か移動のどちらかができなくなる。
-    /// たたく＋2 回たたく：1 回目のたたきを待たせない
+    /// つまむ＋なぞる：片方だけになると、2 本指で拡大か移動のどちらかができなくなる
     func gestureRecognizer(_ g: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        if g is UITapGestureRecognizer && other is UITapGestureRecognizer { return true }
         let pair = [g, other]
         let hasPan = pair.contains { $0 is UIPanGestureRecognizer }
         let hasPinch = pair.contains { $0 is UIPinchGestureRecognizer }
@@ -278,16 +272,16 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
         placeImage()
     }
 
-    @objc private func handleTap(_ g: UITapGestureRecognizer) {
-        guard g.state == .ended, !is3D else { return }
-        let p = g.location(in: self)
-        onClick?(normalized(p), [])
-        zoomInPlace(2, at: p)
-    }
-
     @objc private func handleDoubleTap(_ g: UITapGestureRecognizer) {
-        guard g.state == .ended, is3D else { return }
-        onDoubleClick?(normalized(g.location(in: self)))
+        guard g.state == .ended else { return }
+        let p = g.location(in: self)
+        if is3D {
+            onDoubleClick?(normalized(p))
+        } else {
+            // macOS の左クリックと同じ（その点を中心に拡大）
+            onClick?(normalized(p), [])
+            zoomInPlace(2, at: p)
+        }
     }
 
     @objc private func handleTwoFingerTap(_ g: UITapGestureRecognizer) {
