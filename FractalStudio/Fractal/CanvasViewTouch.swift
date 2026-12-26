@@ -275,13 +275,8 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
     @objc private func handleDoubleTap(_ g: UITapGestureRecognizer) {
         guard g.state == .ended else { return }
         let p = g.location(in: self)
-        if is3D {
-            onDoubleClick?(normalized(p))
-        } else {
-            // macOS の左クリックと同じ（その点を中心に拡大）
-            onClick?(normalized(p), [])
-            zoomInPlace(2, at: p)
-        }
+        onDoubleClick?(normalized(p))
+        if !is3D { zoomInPlace(2, at: p) }
     }
 
     @objc private func handleTwoFingerTap(_ g: UITapGestureRecognizer) {

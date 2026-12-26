@@ -477,19 +477,29 @@ final class FractalModel: ObservableObject {
         }
     }
 
-    /// ダブルクリック：高低差ではその地点を中心に 2 倍に拡大（計算し直す）
+    /// ダブルクリック・ダブルタップ：その点を 2 倍に拡大（計算し直す）
     func doubleClick(at point: CGPoint) {
-        guard mode == .relief else { return }
-        let s = 1.0 / 3.0     // 範囲選択の拡大は 選択幅×1.5 なので、1/3 で 2 倍
-        zoom(toNormalizedRect: CGRect(x: Double(point.x) - s / 2, y: Double(point.y) - s / 2, width: s, height: s))
+        switch mode {
+        case .plane, .buddha:
+            pushHistory()
+            zoom(at: point, factor: 0.5)
+        case .relief:
+            let s = 1.0 / 3.0     // 範囲選択の拡大は 選択幅×1.5 なので、1/3 で 2 倍
+            zoom(toNormalizedRect: CGRect(x: Double(point.x) - s / 2, y: Double(point.y) - s / 2, width: s, height: s))
+        case .space:
+            break
+        }
     }
 
+    /// 1 回のクリック。何も押していなければ何もしない
+    /// （平面で拡大していた頃は、ボタンを押し損ねたときに絵が拡大されてしまった）
     func click(at point: CGPoint, modifiers: ClickModifiers) {
         switch mode {
         case .plane, .buddha:
             if modifiers.contains(.option) { pickJulia(at: point); return }
+            guard modifiers.contains(.shift) else { return }
             pushHistory()
-            zoom(at: point, factor: modifiers.contains(.shift) ? 2.0 : 0.5)
+            zoom(at: point, factor: 2.0)
         case .relief:
             if modifiers.contains(.option), let d = reliefData,
                let hit = ReliefRenderer.pick(d, settings: relief, camera: reliefCamera, width: Int(viewPixelSize.width / 2),

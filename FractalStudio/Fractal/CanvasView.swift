@@ -223,8 +223,15 @@ final class CanvasNSView: NSView {
         guard let a = dragStart else { return }
         let dist = hypot(p.x - a.x, p.y - a.y)
         if dist < 4 {
-            if e.clickCount >= 2, let dc = onDoubleClick { dc(normalized(p)); return }
-            onClick?(normalized(p), e.modifierFlags)
+            // 平面では、⇧・⌥ を押しながらの速い連続クリックは 1 回ずつのクリックとして扱う。
+            // 続けて 4 回クリックしたら、ダブルクリック 2 回分（3 回目では拡大しない）
+            let special = !e.modifierFlags.isDisjoint(with: [.shift, .option])
+            let isDouble = is3D ? e.clickCount >= 2 : (e.clickCount % 2 == 0 && !special)
+            if isDouble {
+                onDoubleClick?(normalized(p))
+            } else {
+                onClick?(normalized(p), e.modifierFlags)
+            }
             return
         }
         if dragKind == .select {
