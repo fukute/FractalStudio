@@ -82,7 +82,21 @@ float erosion_fbm(const fc_noise *n, float x, float y, int oct, float gain);
 
 // ---------- 並列 ----------
 typedef void (*fc_index_fn)(void *ctx, int i);
+/// fc_stop_flag が立ったら、残りの番号は飛ばして戻る
 void fc_parallel_for(int n, fc_index_fn fn, void *ctx);
+
+// ---------- 中断 ----------
+// 自然物の描画では、時間のかかる処理（侵食・線や楕円の描画・並列の繰り返し）が
+// それぞれ自分で中断を確かめる。引数で渡し回らずに済むよう、描画を始めたスレッドごとに覚えておく
+// （プレビューと高解像度の書き出しが同時に動いても混ざらない）
+#ifdef __cplusplus
+#define FC_THREAD_LOCAL thread_local
+#else
+#define FC_THREAD_LOCAL _Thread_local
+#endif
+extern FC_THREAD_LOCAL const volatile int *fc_stop_flag;
+/// 中断を頼まれたか。頼まれたら結果は捨てられるので、途中の値のまま抜けてよい
+static inline int fc_stopped(void) { const volatile int *p = fc_stop_flag; return p && *p; }
 
 // ---------- キャンバス（sRGB の float, y=0 が上） ----------
 typedef struct { int w, h; float *px; } fc_canvas;

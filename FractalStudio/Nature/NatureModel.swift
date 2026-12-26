@@ -161,6 +161,7 @@ final class NatureModel: ObservableObject {
         lastPreviewMax = Self.previewMax(viewZoom)
         let v = values, pal = palette
         isRendering = true
+        status = T("計算中…")
         let start = Date()
         queue.async { [weak self] in
             let img = NatureRenderer.render(preset: p, values: v, palette: pal, width: w, height: h, token: tk)

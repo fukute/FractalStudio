@@ -17,6 +17,7 @@ static void erode(float *h, int W, int H, int drops, uint32_t seed, float streng
     fc_rng rng = rng_make(seed ^ 0xE40D);
     const float inertia = 0.05f, capF = 4.f, minCap = 0.01f, erodeR = 0.3f * strength, depR = 0.3f, evap = 0.02f, grav = 4.f;
     for (int d = 0; d < drops; d++) {
+        if ((d & 1023) == 0 && fc_stopped()) break;
         float px = rng_f(&rng) * (W - 2) + 0.5f, py = rng_f(&rng) * (H - 2) + 0.5f;
         float dx = 0, dy = 0, speed = 1, water = 1, sed = 0;
         for (int life = 0; life < 40; life++) {
@@ -73,7 +74,7 @@ static void thermal(float *h, int W, int H, int iters, float maxDiff, float rate
     // 8近傍。4近傍だと縦横方向にすじが出る
     const int ox[8] = {1, -1, 0, 0, 1, 1, -1, -1}, oy[8] = {0, 0, 1, -1, 1, -1, 1, -1};
     const float dl[8] = {1.f, 1.f, 1.f, 1.f, 1.41421f, 1.41421f, 1.41421f, 1.41421f};
-    for (int it = 0; it < iters; it++) {
+    for (int it = 0; it < iters && !fc_stopped(); it++) {
         memset(d, 0, sizeof(float) * (size_t)W * H);
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) {
@@ -154,7 +155,7 @@ static void erode_pipe(float *h, int W, int H, int iters, float strength, uint32
     const float Kc = 0.03f * strength;             // 運搬能力（大きいと地面を削り切って塔が残る）
     const float Ks = 0.5f, Kd = 0.5f;              // 溶かす・積もる速さ
     const float cell = 1.f / (float)H;             // 1セルの実寸（高さは 0..1 相当）
-    for (int it = 0; it < iters; it++) {
+    for (int it = 0; it < iters && !fc_stopped(); it++) {
         for (size_t k = 0; k < n; k++) w[k] += Kr * dt;
         // 流量
         for (int y = 0; y < H; y++)
@@ -589,7 +590,7 @@ int nature_terrain3d(const fc_nctx *c, uint32_t *out) {
     float glacialAmt = (float)P(c, "glacial", 0.0);
     if (landMode && glacialAmt > 0.001f && !CANCELLED(c)) {
         float gf = (float)P(c, "glacialScale", 2.5);
-        for (int j = 0; j < gh; j++)
+        for (int j = 0; j < gh && !fc_stopped(); j++)
             for (int i = 0; i < gw; i++) {
                 float x = (float)i / gh, z = (float)j / gh;
                 float rv = fabsf(fbm3(&nz, x * gf + 5.f, z * gf, 4.4f, 3, 0.55f));
@@ -602,7 +603,7 @@ int nature_terrain3d(const fc_nctx *c, uint32_t *out) {
     // 岩肌の細かな凹凸。侵食で平らになりすぎた面に質感を戻す
     float rough = (float)P(c, "roughness", 0.5);
     if (landMode && rough > 0.001f && !CANCELLED(c)) {
-        for (int j = 0; j < gh; j++)
+        for (int j = 0; j < gh && !fc_stopped(); j++)
             for (int i = 0; i < gw; i++) {
                 size_t k = (size_t)j * gw + i;
                 float x = (float)i / gh, z = (float)j / gh;
@@ -616,7 +617,7 @@ int nature_terrain3d(const fc_nctx *c, uint32_t *out) {
     float bScale = (float)P(c, "boulderSize", 1.0);
     if (landMode && boulders > 0.001f && !CANCELLED(c)) {
         float cs = 0.035f * bScale;
-        for (int j = 0; j < gh; j++)
+        for (int j = 0; j < gh && !fc_stopped(); j++)
             for (int i = 0; i < gw; i++) {
                 float x = (float)i / gh, z = (float)j / gh;
                 float r = 0;
@@ -637,7 +638,7 @@ int nature_terrain3d(const fc_nctx *c, uint32_t *out) {
         float *hb = (float *)malloc(sizeof(float) * n);
         if (hb) {
             memcpy(hb, h, sizeof(float) * n);
-            for (int j = 0; j < gh; j++)
+            for (int j = 0; j < gh && !fc_stopped(); j++)
                 for (int i = 0; i < gw; i++) {
                     size_t k = (size_t)j * gw + i;
                     float hv = hb[k];
@@ -699,7 +700,7 @@ int nature_terrain3d(const fc_nctx *c, uint32_t *out) {
     float sunLx = sinf(azr), sunLz = -cosf(azr);
     float elr = (float)(P(c, "sunElevation", 35.0) * M_PI / 180.0);
     float sunCos = cosf(elr), sunSin = sinf(elr);
-    for (int j = 0; j < gh; j++)
+    for (int j = 0; j < gh && !fc_stopped(); j++)
         for (int i = 0; i < gw; i++) {
             size_t k = (size_t)j * gw + i;
             float hv = h[k];

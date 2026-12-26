@@ -122,6 +122,7 @@ float erosion_fbm(const fc_noise *n, float x, float y, int oct, float gain) {
 }
 
 // ---------------- 並列 ----------------
+FC_THREAD_LOCAL const volatile int *fc_stop_flag = NULL;
 static int g_threads = 0;
 void fc_set_threads(int n) { g_threads = n; }
 
@@ -130,11 +131,13 @@ typedef struct {
     void *ctx;
     int n;
     volatile int next;
+    const volatile int *stop;
 } pf_state;
 
 static void *pf_worker(void *arg) {
     pf_state *s = (pf_state *)arg;
     for (;;) {
+        if (s->stop && *s->stop) break;
         int i = __atomic_fetch_add(&s->next, 1, __ATOMIC_RELAXED);
         if (i >= s->n) break;
         s->fn(s->ctx, i);
@@ -151,7 +154,7 @@ void fc_parallel_for(int n, fc_index_fn fn, void *ctx) {
     }
     if (t > 64) t = 64;
     if (t > n) t = n;
-    pf_state s = {fn, ctx, n, 0};
+    pf_state s = {fn, ctx, n, 0, fc_stop_flag};
     if (t <= 1) { pf_worker(&s); return; }
     pthread_t th[64];
     for (int i = 0; i < t - 1; i++) pthread_create(&th[i], NULL, pf_worker, &s);
@@ -188,6 +191,7 @@ void canvas_vgradient(fc_canvas *c, rgb top, rgb bottom, float gamma) {
 
 void draw_capsule(fc_canvas *c, float ax, float ay, float bx, float by, float ra, float rb,
                   rgb col, float alpha, float shade) {
+    if (fc_stopped()) return;
     float rmax = fmaxf(ra, rb);
     int x0 = (int)floorf(fminf(ax, bx) - rmax - 1), x1 = (int)ceilf(fmaxf(ax, bx) + rmax + 1);
     int y0 = (int)floorf(fminf(ay, by) - rmax - 1), y1 = (int)ceilf(fmaxf(ay, by) + rmax + 1);
@@ -222,6 +226,7 @@ void draw_capsule(fc_canvas *c, float ax, float ay, float bx, float by, float ra
 }
 
 void draw_ellipse(fc_canvas *c, float cx, float cy, float rx, float ry, float rot, rgb col, float alpha, float light) {
+    if (fc_stopped()) return;
     float rm = fmaxf(rx, ry) + 1.5f;
     int x0 = (int)floorf(cx - rm), x1 = (int)ceilf(cx + rm);
     int y0 = (int)floorf(cy - rm), y1 = (int)ceilf(cy + rm);
@@ -259,7 +264,7 @@ static int cmp_x(const void *a, const void *b) {
 }
 
 void fill_polygon(fc_canvas *c, const float *xy, int n, rgb col, float alpha, fc_shader_fn shader, void *sctx) {
-    if (n < 3) return;
+    if (n < 3 || fc_stopped()) return;
     float ymin = 1e30f, ymax = -1e30f, xmin = 1e30f, xmax = -1e30f;
     for (int i = 0; i < n; i++) {
         ymin = fminf(ymin, xy[2 * i + 1]); ymax = fmaxf(ymax, xy[2 * i + 1]);
@@ -362,7 +367,7 @@ static void box_v(const float *src, float *dst, int w, int h, int r) {
 
 void canvas_blur(fc_canvas *c, float radius) {
     int r = (int)(radius / 1.7f + 0.5f);
-    if (r < 1) return;
+    if (r < 1 || fc_stopped()) return;
     float *tmp = (float *)malloc(sizeof(float) * (size_t)c->w * c->h * 3);
     for (int i = 0; i < 3; i++) {
         box_h(c->px, tmp, c->w, c->h, r);

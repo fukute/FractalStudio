@@ -197,7 +197,7 @@ int nature_branching(const fc_nctx *c, uint32_t *out) {
             float coast = mode == 6 ? H * 0.72f : 1e9f;
             rgb land0 = PAL(c, mode == 6 ? 4 : 0), land1 = PAL(c, 1);
             float *seaMask = (float *)calloc((size_t)W * H, sizeof(float));
-            for (int y = 0; y < H; y++)
+            for (int y = 0; y < H && !fc_stopped(); y++)
                 for (int x = 0; x < W; x++) {
                     float u = x / unit * 3.f, v = y / unit * 3.f;
                     float e = 0.01f;

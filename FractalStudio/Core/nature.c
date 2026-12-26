@@ -26,6 +26,7 @@ int fc_nature_render(const char *engine, int mode, int nvals, const char *const 
         if (strcmp(engine, T[i].name) == 0) {
             // 1/f ゆらぎ：ノイズを使う種類（地形・雲・素材・惑星・星雲など）では粗さそのものをゆらがせる
             fc_g_fluct = c.f1 ? c.fluct : 0.f;
+            fc_stop_flag = cancel;
             int ok = T[i].fn(&c, out);
             fc_g_fluct = 0;
             if (ok && !CANCELLED(&c)) {
@@ -56,6 +57,7 @@ int fc_nature_render(const char *engine, int mode, int nvals, const char *const 
                     }
                 }
             }
+            fc_stop_flag = NULL;
             return ok;
         }
     return 0;
