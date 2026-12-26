@@ -5,9 +5,9 @@
 //  画面を組み立てる側のコードは共通のままでよい。
 //
 //  操作の割り当て
-//      1 本指でなぞる      平面：表示を動かす／立体：向きを変える
-//      2 本指でなぞる      立体のときに表示を動かす
-//      つまむ              拡大・縮小（指の間の点を中心に）
+//      1 本指でなぞる      平面：位置を動かす／高低差・立体：向きを変える
+//      2 本指でなぞる      位置を動かす（どの表示方式でも）
+//      つまむ              拡大・縮小（どの表示方式でも、指の間の点を中心に）
 //      軽くたたく          その点を中心に拡大（macOS の左クリックと同じ）
 //      2 本指でたたく      縮小
 //      長押し              macOS の option + クリック（ジュリア集合の c を拾うなど）
@@ -43,11 +43,13 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
     var onResize: ((CGSize) -> Void)?
     var onClick: ((CGPoint, ClickModifiers) -> Void)?
     var onDoubleClick: ((CGPoint) -> Void)?
-    var onScroll: ((CGPoint, Double) -> Void)?
+    /// 立体で 2 本指を置いたとき・つまんだとき
+    var onGrab: ((CGPoint) -> Void)?
+    var onDolly: ((Double) -> Void)?
     var onOrbit: ((CGFloat, CGFloat) -> Void)?
     var onPan: ((CGFloat, CGFloat) -> Void)?
-    /// なぞる・つまむを終えたとき。新しい中心（0〜1）と、表示範囲を何倍にするか
-    var onGestureEnd: ((CGPoint, Double) -> Void)?
+    /// なぞる・つまむを終えたとき
+    var onGestureEnd: ((TouchMove) -> Void)?
 
     private let imageLayer = CALayer()
     /// 操作中の動かし方（画面の座標。元の位置 → いまの位置）
@@ -57,6 +59,10 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
     private var lastPanPoint: CGPoint = .zero
     private var lastTouches = 0
     private var activeGestures = 0
+    /// 今回の操作で 2 本指を使ったか。片方の指を先に離しても、残りの指で向きが変わらないようにする
+    private var twoFingered = false
+    /// 指の間の点（画面の座標）。操作を終えたとき、ここにある絵の点を基準に反映する
+    private var grip = CGPoint.zero
     private var reported = CGSize.zero
 
     override init(frame: CGRect) {
@@ -150,10 +156,21 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
         CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: p.x * (1 - s), ty: p.y * (1 - s))
     }
 
+    /// いま出ている絵の動かし方（元の位置 → 画面の位置）
+    private var shown: CGAffineTransform {
+        let z = min(64, max(1.0 / 64, displayZoom))
+        return held.concatenating(live)
+            .concatenating(scaling(z, about: CGPoint(x: bounds.width / 2, y: bounds.height / 2)))
+    }
+
+    /// 画面の点 p に、動かす前はどこの点があったか（0〜1。画面の外にもなる）
+    private func source(of p: CGPoint, _ t: CGAffineTransform) -> CGPoint {
+        CGPoint(x: (p.x - t.tx) / t.a / max(bounds.width, 1), y: (p.y - t.ty) / t.d / max(bounds.height, 1))
+    }
+
     private func placeImage() {
         let c = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
-        let z = min(64, max(1.0 / 64, displayZoom))
-        let t = held.concatenating(live).concatenating(scaling(z, about: c))
+        let t = shown
         withoutAnimation {
             imageLayer.bounds = bounds
             imageLayer.position = c
@@ -163,17 +180,28 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    private func beginGesture() {
+        if activeGestures == 0 { twoFingered = false }
+        activeGestures += 1
+    }
+
+    /// 2 本指で触れている。立体では、最初に触れた点を基準として覚えてもらう
+    private func touchWithTwo(at p: CGPoint) {
+        grip = p
+        guard !twoFingered else { return }
+        twoFingered = true
+        if !pinchesImage { onGrab?(normalized(p)) }
+    }
+
     /// 指を離した。動かした分をまとめて反映してもらい、絵は届くまでそのまま見せる
     private func endGesture() {
         activeGestures = max(0, activeGestures - 1)
         guard activeGestures == 0, live != .identity else { return }
-        let s = live.a, c = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
-        // 画面の中心に来ている点が、元の絵のどこだったか
-        let center = CGPoint(x: (c.x - live.tx) / s / max(bounds.width, 1),
-                             y: (c.y - live.ty) / s / max(bounds.height, 1))
+        let move = TouchMove(from: source(of: grip, live), onImage: source(of: grip, shown),
+                             to: source(of: grip, .identity), fraction: 1 / Double(live.a))
         held = held.concatenating(live)
         live = .identity
-        onGestureEnd?(center, 1 / Double(s))
+        onGestureEnd?(move)
         placeImage()
     }
 
@@ -182,9 +210,10 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
         let p = g.location(in: self)
         switch g.state {
         case .began:
-            activeGestures += 1
+            beginGesture()
             lastPanPoint = p
             lastTouches = g.numberOfTouches
+            if lastTouches >= 2 { touchWithTwo(at: p) }
         case .changed:
             // 指の本数が変わると位置（指の間の点）が飛ぶので、そこは動いたことにしない
             if g.numberOfTouches != lastTouches {
@@ -194,14 +223,20 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
             }
             let dx = p.x - lastPanPoint.x, dy = p.y - lastPanPoint.y
             lastPanPoint = p
-            if !is3D {
+            if g.numberOfTouches >= 2 {
+                touchWithTwo(at: p)
+            } else if is3D {
+                // 向きは macOS 版と同じく「動いた点の数」をそのまま渡す
+                if !twoFingered { onOrbit?(dx, dy) }
+                return
+            } else {
+                grip = p
+            }
+            if pinchesImage {
                 live = live.concatenating(CGAffineTransform(translationX: dx, y: dy))
                 placeImage()
-            } else if g.numberOfTouches < 2 {
-                // 向きは macOS 版と同じく「動いた点の数」をそのまま渡す
-                onOrbit?(dx, dy)
             } else {
-                // 表示の移動は「画面の何割動いたか」で渡す
+                // 立体：「画面の何割動いたか」で渡す
                 onPan?(dx / max(bounds.width, 1), dy / max(bounds.height, 1))
             }
         case .ended, .cancelled, .failed:
@@ -214,20 +249,21 @@ final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
     @objc private func handlePinch(_ g: UIPinchGestureRecognizer) {
         switch g.state {
         case .began:
-            activeGestures += 1
+            beginGesture()
             fallthrough
         case .changed:
             let s = g.scale
-            guard s > 0, s.isFinite else { return }
+            // 片方の指を離したあとは、位置が残りの指のほうへ飛ぶので受け付けない
+            guard g.numberOfTouches >= 2, s > 0, s.isFinite else { return }
             g.scale = 1
+            let p = g.location(in: self)
+            touchWithTwo(at: p)
             if pinchesImage {
-                // 高低差は画面の中心、平面は指の間の点を中心に拡大する
-                let p = is3D ? CGPoint(x: bounds.width / 2, y: bounds.height / 2) : g.location(in: self)
                 let k = min(200, max(0.02, live.a * s)) / live.a
                 live = live.concatenating(scaling(k, about: p))
                 placeImage()
             } else {
-                onScroll?(normalized(g.location(in: self)), 1.0 / Double(s))
+                onDolly?(1.0 / Double(s))
             }
         case .ended, .cancelled, .failed:
             endGesture()
@@ -277,10 +313,11 @@ struct FractalCanvas: UIViewRepresentable {
         v.onResize = { m.viewResized($0) }
         v.onClick = { p, mods in m.click(at: p, modifiers: mods) }
         v.onDoubleClick = { m.doubleClick(at: $0) }
-        v.onScroll = { p, f in m.zoom(at: p, factor: f) }
+        v.onGrab = { m.grab(at: $0) }
+        v.onDolly = { m.dolly($0) }
         v.onOrbit = { dx, dy in m.orbit(dx: dx, dy: dy) }
         v.onPan = { dx, dy in m.pan(dx: dx, dy: dy) }
-        v.onGestureEnd = { c, f in m.applyGesture(center: c, fraction: f) }
+        v.onGestureEnd = { m.applyGesture($0) }
         return v
     }
 

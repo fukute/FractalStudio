@@ -5,6 +5,18 @@ import AppKit
 import UniformTypeIdentifiers
 import simd
 
+/// なぞる・つまむ操作 1 回分の結果。位置はどれも 0〜1（左上が原点）
+struct TouchMove {
+    /// 指の下にあった点。いまの表示範囲で見た位置
+    var from: CGPoint
+    /// 同じ点の、画面に出ている絵の上での位置。前の操作の絵がまだ届いていないときは from と違う
+    var onImage: CGPoint
+    /// 指を離した位置
+    var to: CGPoint
+    /// 表示範囲を何倍にするか（0.5 で 2 倍に拡大）
+    var fraction: Double
+}
+
 /// 2D（数式）／高低差／3D フラクタル画面の状態とレンダリング制御
 final class FractalModel: ObservableObject {
     // MARK: 設定
@@ -88,7 +100,9 @@ final class FractalModel: ObservableObject {
     private var finished: [FractalDimensionMode: (inputs: RenderInputs, image: CGImage, method: String, status: String)] = [:]
     /// いま画面に出ている絵を描いた表示方式
     private var imageMode: FractalDimensionMode = .plane
-    private var lastDepth: (values: [Float], w: Int, h: Int)?
+    private var lastDepth: (values: [Float], w: Int, h: Int, camera: Camera3D)?
+    /// 立体で 2 本指でつかんでいる点
+    private var grabbed: SIMD3<Double>?
     private var token: CancelToken?
     private var exportToken: CancelToken?
     private var renderScheduled = false
@@ -518,22 +532,74 @@ final class FractalModel: ObservableObject {
             panCamera(&reliefCamera, dx: dx, dy: dy)
         case .space:
             beginInteraction()
-            panCamera(&camera, dx: dx, dy: dy)
+            panCamera(&camera, dx: dx, dy: dy, at: grabbed)
         }
     }
 
     /// 指でなぞった・つまんだ結果をまとめて反映する（指を離したときに 1 回だけ呼ぶ）。
-    /// center は新しく中心にする点（0〜1）、fraction は表示範囲を何倍にするか（0.5 で 2 倍に拡大）
-    func applyGesture(center: CGPoint, fraction: Double) {
-        guard fraction > 0, fraction.isFinite, mode != .space else { return }
+    /// 指の下にあった点が、指を離した所に来るようにする
+    func applyGesture(_ g: TouchMove) {
+        guard g.fraction > 0, g.fraction.isFinite, mode != .space else { return }
         pushHistory()
-        let o = mode == .relief ? (dx: 0.0, dy: 0.0) : offsetAt(center)
-        region = shifted(region, dx: o.dx, dy: o.dy, scale: region.scale * fraction)
+        if mode == .relief {
+            region = reliefRegion(after: g)
+        } else {
+            let a = offsetAt(g.from), b = offsetAt(g.to)
+            region = shifted(region, dx: a.dx - b.dx * g.fraction, dy: a.dy - b.dy * g.fraction, scale: region.scale * g.fraction)
+        }
     }
 
-    private func panCamera(_ cam: inout Camera3D, dx: CGFloat, dy: CGFloat) {
+    /// 高低差で指を動かしたあとの表示範囲。
+    /// 指の下の地形の点を求め、その点が離した所（同じ高さの水平面の上）に来るように範囲をずらす
+    private func reliefRegion(after g: TouchMove) -> Region2D {
+        let scale = region.scale * g.fraction
+        let W = max(1, viewPixelSize.width), H = max(1, viewPixelSize.height)
+        guard let d = reliefData else { return shifted(region, dx: 0, dy: 0, scale: scale) }
+        let cam = reliefCamera, eye = cam.position, half = Double(d.gw) / Double(d.gh)
+        /// 画面の点の先にある、高さ y の水平面の点。地形の外は縁に寄せる
+        func onLevel(_ p: CGPoint, _ y: Double) -> SIMD3<Double>? {
+            let v = cam.rayDirection(u: Double(p.x), v: Double(p.y), aspect: Double(W / H))
+            guard abs(v.y) > 1e-4 else { return nil }
+            let t = (y - eye.y) / v.y
+            guard t > 0 else { return nil }
+            let q = eye + v * t
+            return SIMD3(max(-half, min(half, q.x)), y, max(-1, min(1, q.z)))
+        }
+        // 前の操作の絵がまだ届いていないときは、いま出ている絵（＝前の地形）の上の位置で探す
+        let seen = d.region == region ? g.from : g.onImage
+        let hit = ReliefRenderer.pick(d, settings: relief, camera: cam, width: Int(W / 2), height: Int(H / 2),
+                                      u: Double(seen.x), v: Double(seen.y)) ?? onLevel(seen, 0)
+        guard let a = hit, let b = onLevel(g.to, a.y) else { return shifted(region, dx: 0, dy: 0, scale: scale) }
+        let oa = ReliefRenderer.worldToComplexOffset(d, x: a.x, z: a.z)
+        let ob = ReliefRenderer.worldToComplexOffset(d, x: b.x, z: b.z)
+        let k = scale / d.region.scale
+        return shifted(d.region, dx: oa.dx - ob.dx * k, dy: oa.dy - ob.dy * k, scale: scale)
+    }
+
+    /// 立体で 2 本指を置いた。その点（物の表面。背景なら注視点と同じ奥行き）を、離すまで基準にする
+    func grab(at point: CGPoint) {
+        guard mode == .space else { return }
+        if let hit = hitPoint(at: point) { grabbed = hit; return }
+        let v = camera.rayDirection(u: Double(point.x), v: Double(point.y), aspect: 1 / aspectHW)
+        grabbed = camera.position + v * (camera.distance / max(1e-3, simd_dot(v, camera.basis().fwd)))
+    }
+
+    /// 立体でつまんだ。向きを変えずに、つかんだ点へ近づく・離れる（その点は画面の同じ所に留まる）
+    func dolly(_ factor: Double) {
+        guard mode == .space, factor > 0, factor.isFinite else { return }
+        beginInteraction()
+        let f = max(factor, 1e-6 / camera.distance)
+        var c = camera
+        if let a = grabbed { c.target = a + (c.target - a) * f }
+        c.distance *= f
+        camera = c
+    }
+
+    private func panCamera(_ cam: inout Camera3D, dx: CGFloat, dy: CGFloat, at grabbed: SIMD3<Double>? = nil) {
         let b = cam.basis()
-        let k = cam.distance * tan(cam.fov * .pi / 360) * 2
+        // つかんだ点があれば、その奥行きで指に付いてくる速さにする
+        let depth = grabbed.map { max(1e-9, simd_dot($0 - b.pos, b.fwd)) } ?? cam.distance
+        let k = depth * tan(cam.fov * .pi / 360) * 2
         cam.target = cam.target - b.right * (Double(dx) * k / aspectHW) + b.up * (Double(dy) * k)
     }
 
@@ -579,6 +645,7 @@ final class FractalModel: ObservableObject {
 
     private func hitPoint(at n: CGPoint) -> SIMD3<Double>? {
         guard let d = lastDepth else { return nil }
+        let camera = d.camera            // 奥行きは、その絵を描いたときのカメラで測ったもの
         let aspect = Double(d.w) / Double(d.h)
         let cx = Int(Double(n.x) * Double(d.w)), cy = Int(Double(n.y) * Double(d.h))
         var best: (t: Double, ox: Int, oy: Int)? = nil
@@ -1092,7 +1159,9 @@ final class FractalModel: ObservableObject {
             let pp = Renderer3D.makeParams(camera: cam, settings: s, width: pw, height: ph, aa: 1)
             let pre = Renderer3D.shared.render(params: pp, gradient: grad, width: pw, height: ph, token: tk)
             DispatchQueue.main.async {
-                guard let self, self.quickDone(tk, pre?.image, showNow: true), dragging else { return }
+                guard let self else { return }
+                if let pre, self.isCurrent(tk) { self.lastDepth = (pre.depth, pre.width, pre.height, cam) }
+                guard self.quickDone(tk, pre?.image, showNow: true), dragging else { return }
                 self.isRendering = false            // 動かしている間は下絵だけ。止まったら仕上げる
             }
             if dragging || tk.isCancelled { return }
@@ -1102,7 +1171,7 @@ final class FractalModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, self.isCurrent(tk) else { return }
                 self.image = out.image
-                self.lastDepth = (out.depth, out.width, out.height)
+                self.lastDepth = (out.depth, out.width, out.height, cam)
                 self.isRendering = false
                 self.methodText = T("GPU レイマーチング")
                 self.statusText = String(format: T("%d×%d  %.2f秒"), w, h, el)
