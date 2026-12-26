@@ -259,8 +259,9 @@ private struct FormulaSection: View {
                             .font(.caption2)
                     }
                     if let v = FractalGPU.shared.speed {
-                        Text(String(format: T("この端末での速さ（同じ絵）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。速いほうを自動で使います。"),
-                                    v.gpu * 1000, v.cpuShallow * 1000, v.cpuDeep * 1000))
+                        Text(String(format: T("この端末での速さ（100万画素の見込み）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。画素数と拡大率に応じて、速いほうを自動で使います。"),
+                                    v.gpuTime(1_000_000) * 1000, v.cpuTime(1_000_000, deep: false) * 1000,
+                                    v.cpuTime(1_000_000, deep: true) * 1000))
                             .font(.caption2).foregroundColor(.secondary)
                     }
                     if !model.gpuCompareNote.isEmpty {

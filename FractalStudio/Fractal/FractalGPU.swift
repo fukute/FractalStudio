@@ -28,15 +28,21 @@ final class FractalGPU {
 
     // MARK: - GPU と CPU のどちらに任せるか
 
-    /// この端末で同じ絵を計算したときの秒数
+    /// この端末で同じ景色を計算したときの速さ（秒）。
+    /// GPU は「1 回ごとの手間」と「画素あたりの計算」に分けて見積もる。速い GPU では、
+    /// 小さな絵だと手間のほうが大きく、そのまま比べると大きな絵でも遅いと誤解してしまう
     struct Speed {
-        var gpu = 0.0
+        var gpuFixed = 0.0
+        var gpuPerPixel = 0.0
         /// CPU の倍精度（浅い拡大で使う。とても速い）
         var cpuShallow = 0.0
         /// CPU の摂動法（深い拡大で使う）
         var cpuDeep = 0.0
+
+        func gpuTime(_ pixels: Int) -> Double { gpuFixed + gpuPerPixel * Double(pixels) }
+        func cpuTime(_ pixels: Int, deep: Bool) -> Double { (deep ? cpuDeep : cpuShallow) * Double(pixels) }
         /// GPU に任せるか。同じくらいなら GPU（計算中も CPU が空くので操作が軽い）
-        func prefersGPU(deep: Bool) -> Bool { gpu < 1.5 * (deep ? cpuDeep : cpuShallow) }
+        func prefersGPU(deep: Bool, pixels: Int) -> Bool { gpuTime(pixels) < 1.2 * cpuTime(pixels, deep: deep) }
     }
 
     private let speedLock = NSLock()
@@ -56,35 +62,48 @@ final class FractalGPU {
         var s = Settings2D()
         guard let f = FormulaEngine.compiled(s, error: &err) else { return }
         let r = Region2D(-0.6, 0, 3.6)
-        func best(_ gpu: Bool, _ precision: PrecisionMode, enough: Double = .infinity) -> Double? {
+        /// w×h の絵を tries 回計算して、いちばん短い秒数
+        func best(_ gpu: Bool, _ precision: PrecisionMode, _ w: Int, _ h: Int, tries: Int) -> Double? {
             s.useGPU = gpu
             s.precision = precision
             var t = Double.infinity
-            for _ in 0..<3 {
+            for _ in 0..<tries {
                 let t0 = Date()
-                guard let m = FormulaEngine.compute(f, settings: s, region: r, baseScale: 3.6, width: 256, height: 192, token: nil),
+                guard let m = FormulaEngine.compute(f, settings: s, region: r, baseScale: 3.6, width: w, height: h, token: nil),
                       m.gpu == gpu else { return nil }
                 t = min(t, Date().timeIntervalSince(t0))
-                if t > enough { break }         // 勝負がついている。遅い GPU で待たせない
+                if t > 0.1 { break }            // 遅い端末で待たせない
             }
             return t
         }
-        guard let a = best(false, .double), let b = best(false, .perturbation),
-              let g = best(true, .auto, enough: 4 * max(a, b)) else { return }
+        let w = 256, h = 192, n = Double(w * h)
+        guard let a = best(false, .double, w, h, tries: 2), let b = best(false, .perturbation, w, h, tries: 2),
+              let g = best(true, .auto, w, h, tries: 2) else { return }
+        var v = Speed(gpuFixed: 0, gpuPerPixel: g / n, cpuShallow: a / n, cpuDeep: b / n)
+        // 大差で負けていなければ、もっと大きな絵（GPU で 0.08 秒ほど）でも測り、手間と計算を分ける
+        if g < 8 * max(a, b) {
+            let k = min(4, max(1.5, (0.08 / g).squareRoot()))
+            let w2 = Int(Double(w) * k), h2 = Int(Double(h) * k), n2 = Double(w2 * h2)
+            if let g2 = best(true, .auto, w2, h2, tries: 2) {
+                // 小さいほうが不自然に遅く出たときのために、傾きは大きいほうの半分を下限にする
+                v.gpuPerPixel = max((g2 - g) / (n2 - n), 0.5 * g2 / n2)
+                v.gpuFixed = max(0, g2 - v.gpuPerPixel * n2)
+            }
+        }
         speedLock.lock()
-        measured = Speed(gpu: g, cpuShallow: a, cpuDeep: b)
+        measured = v
         speedLock.unlock()
     }
 
     /// この条件で GPU を使うか
-    func shouldUse(_ s: Settings2D, region: Region2D, width: Int) -> Bool {
+    func shouldUse(_ s: Settings2D, region: Region2D, width: Int, height: Int) -> Bool {
         guard s.useGPU, isAvailable else { return false }
         if s.gpu == true { return true }                     // 使う人が自分でオンにした
         // CPU が倍精度で計算できる浅さか（C 側 fc_job_create の判定と同じ）
         let mag = max(1, abs(region.cxDouble), abs(region.cyDouble))
         let deep = region.scale / Double(max(1, width)) <= mag * 4e-14
         // まだ測っていないうちは、CPU が苦手な深い拡大だけ GPU に任せる
-        return speed?.prefersGPU(deep: deep) ?? deep
+        return speed?.prefersGPU(deep: deep, pixels: width * height) ?? deep
     }
 
     /// GPU カーネルに渡す定数。Metal 側の struct PP と並び順・型を一致させること

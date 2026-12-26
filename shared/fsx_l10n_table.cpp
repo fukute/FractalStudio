@@ -67,7 +67,7 @@ const Entry kEntries[] = {
     {"このアプリについて", "About"},
     {"この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）", "The GPU could not be used here, so this was computed on the CPU (the GPU applies only to perturbation, z^p + c formulas, and colouring without orbit statistics)"},
     {"この環境では GPU 計算を使えません（%s）", "GPU computation is unavailable in this environment (%s)"},
-    {"この端末での速さ（同じ絵）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。速いほうを自動で使います。", "Speed on this device (same image): GPU %.0f ms / CPU %.0f ms (%.0f ms at deep zoom). The faster one is used automatically."},
+    {"この端末での速さ（100万画素の見込み）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。画素数と拡大率に応じて、速いほうを自動で使います。", "Speed on this device (estimate for 1 million pixels): GPU %.0f ms / CPU %.0f ms (%.0f ms at deep zoom). The faster one is chosen automatically from the pixel count and zoom depth."},
     {"ざらつきの抑制", "Grain reduction"},
     {"すばるの反射星雲", "Pleiades reflection nebula"},
     {"すべて", "All"},
