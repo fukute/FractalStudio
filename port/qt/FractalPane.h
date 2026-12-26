@@ -36,6 +36,8 @@ public slots:
     void savePNG();
     void saveHighRes();
     void resetView();
+    /// 中心座標と倍率（全桁）。コピー用
+    QString regionText() const;
     void scheduleRender();
 
 signals:
@@ -59,6 +61,7 @@ private:
     void pushToWorker(int w, int h);
     void syncUIFromState();
     void updateRegionLabels();
+    void setStatus(const QString &s);
     void applyPreset(int i);
     void applyGradient(int i);
     void updateMethodVisibility();
@@ -68,9 +71,7 @@ private:
 
     ImageView *view_ = nullptr;
     class DrawerLayout *drawer_ = nullptr;
-    QLabel *statusLabel_ = nullptr;
-    QLabel *regionLabel_ = nullptr;
-    QLabel *methodLabel_ = nullptr;
+    class InfoOverlay *info_ = nullptr;
     QLabel *methodHelp_ = nullptr;
     GradientBar *gradBar_ = nullptr;
 

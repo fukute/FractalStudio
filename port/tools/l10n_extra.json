@@ -70,5 +70,8 @@
 
   "中心 %s, %s ／ 倍率 %.4g 倍": "Centre %s, %s / %.4g×",
   "%s / %d桁": "%s / %d digits",
+  "設定パネルの表示・非表示": "Show or hide the settings panel",
+  "情報の表示・非表示": "Show or hide the info",
+  "中心座標をコピー": "Copy centre coordinates",
   "%s ／ 倍率 %.4g 倍 ／ %s": "%s / %.4g× / %s"
 }

@@ -75,6 +75,10 @@ final class FractalModel: ObservableObject {
     /// 書き出し中のコマ（画面に出して進み具合を目で見る）
     @Published var exportPreview: CGImage?
     @Published var exportProgress: Double?
+    /// 描画の進み具合（0〜1）。分かるのはブッダブロだけ
+    @Published private var renderProgress: Double?
+    /// 画面に出す進み具合。書き出し中はそちらを優先する
+    var progress: Double? { exportProgress ?? (isRendering ? renderProgress : nil) }
     @Published var stillSize: ExportSize = .fhd
     let metalAvailable = Renderer3D.hasDevice
 
@@ -895,6 +899,7 @@ final class FractalModel: ObservableObject {
         token = tk
         let (w, h) = displaySize
         isRendering = true
+        renderProgress = nil
         quickBusy = mode != .buddha
         quickStart = Date()
         let start = Date()
@@ -949,26 +954,38 @@ final class FractalModel: ObservableObject {
         buddhaSession = sess
         let target = Int64(bs.targetMillions * 1_000_000)
         methodText = sess.methodName
+        statusText = T("計算中…")
+        renderProgress = 0
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var batch: Int64 = 200_000
-            var lastShow = Date.distantPast
+            var lastShow = Date.distantPast, imageCost = 0.0
             while sess.samples < target && !tk.isCancelled {
+                let t0 = Date()
                 sess.run(min(batch, target - sess.samples), token: tk)
                 if tk.isCancelled { break }
-                batch = min(batch * 2, 8_000_000)
-                // 表示は 0.4 秒おき程度
-                if Date().timeIntervalSince(lastShow) > 0.4 || sess.samples >= target {
-                    lastShow = Date()
+                // 1 回分が 0.3 秒ほどになるように調整する。まとめすぎると、
+                // 遅い端末で絵も進み具合も長いこと動かなくなる
+                let pace = 0.3 / max(1e-3, Date().timeIntervalSince(t0))
+                batch = min(8_000_000, max(50_000, Int64(Double(batch) * min(2, pace))))
+                // 絵は 0.4 秒おき程度。絵づくりが重い端末では、計算の時間を食わないように間を空ける
+                var img: CGImage?
+                if Date().timeIntervalSince(lastShow) > max(0.4, imageCost * 12) || sess.samples >= target {
                     let look = DispatchQueue.main.sync { self?.buddha ?? bs }
                     let lut = DispatchQueue.main.sync { self?.gradient.lut(1024) ?? [] }
-                    let img = sess.image(look: look, lut: lut)
-                    let n = sess.samples
-                    DispatchQueue.main.async {
-                        guard let self, self.isCurrent(tk) else { return }
-                        self.image = img
-                        self.statusText = String(format: T("標本 %.1f / %.0f 百万  %.1f秒"), Double(n) / 1e6, Double(target) / 1e6,
-                                                 Date().timeIntervalSince(start))
-                    }
+                    let t1 = Date()
+                    img = sess.image(look: look, lut: lut)
+                    lastShow = Date()
+                    imageCost = lastShow.timeIntervalSince(t1)
+                }
+                // 進み具合は毎回知らせる
+                let n = sess.samples
+                DispatchQueue.main.async {
+                    guard let self, self.isCurrent(tk) else { return }
+                    if let img { self.image = img }
+                    let el = Date().timeIntervalSince(start), done = min(1, Double(n) / Double(max(1, target)))
+                    self.renderProgress = done
+                    self.statusText = String(format: T("標本 %.1f / %.0f 百万  %.1f秒"), Double(n) / 1e6, Double(target) / 1e6, el)
+                        + (done < 1 && el > 1 ? String(format: T("（残り約 %@）"), Self.timeText(el / done * (1 - done))) : "")
                 }
             }
             DispatchQueue.main.async {

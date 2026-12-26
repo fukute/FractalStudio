@@ -6,7 +6,8 @@ struct FractalView: View {
     @ObservedObject private var l10n = L10n.shared
 
     @State private var showPanel = true
-    @State private var infoExpanded = false
+    /// 情報を出しておくか。-1 はまだ選んでいない（広い画面では出し、狭い画面では隠しておく）
+    @AppStorage("showsCanvasInfo") private var infoChoice = -1
 
     var body: some View {
         PanelLayout(panelWidth: 372, contentMinWidth: 420, isOpen: $showPanel) { _ in
@@ -71,34 +72,44 @@ struct FractalView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                VStack(alignment: .leading, spacing: 6) {
-                    PanelToggleButton(isOpen: $showPanel)
-                    CanvasInfoOverlay(lines: infoLines,
-                                      compactSummary: compactSummary,
-                                      expanded: $infoExpanded,
-                                      compact: !wide)
-                }
-                .padding(8)
+                PanelToggleButton(isOpen: $showPanel).padding(8)
             }
             .overlay(alignment: .topTrailing) {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .opacity(model.isRendering ? 1 : 0)
-                    Button {
-                        model.undoView()
-                    } label: {
-                        canvasLabel(T("戻る"), "arrow.uturn.backward", wide: wide)
+                let showsInfo = infoIsOpen(wide: wide)
+                VStack(alignment: .trailing, spacing: 6) {
+                    HStack(spacing: 6) {
+                        // 情報を隠していても、進み具合だけは見えるようにする
+                        if let p = model.progress, !showsInfo.wrappedValue {
+                            Text(percentText(p))
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(Color.black.opacity(0.55))
+                                .cornerRadius(5)
+                        }
+                        ProgressView()
+                            .controlSize(.small)
+                            .opacity(model.isRendering ? 1 : 0)
+                        Button {
+                            model.undoView()
+                        } label: {
+                            canvasLabel(T("戻る"), "arrow.uturn.backward", wide: wide)
+                        }
+                        .disabled(!model.canUndo)
+                        .keyboardShortcut("z", modifiers: .command)
+                        .help(T("直前の拡大・移動を取り消します（⌘Z）"))
+                        Button {
+                            ui.showLibrary = true
+                        } label: {
+                            canvasLabel(T("ライブラリ"), "star", wide: wide)
+                        }
+                        .help(T("お気に入りの保存と呼び出し（⌘L）"))
+                        InfoToggleButton(isOpen: showsInfo)
                     }
-                    .disabled(!model.canUndo)
-                    .keyboardShortcut("z", modifiers: .command)
-                    .help(T("直前の拡大・移動を取り消します（⌘Z）"))
-                    Button {
-                        ui.showLibrary = true
-                    } label: {
-                        canvasLabel(T("ライブラリ"), "star", wide: wide)
+                    if showsInfo.wrappedValue {
+                        CanvasInfoOverlay(lines: infoLines, status: model.statusText, isBusy: model.isRendering,
+                                          progress: model.progress, compact: !wide)
                     }
-                    .help(T("お気に入りの保存と呼び出し（⌘L）"))
                 }
                 .padding(8)
             }
@@ -129,19 +140,11 @@ struct FractalView: View {
             out.append(.init(text: T("計算方式: ") + model.methodText, color: .cyan))
         }
         out.append(.init(text: helpText, color: .white.opacity(0.75)))
-        if !model.statusText.isEmpty {
-            out.append(.init(text: model.statusText, color: .yellow))
-        }
         return out
     }
 
-    /// たたんだときの 1 行。倍率と計算方式だけ出す
-    private var compactSummary: String {
-        let zoom = model.coordinateText
-            .split(separator: "\n")
-            .first(where: { $0.contains(Character("×")) })
-            .map(String.init)
-        return zoom ?? (model.methodText.isEmpty ? model.statusText : model.methodText)
+    private func infoIsOpen(wide: Bool) -> Binding<Bool> {
+        Binding(get: { infoChoice < 0 ? wide : infoChoice == 1 }, set: { infoChoice = $0 ? 1 : 0 })
     }
 
     private var helpText: String {

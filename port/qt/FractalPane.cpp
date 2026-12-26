@@ -15,6 +15,7 @@
 
 #include "DrawerLayout.h"
 #include "GradientBar.h"
+#include "InfoOverlay.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
 
@@ -35,22 +36,8 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
     lv->setSpacing(2);
     lv->addWidget(view_, 1);
 
-    auto *infoRow = new QHBoxLayout;
-    statusLabel_ = new QLabel(left);
-    regionLabel_ = new QLabel(left);
-    methodLabel_ = new QLabel(left);
-    regionLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    for (QLabel *l : {statusLabel_, regionLabel_, methodLabel_}) {
-        QFont f = l->font();
-        f.setPointSizeF(f.pointSizeF() - 0.5);
-        l->setFont(f);
-        // 細い画面では切れてよい。窓の最小幅をここで決めさせない
-        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    }
-    infoRow->addWidget(regionLabel_, 1);
-    infoRow->addWidget(methodLabel_);
-    infoRow->addWidget(statusLabel_);
-    lv->addLayout(infoRow);
+    // 座標・計算方式・状態は絵の右上に重ね、▼ で出し入れする
+    info_ = new InfoOverlay(view_);
 
     // 設定は左。広い窓では並べて置き、狭い窓では絵の上に引き出す
     drawer_ = new DrawerLayout(buildPanel(), left, 380, 420, this);
@@ -115,6 +102,7 @@ QWidget *FractalPane::buildPanel() {
 /// 並べて置くか、引き出しにするか
 void FractalPane::setCompact(bool on) {
     if (drawer_) drawer_->setCompact(on);
+    if (info_) info_->setCompact(on);
 }
 
 QWidget *FractalPane::buildFormulaGroup() {
@@ -658,11 +646,20 @@ static std::string trimZeros(const std::string &v) {
     return end == 0 ? "0" : v.substr(0, end);
 }
 
+static QString regionLine(const std::string &cx, const std::string &cy, double mag) {
+    std::string s = fsx::TF("中心 %s, %s ／ 倍率 %.4g 倍", cx.c_str(), cy.c_str(), mag);
+    return QString::fromUtf8(s.c_str());
+}
+
+QString FractalPane::regionText() const {
+    return regionLine(trimZeros(region_.cx), trimZeros(region_.cy),
+                      baseRegion_.scale / std::max(1e-300, region_.scale));
+}
+
+/// 絵の上には先頭の 23 文字だけ出す（深い拡大では数百桁になるため。macOS 版と同じ）
 void FractalPane::updateRegionLabels() {
-    double mag = baseRegion_.scale / std::max(1e-300, region_.scale);
-    std::string s = fsx::TF("中心 %s, %s ／ 倍率 %.4g 倍",
-                            trimZeros(region_.cx).c_str(), trimZeros(region_.cy).c_str(), mag);
-    regionLabel_->setText(QString::fromUtf8(s.c_str()));
+    info_->setRegion(regionLine(trimZeros(region_.cx).substr(0, 23), trimZeros(region_.cy).substr(0, 23),
+                                baseRegion_.scale / std::max(1e-300, region_.scale)));
 }
 
 // ======================================================================
@@ -722,7 +719,7 @@ void FractalPane::pushToWorker(int w, int h) {
     r.serial = ++serial_;
     r.token = token_;
 
-    emit statusChanged(TQ("計算中…"));
+    setStatus(TQ("計算中…"));
     FractalWorker *worker = worker_;
     QMetaObject::invokeMethod(worker, [worker, r] { worker->run(r); }, Qt::QueuedConnection);
 }
@@ -731,15 +728,19 @@ void FractalPane::onProduced(quint64 serial, QImage image, QString status, int m
     if (serial < shown_) return;
     shown_ = serial;
     view_->setImage(image);
-    statusLabel_->setText(status);
     std::string m = fsx::TF("%s / %d桁", fsx::T(fsx::methodName(method)), digits);
-    methodLabel_->setText(QString::fromUtf8(m.c_str()));
-    emit statusChanged(status);
+    info_->setMethod(QString::fromUtf8(m.c_str()));
+    setStatus(status);
+}
+
+/// 状態の文を、絵の上の情報と窓の下の両方に出す
+void FractalPane::setStatus(const QString &s) {
+    info_->setStatus(s);
+    emit statusChanged(s);
 }
 
 void FractalPane::onFailed(quint64, QString message) {
-    statusLabel_->setText(message);
-    emit statusChanged(message);
+    setStatus(message);
 }
 
 // ======================================================================
@@ -818,7 +819,7 @@ void FractalPane::saveHighRes() {
     if (path.isEmpty()) return;
 
     std::string s = fsx::TF("高解像度で生成中… %d×%d", w, h);
-    statusLabel_->setText(QString::fromUtf8(s.c_str()));
+    setStatus(QString::fromUtf8(s.c_str()));
     QApplication::setOverrideCursor(Qt::WaitCursor);
     QApplication::processEvents();
 
@@ -841,11 +842,11 @@ void FractalPane::saveHighRes() {
     QApplication::restoreOverrideCursor();
 
     if (out.isNull() || !out.save(path, "PNG")) {
-        statusLabel_->setText(TQ("保存に失敗しました"));
+        setStatus(TQ("保存に失敗しました"));
         return;
     }
     std::string ok = fsx::TF("保存しました: %s", QFileInfo(path).fileName().toUtf8().constData());
-    statusLabel_->setText(QString::fromUtf8(ok.c_str()));
+    setStatus(QString::fromUtf8(ok.c_str()));
 }
 
 // ======================================================================

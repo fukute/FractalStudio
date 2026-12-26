@@ -98,12 +98,36 @@ struct PanelToggleButton: View {
     }
 }
 
-/// 絵の上に重ねる情報。狭いときは 1 行にたたみ、触ると開く
+/// 情報（座標・計算方式・進み具合など）を出し入れする小さな三角。絵の右上に置く
+struct InfoToggleButton: View {
+    @Binding var isOpen: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.15)) { isOpen.toggle() }
+        } label: {
+            Image(systemName: isOpen ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill")
+                .font(.system(size: 11))
+                .frame(width: 30, height: 30)
+                .background(Color.black.opacity(0.55))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .foregroundColor(.white)
+        }
+        .buttonStyle(.borderless)
+        .keyboardShortcut("i", modifiers: .command)
+        .help(T("情報の表示・非表示（⌘I）"))
+    }
+}
+
+/// 絵の上に重ねる情報。いちばん上に進み具合、その下に座標などを並べる
 struct CanvasInfoOverlay: View {
     let lines: [InfoLine]
-    let compactSummary: String
-    @Binding var expanded: Bool
-    /// 窓が狭いかどうか（狭いときだけたたむ）
+    /// 状態の文（標本の数、かかった時間、保存の結果など）
+    let status: String
+    let isBusy: Bool
+    /// 進み具合（0〜1）。分からないときは nil
+    let progress: Double?
+    /// 窓が狭いかどうか（狭いときは幅を抑える）
     let compact: Bool
 
     struct InfoLine: Identifiable {
@@ -113,31 +137,35 @@ struct CanvasInfoOverlay: View {
     }
 
     var body: some View {
-        Group {
-            if compact && !expanded {
-                Text(compactSummary)
-                    .lineLimit(1)
-            } else {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(lines) { l in
-                        Text(l.text).foregroundColor(l.color)
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            if let p = progress {
+                HStack(spacing: 8) {
+                    ProgressView(value: min(1, max(0, p)))
+                        .progressViewStyle(.linear)
+                        .tint(.yellow)
+                    Text(percentText(p))
                 }
+            } else if isBusy, status != T("計算中…") {
+                Text(T("計算中…"))
+            }
+            if !status.isEmpty {
+                Text(status).foregroundColor(.yellow)
+            }
+            ForEach(lines) { l in
+                Text(l.text).foregroundColor(l.color)
             }
         }
         .font(.system(size: compact ? 10 : 11, design: .monospaced))
         .foregroundColor(.white)
-        .lineLimit(compact ? nil : 3)
-        .frame(maxWidth: compact ? (expanded ? 260 : nil) : 560, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: compact ? 300 : 480, alignment: .leading)
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
         .background(Color.black.opacity(0.55))
         .cornerRadius(6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if compact { withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() } }
-        }
-        // たたんでいるときは触って開けるようにし、開いているときは絵の操作を邪魔しない
-        .allowsHitTesting(compact)
+        // 情報の上からでも絵を動かせるように、触っても素通しにする
+        .allowsHitTesting(false)
     }
 }
+
+func percentText(_ p: Double) -> String { String(format: "%d%%", Int(min(1, max(0, p)) * 100)) }

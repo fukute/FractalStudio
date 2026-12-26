@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 
+#include <QClipboard>
 #include <QActionGroup>
 #include <QApplication>
 #include <QInputDialog>
@@ -98,6 +99,11 @@ void MainWindow::buildMenus() {
     trSet(reset, "表示を戻す");
     reset->setShortcut(QKeySequence("Ctrl+0"));
     connect(reset, &QAction::triggered, this, [this] { fractal_->resetView(); });
+
+    QAction *copy = view->addAction(QString());
+    trSet(copy, "中心座標をコピー");
+    connect(copy, &QAction::triggered, this,
+            [this] { QApplication::clipboard()->setText(fractal_->regionText()); });
 
     QMenu *lang = view->addMenu(QString());
     trWatch(lang, [lang] { lang->setTitle(TQ("言語")); });

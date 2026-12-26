@@ -797,6 +797,7 @@ enum LocalizationTable {
     private static let a7: [(String, String)] = [
         ("計算中…", "Computing…"),
         ("・GPU", " · GPU"),
+        ("情報の表示・非表示（⌘I）", "Show or hide the info (⌘I)"),
         ("設定パネルの表示・非表示（⌘\\）", "Show or hide the settings panel (⌘\\)"),
         ("タップ: 2倍拡大 / 2本指タップ: 縮小 / 1本指・2本指でなぞる: 移動\nピンチ: 指の位置を中心に拡大縮小 / 長押し(マンデルブロ型): その点のジュリア集合へ",
          "Tap: zoom in 2× / Two-finger tap: zoom out / Drag with one or two fingers: pan\nPinch: zoom around your fingers / Long press (Mandelbrot type): go to that point's Julia set"),

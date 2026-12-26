@@ -181,6 +181,7 @@
     <ClCompile Include="..\qt\GradientBar.cpp" />
     <ClCompile Include="..\qt\Controls.cpp" />
     <ClCompile Include="..\qt\DrawerLayout.cpp" />
+    <ClCompile Include="..\qt\InfoOverlay.cpp" />
     <ClCompile Include="..\qt\Tr.cpp" />
   </ItemGroup>
 
@@ -191,6 +192,7 @@
   <ItemGroup>
     <ClInclude Include="..\fc_port.h" />
     <ClInclude Include="..\qt\Tr.h" />
+    <ClInclude Include="..\qt\InfoOverlay.h" />
     <ClInclude Include="..\..\shared\fsx_color.h" />
     <ClInclude Include="..\..\shared\fsx_types.h" />
     <ClInclude Include="..\..\shared\fsx_render.h" />

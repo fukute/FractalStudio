@@ -75,6 +75,7 @@ set(UI_SOURCES
     ${QTDIR_SRC}/GradientBar.cpp
     ${QTDIR_SRC}/Controls.cpp
     ${QTDIR_SRC}/DrawerLayout.cpp
+    ${QTDIR_SRC}/InfoOverlay.cpp
     ${QTDIR_SRC}/Tr.cpp
     ${QTDIR_SRC}/MainWindow.h
     ${QTDIR_SRC}/FractalPane.h
@@ -85,6 +86,7 @@ set(UI_SOURCES
     ${QTDIR_SRC}/GradientBar.h
     ${QTDIR_SRC}/Controls.h
     ${QTDIR_SRC}/DrawerLayout.h
+    ${QTDIR_SRC}/InfoOverlay.h
     ${QTDIR_SRC}/Tr.h
     ${QTDIR_SRC}/resources.qrc
 )

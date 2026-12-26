@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 873 項目（macOS 版から 811、移植版で足したもの 62）
+// 877 項目（macOS 版から 812、移植版で足したもの 65）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -272,6 +272,7 @@ const Entry kEntries[] = {
     {"中心の明るさ", "Core brightness"},
     {"中心の板の大きさ", "Central disc size"},
     {"中心を固定してまっすぐ寄る（試験中）", "Keep the centre fixed and zoom straight in (experimental)"},
+    {"中心座標をコピー", "Copy centre coordinates"},
     {"中心部の割合", "Core proportion"},
     {"中断", "Stop"},
     {"乱れ", "Turbulence"},
@@ -467,6 +468,8 @@ const Entry kEntries[] = {
     {"彩度", "Saturation"},
     {"影", "Shadow"},
     {"影に残す光", "Light remaining in shadow"},
+    {"情報の表示・非表示", "Show or hide the info"},
+    {"情報の表示・非表示（⌘I）", "Show or hide the info (⌘I)"},
     {"成層火山（富士山型）", "Stratovolcano (Fuji type)"},
     {"戻る", "Back"},
     {"所要時間を見積もっています…", "Estimating the time required…"},
@@ -784,6 +787,7 @@ const Entry kEntries[] = {
     {"計算方式: ", "Method: "},
     {"計算精度", "Precision"},
     {"計算部分は macOS 版と同じ C のコードを使っています。", "The computation uses the same C code as the macOS version."},
+    {"設定パネルの表示・非表示", "Show or hide the settings panel"},
     {"設定パネルの表示・非表示（⌘\\\\）", "Show or hide the settings panel (⌘\\\\)"},
     {"試写（下書き画質・約8分の1の時間）", "Preview render (draft quality, about one eighth of the time)"},
     {"読み込む", "Load"},
@@ -885,7 +889,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 873;
+const int kCount = 877;
 
 }  // namespace l10n_table
 }  // namespace fsx
