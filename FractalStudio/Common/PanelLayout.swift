@@ -30,30 +30,29 @@ struct PanelLayout<Panel: View, Content: View>: View {
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= panelWidth + contentMinWidth
-            Group {
-                if wide {
-                    HStack(spacing: 0) {
-                        if isOpen {
-                            panel(true)
-                                .frame(width: panelWidth)
-                                .transition(.move(edge: .leading))
+            ZStack(alignment: .leading) {
+                // 本体は、広いときも狭いときも必ずここに 1 つだけ置く。
+                // 場合分けの中に別々に置くと、起動直後や端末を回したときに描画ビューが作り直され、
+                // 古いほうの大きさで計算した絵が出てしまう
+                content(wide)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.leading, wide && isOpen ? panelWidth + 1 : 0)
+                if isOpen {
+                    if wide {
+                        HStack(spacing: 0) {
+                            panel(true).frame(width: panelWidth)
                             Divider()
                         }
-                        content(true)
-                    }
-                } else {
-                    ZStack(alignment: .leading) {
-                        content(false)
-                        if isOpen {
-                            // 絵を暗くして、どこを触っても閉じられるようにする
-                            Color.black.opacity(0.45)
-                                .ignoresSafeArea()
-                                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { isOpen = false } }
-                            panel(false)
-                                .frame(width: min(panelWidth, max(240, geo.size.width - 52)))
-                                .background(PanelBackground())
-                                .transition(.move(edge: .leading))
-                        }
+                        .transition(.move(edge: .leading))
+                    } else {
+                        // 絵を暗くして、どこを触っても閉じられるようにする
+                        Color.black.opacity(0.45)
+                            .ignoresSafeArea()
+                            .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { isOpen = false } }
+                        panel(false)
+                            .frame(width: min(panelWidth, max(240, geo.size.width - 52)))
+                            .background(PanelBackground())
+                            .transition(.move(edge: .leading))
                     }
                 }
             }

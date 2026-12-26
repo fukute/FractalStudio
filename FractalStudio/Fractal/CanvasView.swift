@@ -100,9 +100,12 @@ final class CanvasNSView: NSView {
     private var occlusionObserver: NSObjectProtocol?
     deinit { occlusionObserver.map(NotificationCenter.default.removeObserver) }
 
-    private func reportSize() {
-        guard bounds.width > 1, bounds.height > 1 else { return }
-        let scale = window?.backingScaleFactor ?? 2
+    /// 描画領域の大きさを知らせる。同じ大きさなら何も起きないので、何度呼んでもよい。
+    /// ウィンドウに入っていないとき（作られた直後と、外されたとき）は知らせない。
+    /// 外されたビューが古い大きさを知らせると、その縦横比で絵が計算されてしまう
+    func reportSize() {
+        guard let window, bounds.width > 1, bounds.height > 1 else { return }
+        let scale = window.backingScaleFactor
         onResize?(CGSize(width: bounds.width * scale, height: bounds.height * scale))
     }
 
@@ -110,20 +113,25 @@ final class CanvasNSView: NSView {
         NSColor.black.setFill()
         bounds.fill()
         if let image {
-            // 縦横比を保って描く（大きさが変わった直後でも像がゆがまない）
-            let iw = CGFloat(image.width), ih = CGFloat(image.height)
+            // 縦横比を保って描く（大きさが変わった直後でも像がゆがまない）。
+            // 比が違うときは、はみ出す分を切り落として全面を埋める
+            var iw = CGFloat(image.width), ih = CGFloat(image.height)
+            let fullW = iw, fullH = ih
+            let ratio = (iw / ih) / (bounds.width / max(bounds.height, 1))
+            if ratio > 1.005 { iw /= ratio } else if ratio < 0.995 { ih *= ratio }
             let z = min(64, max(1.0 / 64, displayZoom))
             let hints = [NSImageRep.HintKey.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)]
-            let ns = NSImage(cgImage: image, size: CGSize(width: iw, height: ih))
+            let ns = NSImage(cgImage: image, size: CGSize(width: fullW, height: fullH))
             if z >= 1 {
                 // 拡大：画像の中央部分だけを切り出して全面に描く（巨大な矩形に描かない）
                 let cw = iw / z, ch = ih / z
-                let src = CGRect(x: (iw - cw) / 2, y: (ih - ch) / 2, width: cw, height: ch)
+                let src = CGRect(x: (fullW - cw) / 2, y: (fullH - ch) / 2, width: cw, height: ch)
                 ns.draw(in: bounds, from: src, operation: .copy, fraction: 1, respectFlipped: true, hints: hints)
             } else {
                 let dw = bounds.width * z, dh = bounds.height * z
                 let rect = CGRect(x: (bounds.width - dw) / 2, y: (bounds.height - dh) / 2, width: dw, height: dh)
-                ns.draw(in: rect, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: hints)
+                let src = CGRect(x: (fullW - iw) / 2, y: (fullH - ih) / 2, width: iw, height: ih)
+                ns.draw(in: rect, from: src, operation: .copy, fraction: 1, respectFlipped: true, hints: hints)
             }
         }
         if dragKind == .select, let a = dragStart, let b = dragCurrent {
@@ -295,6 +303,8 @@ struct FractalCanvas: NSViewRepresentable {
         v.is3D = model.mode == .relief || model.mode == .space
         v.displayZoom = CGFloat(model.displayZoom)
         v.dragSelects = model.mode == .relief
+        // 計算に使う大きさが、いま見えている大きさとずれていたらここで直る
+        v.reportSize()
     }
 }
 
