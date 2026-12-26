@@ -14,6 +14,7 @@
 #include <cmath>
 #include <random>
 
+#include "DrawerLayout.h"
 #include "GradientBar.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
@@ -62,15 +63,12 @@ NaturePane::NaturePane(QWidget *parent) : QWidget(parent) {
     row->addWidget(statusLabel_);
     lv->addLayout(row);
 
-    splitter_ = new QSplitter(Qt::Horizontal, this);
-    splitter_->addWidget(left);
-    splitter_->addWidget(buildPanel());
-    splitter_->setStretchFactor(0, 1);
-    splitter_->setSizes({820, 420});
+    // 設定は左。広い窓では並べて置き、狭い窓では絵の上に引き出す
+    drawer_ = new DrawerLayout(buildPanel(), left, 400, 420, this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
-    root->addWidget(splitter_);
+    root->addWidget(drawer_);
 
     thread_ = new QThread(this);
     worker_ = new NatureWorker;
@@ -275,21 +273,12 @@ QWidget *NaturePane::buildPanel() {
     scroll->setWidget(inner);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    scroll->setMinimumWidth(320);
     return scroll;
 }
 
-/// 細い画面ではパネルを下に回す
+/// 並べて置くか、引き出しにするか
 void NaturePane::setCompact(bool on) {
-    if (!splitter_) return;
-    Qt::Orientation want = on ? Qt::Vertical : Qt::Horizontal;
-    if (splitter_->orientation() == want) return;
-    splitter_->setOrientation(want);
-    // 上下に積むときは、絵とパネルで高さを分け合う
-    splitter_->setStretchFactor(0, on ? 3 : 1);
-    splitter_->setStretchFactor(1, on ? 2 : 0);
-    if (on) splitter_->setSizes({int(height() * 0.5), int(height() * 0.5)});
-    else splitter_->setSizes({int(width() * 0.65), int(width() * 0.35)});
+    if (drawer_) drawer_->setCompact(on);
 }
 
 // ------------------------------------------------------------------ 一覧

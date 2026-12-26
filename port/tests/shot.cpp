@@ -9,6 +9,7 @@
 #include <QTabWidget>
 #include <cstdio>
 
+#include "DrawerLayout.h"
 #include "MainWindow.h"
 #include "fsx_l10n.h"
 #include "fsx_nature.h"
@@ -46,8 +47,17 @@ int main(int argc, char **argv) {
         std::printf("window min width = %d\n", w.minimumSizeHint().width());
     }
 
+    bool openDrawer = (argc > 7 && QString(argv[7]) == "open");
+
     QTimer::singleShot(waitMs, &app, [&] {
         w.resize(winW, winH);   // 文字が入ってから、もう一度その大きさにしてみる
+        if (openDrawer) {
+            // 設定の引き出しを開けた状態を見る
+            for (auto *d : w.findChildren<DrawerLayout *>()) {
+                if (d->isVisible()) d->setOpen(true);
+            }
+            QCoreApplication::processEvents();
+        }
         std::printf("actual %dx%d  min=%d\n", w.width(), w.height(), w.minimumSizeHint().width());
         // どの部品が幅を決めているかを見る
         for (QWidget *c : w.findChildren<QWidget *>()) {

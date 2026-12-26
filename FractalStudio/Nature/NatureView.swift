@@ -5,20 +5,37 @@ struct NatureView: View {
     @ObservedObject private var ui = AppUI.shared
     @ObservedObject private var l10n = L10n.shared
 
+    @State private var showPanel = true
+
     var body: some View {
-        // 左右の幅を固定して、パラメータ操作で画像の領域が変わらないようにする
-        HStack(spacing: 0) {
-            presetList
-                .frame(width: 240)
-            Divider()
-            imageArea
-                .frame(minWidth: 450, maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            ScrollView {
-                NatureParamPanel(model: model).padding(10)
-                    .frame(width: 330, alignment: .leading)
+        // 広いときは「一覧・画像・パラメータ」の 3 列。
+        // 狭いときは一覧とパラメータをまとめて引き出しに入れ、画像を広く使う
+        PanelLayout(panelWidth: 310, contentMinWidth: 740, isOpen: $showPanel) { wide in
+            if wide {
+                presetList
+            } else {
+                VStack(spacing: 0) {
+                    presetList
+                        .frame(maxHeight: 300)
+                    Divider()
+                    ScrollView {
+                        NatureParamPanel(model: model).padding(10)
+                    }
+                }
             }
-            .frame(width: 346)
+        } content: { wide in
+            HStack(spacing: 0) {
+                imageArea
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if wide {
+                    Divider()
+                    ScrollView {
+                        NatureParamPanel(model: model).padding(10)
+                            .frame(width: 330, alignment: .leading)
+                    }
+                    .frame(width: 346)
+                }
+            }
         }
     }
 
@@ -98,12 +115,15 @@ struct NatureView: View {
                 }
             }
             VStack {
-                HStack {
+                HStack(spacing: 8) {
+                    // 設定の引き出しを開け閉めする。狭い画面では一覧とパラメータがここに入る
+                    PanelToggleButton(isOpen: $showPanel)
                     Text(model.status)
                         .font(.caption.monospacedDigit())
                         .foregroundColor(.white)
+                        .lineLimit(2)
                         .padding(6)
-                        .background(Color.black.opacity(0.5))
+                        .background(Color.black.opacity(0.55))
                         .cornerRadius(5)
                     Spacer()
                     if model.isRendering { ProgressView().controlSize(.small) }

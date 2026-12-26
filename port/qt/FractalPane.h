@@ -67,7 +67,7 @@ private:
     static std::string offsetCoord(const std::string &v, double delta, int digits);
 
     ImageView *view_ = nullptr;
-    class QSplitter *splitter_ = nullptr;
+    class DrawerLayout *drawer_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QLabel *regionLabel_ = nullptr;
     QLabel *methodLabel_ = nullptr;

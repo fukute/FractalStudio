@@ -68,7 +68,7 @@ private:
     void pushToWorker();
 
     ImageView *view_ = nullptr;
-    class QSplitter *splitter_ = nullptr;
+    class DrawerLayout *drawer_ = nullptr;
     QLabel *statusLabel_ = nullptr;
     QLabel *nameLabel_ = nullptr;
     ChoiceBox *categoryBox_ = nullptr;

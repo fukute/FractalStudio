@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "DrawerLayout.h"
 #include "GradientBar.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
@@ -51,16 +52,12 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
     infoRow->addWidget(statusLabel_);
     lv->addLayout(infoRow);
 
-    splitter_ = new QSplitter(Qt::Horizontal, this);
-    splitter_->addWidget(left);
-    splitter_->addWidget(buildPanel());
-    splitter_->setStretchFactor(0, 1);
-    splitter_->setStretchFactor(1, 0);
-    splitter_->setSizes({900, 380});
+    // 設定は左。広い窓では並べて置き、狭い窓では絵の上に引き出す
+    drawer_ = new DrawerLayout(buildPanel(), left, 380, 420, this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(4, 4, 4, 4);
-    root->addWidget(splitter_);
+    root->addWidget(drawer_);
 
     // 計算は別スレッドで
     thread_ = new QThread(this);
@@ -112,21 +109,12 @@ QWidget *FractalPane::buildPanel() {
     scroll->setWidgetResizable(true);
     // 細い画面（スマートフォンなど）では横にもずらせるようにする
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    scroll->setMinimumWidth(300);
     return scroll;
 }
 
-/// 横に並べるか、上下に積むか。細い画面ではパネルを下に回す
+/// 並べて置くか、引き出しにするか
 void FractalPane::setCompact(bool on) {
-    if (!splitter_) return;
-    Qt::Orientation want = on ? Qt::Vertical : Qt::Horizontal;
-    if (splitter_->orientation() == want) return;
-    splitter_->setOrientation(want);
-    // 上下に積むときは、絵とパネルで高さを分け合う
-    splitter_->setStretchFactor(0, on ? 3 : 1);
-    splitter_->setStretchFactor(1, on ? 2 : 0);
-    if (on) splitter_->setSizes({int(height() * 0.55), int(height() * 0.45)});
-    else splitter_->setSizes({int(width() * 0.7), int(width() * 0.3)});
+    if (drawer_) drawer_->setCompact(on);
 }
 
 QWidget *FractalPane::buildFormulaGroup() {

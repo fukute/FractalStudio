@@ -5,108 +5,155 @@ struct FractalView: View {
     @ObservedObject private var ui = AppUI.shared
     @ObservedObject private var l10n = L10n.shared
 
+    @State private var showPanel = true
+    @State private var infoExpanded = false
+
     var body: some View {
-        HStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Picker("", selection: $model.mode) {
-                        ForEach(FractalDimensionMode.allCases) { Text(T($0.rawValue)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 348)
-
-                    switch model.mode {
-                    case .plane:
-                        FormulaSection(model: model)
-                    case .relief:
-                        FormulaSection(model: model)
-                        ReliefSection(model: model)
-                    case .space:
-                        Space3DSection(model: model)
-                    case .buddha:
-                        FormulaSection(model: model)
-                        BuddhaSection(model: model)
-                    }
-                    GradientEditor(gradient: $model.gradient)
-                    if model.mode != .buddha {
-                        ColorSection(model: model)
-                    }
-                    ViewSection(model: model)
-                    AnimationSection(model: model)
-                    StillExportSection(model: model)
-                }
-                .padding(12)
-                .frame(width: 356, alignment: .leading)
-            }
-            // 幅を固定して、パラメータを動かしても描画領域の大きさが変わらないようにする
-            .frame(width: 372)
-            Divider()
-
-            // 描画領域：重ねる表示はすべて overlay にして、描画領域の大きさに影響しないようにする
-            FractalCanvas(model: model)
-                .frame(minWidth: 400, maxWidth: .infinity, minHeight: 300, maxHeight: .infinity)
-                // 書き出し中は、できたコマをそのまま重ねて見せる
-                .overlay {
-                    if let p = model.exportPreview {
-                        ZStack {
-                            Color.black
-                            Image(decorative: p, scale: 1)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                        }
-                        .drawingGroup()
-                        .allowsHitTesting(false)
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    HStack(spacing: 6) {
-                        Button {
-                            model.undoView()
-                        } label: {
-                            Label(T("戻る"), systemImage: "arrow.uturn.backward")
-                        }
-                        .disabled(!model.canUndo)
-                        .keyboardShortcut("z", modifiers: .command)
-                        .help(T("直前の拡大・移動を取り消します（⌘Z）"))
-                        Button {
-                            ui.showLibrary = true
-                        } label: {
-                            Label(T("ライブラリ"), systemImage: "star")
-                        }
-                        .help(T("お気に入りの保存と呼び出し（⌘L）"))
-                    }
-                    .padding(8)
-                }
-                .overlay(alignment: .topLeading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(model.coordinateText)
-                        if !model.methodText.isEmpty { Text(T("計算方式: ") + model.methodText).foregroundColor(.cyan) }
-                        Text(helpText).foregroundColor(.white.opacity(0.75))
-                        if !model.statusText.isEmpty { Text(model.statusText).foregroundColor(.yellow) }
-                    }
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(.white)
-                    .lineLimit(3)
-                    .frame(maxWidth: 560, alignment: .leading)
-                    .padding(8)
-                    .background(Color.black.opacity(0.5))
-                    .cornerRadius(6)
-                    .padding(8)
-                    .allowsHitTesting(false)
-                }
-                .overlay(alignment: .topTrailing) {
-                    ProgressView().controlSize(.small).padding(10)
-                        .opacity(model.isRendering ? 1 : 0)
-                        .allowsHitTesting(false)
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    ZoomBar(model: model).padding(12)
-                }
+        PanelLayout(panelWidth: 372, contentMinWidth: 420, isOpen: $showPanel) { _ in
+            settingsPanel
+        } content: { wide in
+            canvasArea(wide: wide)
         }
     }
 
+    // ------------------------------------------------------------ 設定パネル
+    private var settingsPanel: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("", selection: $model.mode) {
+                    ForEach(FractalDimensionMode.allCases) { Text(T($0.rawValue)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 348)
+
+                switch model.mode {
+                case .plane:
+                    FormulaSection(model: model)
+                case .relief:
+                    FormulaSection(model: model)
+                    ReliefSection(model: model)
+                case .space:
+                    Space3DSection(model: model)
+                case .buddha:
+                    FormulaSection(model: model)
+                    BuddhaSection(model: model)
+                }
+                GradientEditor(gradient: $model.gradient)
+                if model.mode != .buddha {
+                    ColorSection(model: model)
+                }
+                ViewSection(model: model)
+                AnimationSection(model: model)
+                StillExportSection(model: model)
+            }
+            .padding(12)
+            .frame(maxWidth: 356, alignment: .leading)
+        }
+    }
+
+    // ------------------------------------------------------------ 描画領域
+    // 重ねる表示はすべて overlay にして、描画領域の大きさに影響しないようにする
+    private func canvasArea(wide: Bool) -> some View {
+        FractalCanvas(model: model)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // 書き出し中は、できたコマをそのまま重ねて見せる
+            .overlay {
+                if let p = model.exportPreview {
+                    ZStack {
+                        Color.black
+                        Image(decorative: p, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    }
+                    .drawingGroup()
+                    .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 6) {
+                    PanelToggleButton(isOpen: $showPanel)
+                    CanvasInfoOverlay(lines: infoLines,
+                                      compactSummary: compactSummary,
+                                      expanded: $infoExpanded,
+                                      compact: !wide)
+                }
+                .padding(8)
+            }
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .opacity(model.isRendering ? 1 : 0)
+                    Button {
+                        model.undoView()
+                    } label: {
+                        canvasLabel(T("戻る"), "arrow.uturn.backward", wide: wide)
+                    }
+                    .disabled(!model.canUndo)
+                    .keyboardShortcut("z", modifiers: .command)
+                    .help(T("直前の拡大・移動を取り消します（⌘Z）"))
+                    Button {
+                        ui.showLibrary = true
+                    } label: {
+                        canvasLabel(T("ライブラリ"), "star", wide: wide)
+                    }
+                    .help(T("お気に入りの保存と呼び出し（⌘L）"))
+                }
+                .padding(8)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                ZoomBar(model: model).padding(12)
+            }
+    }
+
+    /// 狭いときは絵を隠さないように、文字を省いて絵記号だけにする
+    @ViewBuilder
+    private func canvasLabel(_ title: String, _ symbol: String, wide: Bool) -> some View {
+        if wide {
+            Label(title, systemImage: symbol)
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 30, height: 30)
+                .background(Color.black.opacity(0.55))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .foregroundColor(.white)
+        }
+    }
+
+    // ------------------------------------------------------------ 重ねる情報
+    private var infoLines: [CanvasInfoOverlay.InfoLine] {
+        var out: [CanvasInfoOverlay.InfoLine] = [.init(text: model.coordinateText)]
+        if !model.methodText.isEmpty {
+            out.append(.init(text: T("計算方式: ") + model.methodText, color: .cyan))
+        }
+        out.append(.init(text: helpText, color: .white.opacity(0.75)))
+        if !model.statusText.isEmpty {
+            out.append(.init(text: model.statusText, color: .yellow))
+        }
+        return out
+    }
+
+    /// たたんだときの 1 行。倍率と計算方式だけ出す
+    private var compactSummary: String {
+        let zoom = model.coordinateText
+            .split(separator: "\n")
+            .first(where: { $0.contains(Character("×")) })
+            .map(String.init)
+        return zoom ?? model.methodText
+    }
+
     private var helpText: String {
+#if os(iOS)
+        // 指での操作
+        switch model.mode {
+        case .plane, .buddha:
+            return T("タップ: 2倍拡大 / 2本指タップ: 縮小 / なぞる: 移動\nピンチ: 拡大縮小 / 長押し(マンデルブロ型): その点のジュリア集合へ")
+        case .relief, .space:
+            return T("なぞる: 回転 / 2本指でなぞる: 平行移動 / ピンチ: 拡大縮小\n長押し: その点を回転中心に")
+        }
+#else
         switch model.mode {
         case .plane:
             return T("ドラッグ: 範囲を選択して拡大 / クリック: 2倍拡大 / ⇧クリック・右クリック: 縮小\n⌘ドラッグ・右ドラッグ: 移動 / ホイール: ズーム / ⌥クリック(マンデルブロ型): その点のジュリア集合へ")
@@ -117,6 +164,7 @@ struct FractalView: View {
         case .buddha:
             return T("ドラッグ: 範囲を選択して拡大 / クリック: 2倍拡大 / 右クリック: 縮小 / ⌘ドラッグ: 移動\n標本が増えるにつれて像が細かくなります（拡大時はメトロポリス法で効率よく計算）")
         }
+#endif
     }
 }
 
