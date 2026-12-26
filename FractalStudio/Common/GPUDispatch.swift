@@ -31,12 +31,13 @@ enum GPUDispatch {
     struct Pacer {
         private(set) var rows: Int
         private let most: Int
-        private let target = 0.15
+        /// 画面の表示も同じ GPU が受け持つので（Intel Mac や iPad など）、1 回を短くして割り込めるようにする
+        private let target = 0.06
 
-        /// most：速い GPU でもこれより多くはまとめない
-        init(most: Int) {
+        /// most：速い GPU でもこれより多くはまとめない。first：最初の 1 回（遅い GPU でも長引かない量）
+        init(most: Int, first: Int) {
             self.most = max(1, most)
-            rows = max(1, min(self.most, max(8, self.most / 16)))
+            rows = max(1, min(self.most, first))
         }
 
         mutating func took(_ seconds: Double) {

@@ -797,6 +797,8 @@ enum LocalizationTable {
     private static let a7: [(String, String)] = [
         ("計算中…", "Computing…"),
         ("・GPU", " · GPU"),
+        ("この端末での速さ（同じ絵）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。速いほうを自動で使います。",
+         "Speed on this device (same image): GPU %.0f ms / CPU %.0f ms (%.0f ms at deep zoom). The faster one is used automatically."),
         ("情報の表示・非表示（⌘I）", "Show or hide the info (⌘I)"),
         ("設定パネルの表示・非表示（⌘\\）", "Show or hide the settings panel (⌘\\)"),
         ("タップ: 2倍拡大 / 2本指タップ: 縮小 / 1本指・2本指でなぞる: 移動\nピンチ: 指の位置を中心に拡大縮小 / 長押し(マンデルブロ型): その点のジュリア集合へ",

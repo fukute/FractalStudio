@@ -122,10 +122,10 @@ enum FormulaEngine {
         p.trapR = colors?.trapRadius ?? 0.5
         p.stripe = colors?.stripeDensity ?? 5
         p.periodicity = s.periodicity ? 1 : 0
-        // GPU で計算できる式なら、浅い拡大でも摂動法にして GPU に回す（CPU より速い）。
+        // GPU で計算できる式なら、浅い拡大でも摂動法にして GPU に回す（この端末で GPU のほうが速いとき）。
         // 精度を自分で指定している場合はその指定を尊重する
         if s.useGPU, !quick, stat == 0, !s.convergence, s.precision == .auto,
-           FractalGPU.shared.isAvailable, !s.z0.contains("c"),
+           FractalGPU.shared.shouldUse(s, region: region, width: w), !s.z0.contains("c"),
            region.scale > 1e-34, fc_formula_gpu_power(f.ptr) >= 2 {
             var q = p
             q.precision = Int32(PrecisionMode.perturbation.rawValue)

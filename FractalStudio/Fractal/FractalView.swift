@@ -258,6 +258,11 @@ private struct FormulaSection: View {
                         Button(T("CPU と結果を比較")) { model.compareGPU() }
                             .font(.caption2)
                     }
+                    if let v = FractalGPU.shared.speed {
+                        Text(String(format: T("この端末での速さ（同じ絵）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。速いほうを自動で使います。"),
+                                    v.gpu * 1000, v.cpuShallow * 1000, v.cpuDeep * 1000))
+                            .font(.caption2).foregroundColor(.secondary)
+                    }
                     if !model.gpuCompareNote.isEmpty {
                         Text(model.gpuCompareNote).font(.caption2).foregroundColor(.secondary)
                     }
@@ -724,7 +729,7 @@ private struct AnimationSection: View {
                     }
                 }
                 if let p = model.exportProgress {
-                    ProgressView(value: p)
+                    ProgressBar(value: p)
                     Button(T("中断")) { model.cancelExport() }
                 } else {
                     // 何を書き出すのかを必ず目に入るところに出す
@@ -806,7 +811,7 @@ private struct AnimationSection: View {
             }
             ParamRow(label: T("経路のなめらかさ（1段の拡大率）"), value: $model.autoZoom.stepFactor, range: 1.6...6, digits: 2)
             if let p = model.searchProgress {
-                ProgressView(value: p)
+                ProgressBar(value: p)
                 Button(T("中断")) { model.cancelExport() }
             } else if model.exportProgress == nil {
                 HStack {

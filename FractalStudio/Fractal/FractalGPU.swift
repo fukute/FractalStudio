@@ -26,6 +26,67 @@ final class FractalGPU {
 
     var isAvailable: Bool { pipeline != nil }
 
+    // MARK: - GPU と CPU のどちらに任せるか
+
+    /// この端末で同じ絵を計算したときの秒数
+    struct Speed {
+        var gpu = 0.0
+        /// CPU の倍精度（浅い拡大で使う。とても速い）
+        var cpuShallow = 0.0
+        /// CPU の摂動法（深い拡大で使う）
+        var cpuDeep = 0.0
+        /// GPU に任せるか。同じくらいなら GPU（計算中も CPU が空くので操作が軽い）
+        func prefersGPU(deep: Bool) -> Bool { gpu < 1.5 * (deep ? cpuDeep : cpuShallow) }
+    }
+
+    private let speedLock = NSLock()
+    private var measured: Speed?
+    var speed: Speed? {
+        speedLock.lock()
+        defer { speedLock.unlock() }
+        return measured
+    }
+
+    /// GPU の速さは端末によって 100 倍近く違い、Intel Mac の内蔵 GPU や古い iPad では
+    /// 浅い拡大なら CPU のほうがずっと速い。機種名で決めつけず、小さな絵で実際に測って決める。
+    /// ほかの描画と重なると正しく測れないので、描画と同じ順番待ちの列から呼ぶこと
+    func measureSpeed() {
+        guard isAvailable, speed == nil else { return }
+        var err = ""
+        var s = Settings2D()
+        guard let f = FormulaEngine.compiled(s, error: &err) else { return }
+        let r = Region2D(-0.6, 0, 3.6)
+        func best(_ gpu: Bool, _ precision: PrecisionMode, enough: Double = .infinity) -> Double? {
+            s.useGPU = gpu
+            s.precision = precision
+            var t = Double.infinity
+            for _ in 0..<3 {
+                let t0 = Date()
+                guard let m = FormulaEngine.compute(f, settings: s, region: r, baseScale: 3.6, width: 256, height: 192, token: nil),
+                      m.gpu == gpu else { return nil }
+                t = min(t, Date().timeIntervalSince(t0))
+                if t > enough { break }         // 勝負がついている。遅い GPU で待たせない
+            }
+            return t
+        }
+        guard let a = best(false, .double), let b = best(false, .perturbation),
+              let g = best(true, .auto, enough: 4 * max(a, b)) else { return }
+        speedLock.lock()
+        measured = Speed(gpu: g, cpuShallow: a, cpuDeep: b)
+        speedLock.unlock()
+    }
+
+    /// この条件で GPU を使うか
+    func shouldUse(_ s: Settings2D, region: Region2D, width: Int) -> Bool {
+        guard s.useGPU, isAvailable else { return false }
+        if s.gpu == true { return true }                     // 使う人が自分でオンにした
+        // CPU が倍精度で計算できる浅さか（C 側 fc_job_create の判定と同じ）
+        let mag = max(1, abs(region.cxDouble), abs(region.cyDouble))
+        let deep = region.scale / Double(max(1, width)) <= mag * 4e-14
+        // まだ測っていないうちは、CPU が苦手な深い拡大だけ GPU に任せる
+        return speed?.prefersGPU(deep: deep) ?? deep
+    }
+
     /// GPU カーネルに渡す定数。Metal 側の struct PP と並び順・型を一致させること
     private struct PP {
         var width: UInt32 = 0
@@ -145,7 +206,7 @@ final class FractalGPU {
         // 1回の投入が長すぎると画面が固まるので行帯に分けて投入する
         let budget = 2_000_000_000.0
         let band = Int(budget / (Double(w) * Double(max(1, maxIter))))
-        var pacer = GPUDispatch.Pacer(most: max(1, min(h, band)))
+        var pacer = GPUDispatch.Pacer(most: max(1, min(h, band)), first: band / 64)
 
         var y = 0
         while y < h {

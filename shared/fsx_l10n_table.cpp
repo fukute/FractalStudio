@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 877 項目（macOS 版から 812、移植版で足したもの 65）
+// 878 項目（macOS 版から 813、移植版で足したもの 65）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -67,6 +67,7 @@ const Entry kEntries[] = {
     {"このアプリについて", "About"},
     {"この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）", "The GPU could not be used here, so this was computed on the CPU (the GPU applies only to perturbation, z^p + c formulas, and colouring without orbit statistics)"},
     {"この環境では GPU 計算を使えません（%s）", "GPU computation is unavailable in this environment (%s)"},
+    {"この端末での速さ（同じ絵）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。速いほうを自動で使います。", "Speed on this device (same image): GPU %.0f ms / CPU %.0f ms (%.0f ms at deep zoom). The faster one is used automatically."},
     {"ざらつきの抑制", "Grain reduction"},
     {"すばるの反射星雲", "Pleiades reflection nebula"},
     {"すべて", "All"},
@@ -889,7 +890,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 877;
+const int kCount = 878;
 
 }  // namespace l10n_table
 }  // namespace fsx

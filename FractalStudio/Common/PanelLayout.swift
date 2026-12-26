@@ -140,9 +140,7 @@ struct CanvasInfoOverlay: View {
         VStack(alignment: .leading, spacing: 4) {
             if let p = progress {
                 HStack(spacing: 8) {
-                    ProgressView(value: min(1, max(0, p)))
-                        .progressViewStyle(.linear)
-                        .tint(.yellow)
+                    ProgressBar(value: p, color: .yellow)
                     Text(percentText(p))
                 }
             } else if isBusy, status != T("計算中…") {
@@ -165,6 +163,25 @@ struct CanvasInfoOverlay: View {
         .cornerRadius(6)
         // 情報の上からでも絵を動かせるように、触っても素通しにする
         .allowsHitTesting(false)
+    }
+}
+
+/// 進み具合の棒。
+/// OS の ProgressView は、macOS では色を付けるのに GPU の画像処理を使うことがあり、
+/// Intel Mac で動かない疑いがあるので、四角を 2 つ重ねるだけの簡単なものを使う
+struct ProgressBar: View {
+    let value: Double
+    var color: Color = .accentColor
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.gray.opacity(0.4))
+                Capsule().fill(color)
+                    .frame(width: max(4, geo.size.width * min(1, max(0, value))))
+            }
+        }
+        .frame(height: 4)
     }
 }
 

@@ -128,8 +128,10 @@ final class FractalModel: ObservableObject {
 
     init() {
         // GPU の準備（シェーダの組み立て）は時間がかかるので、裏で先に済ませておく
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [renderQueue] in
             _ = FractalGPU.shared.isAvailable
+            // GPU と CPU の速さ比べは、描画と重ならないように同じ列で行う
+            renderQueue.async { FractalGPU.shared.measureSpeed() }
             _ = Renderer3D.shared.isAvailable
         }
         // 最初の計算は描画領域の大きさが分かってから（viewResized）。念のため、来なければ仮の大きさで描く

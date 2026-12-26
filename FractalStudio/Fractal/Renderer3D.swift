@@ -94,7 +94,7 @@ final class Renderer3D {
         params.ip2.w = Int32(gradient.count)
         // GPU のタイムアウトを避けるため横帯に分割して描画
         let strip = max(8, min(128, 2_000_000 / max(1, width * Int(params.ip2.y * params.ip2.y)) ))
-        var pacer = GPUDispatch.Pacer(most: strip)
+        var pacer = GPUDispatch.Pacer(most: strip, first: 8)
         var y = 0
         while y < height {
             if let token, token.isCancelled { return nil }
