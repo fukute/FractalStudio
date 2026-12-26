@@ -144,13 +144,13 @@ final class FractalGPU {
 
         // 1回の投入が長すぎると画面が固まるので行帯に分けて投入する
         let budget = 2_000_000_000.0
-        var band = Int(budget / (Double(w) * Double(max(1, maxIter))))
-        band = max(1, min(h, band))
+        let band = Int(budget / (Double(w) * Double(max(1, maxIter))))
+        var pacer = GPUDispatch.Pacer(most: max(1, min(h, band)))
 
         var y = 0
         while y < h {
             if let token, token.isCancelled { return nil }
-            let rows = min(band, h - y)
+            let rows = min(pacer.rows, h - y)
             pp.yOffset = UInt32(y)
             pp.rows = UInt32(rows)
             guard let cb = queue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else { return nil }
@@ -160,12 +160,13 @@ final class FractalGPU {
             withUnsafeBytes(of: &pp) { raw in
                 enc.setBytes(raw.baseAddress!, length: raw.count, index: 2)
             }
-            let tg = MTLSize(width: 8, height: 8, depth: 1)
-            enc.dispatchThreads(MTLSize(width: w, height: rows, depth: 1), threadsPerThreadgroup: tg)
+            GPUDispatch.run(enc, pipeline, width: w, height: rows, side: 8)
             enc.endEncoding()
+            let t0 = Date()
             cb.commit()
             cb.waitUntilCompleted()
             if cb.status != .completed { return nil }
+            pacer.took(Date().timeIntervalSince(t0))
             y += rows
         }
         if let token, token.isCancelled { return nil }

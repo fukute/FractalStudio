@@ -94,10 +94,11 @@ final class Renderer3D {
         params.ip2.w = Int32(gradient.count)
         // GPU のタイムアウトを避けるため横帯に分割して描画
         let strip = max(8, min(128, 2_000_000 / max(1, width * Int(params.ip2.y * params.ip2.y)) ))
+        var pacer = GPUDispatch.Pacer(most: strip)
         var y = 0
         while y < height {
             if let token, token.isCancelled { return nil }
-            let rows = min(strip, height - y)
+            let rows = min(pacer.rows, height - y)
             params.ip2.z = Int32(y)
             params.ip3.x = Int32(rows)
             guard let cb = queue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else { return nil }
@@ -106,12 +107,12 @@ final class Renderer3D {
             enc.setBuffer(colorBuf, offset: 0, index: 1)
             enc.setBuffer(gradBuf, offset: 0, index: 2)
             enc.setBuffer(depthBuf, offset: 0, index: 3)
-            let tg = MTLSize(width: 16, height: 16, depth: 1)
-            let groups = MTLSize(width: (width + 15) / 16, height: (rows + 15) / 16, depth: 1)
-            enc.dispatchThreadgroups(groups, threadsPerThreadgroup: tg)
+            GPUDispatch.run(enc, pipeline, width: width, height: rows, side: 16)
             enc.endEncoding()
+            let t0 = Date()
             cb.commit()
             cb.waitUntilCompleted()
+            pacer.took(Date().timeIntervalSince(t0))
             y += rows
         }
         let data = Data(bytes: colorBuf.contents(), count: count * 4)
