@@ -299,7 +299,7 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 
 ### iPhone / iPad 版
 
-Xcode プロジェクトに **`FractalStudio-iOS`** というターゲットを足してあります。
+Xcode プロジェクトに **`FractalStudio-iOS`**（iOS 16 以降）というターゲットを足してあります。
 画面も計算も macOS 版とまったく同じソースで、OS ごとに違うところだけを
 `Common/Platform.swift` に集めました。AppKit に触っていたのは 6 ファイルだけでした。
 

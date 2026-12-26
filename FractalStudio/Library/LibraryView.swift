@@ -73,7 +73,7 @@ struct LibraryView: View {
                 ForEach(kinds, id: \.self) { Text(T($0)).tag($0) }
             }
             .pickerStyle(.segmented).frame(width: 380)
-            Toggle(T("新しい順"), isOn: $sortNewest).toggleStyle(.checkbox)
+            Toggle(T("新しい順"), isOn: $sortNewest).checkboxStyle()
             Spacer()
             Text(String(format: T("%d / %d 件"), shown.count, store.items.count)).foregroundColor(.secondary).font(.caption)
         }

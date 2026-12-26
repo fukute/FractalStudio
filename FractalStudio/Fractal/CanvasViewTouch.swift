@@ -16,7 +16,7 @@
 import SwiftUI
 import UIKit
 
-final class CanvasTouchView: UIView {
+final class CanvasTouchView: UIView, UIGestureRecognizerDelegate {
     var image: CGImage? {
         didSet { if image !== oldValue { setNeedsDisplay() } }
     }
@@ -54,9 +54,11 @@ final class CanvasTouchView: UIView {
 
         let drag = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
         drag.maximumNumberOfTouches = 2
+        drag.delegate = self
         addGestureRecognizer(drag)
 
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        pinch.delegate = self
         addGestureRecognizer(pinch)
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -69,6 +71,16 @@ final class CanvasTouchView: UIView {
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(handleHold(_:)))
         hold.minimumPressDuration = 0.45
         addGestureRecognizer(hold)
+    }
+
+    /// つまむ操作となぞる操作を同時に受け付ける。
+    /// こうしないと、2 本指のとき片方だけが働いて拡大か移動のどちらかができなくなる
+    func gestureRecognizer(_ g: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        let pair = [g, other]
+        let hasPan = pair.contains { $0 is UIPanGestureRecognizer }
+        let hasPinch = pair.contains { $0 is UIPinchGestureRecognizer }
+        return hasPan && hasPinch
     }
 
     // ------------------------------------------------------------ 大きさ
@@ -128,14 +140,16 @@ final class CanvasTouchView: UIView {
         case .began:
             lastPanPoint = p
         case .changed:
-            let dx = (p.x - lastPanPoint.x) / max(bounds.width, 1)
-            let dy = (p.y - lastPanPoint.y) / max(bounds.height, 1)
+            let rawX = p.x - lastPanPoint.x
+            let rawY = p.y - lastPanPoint.y
             lastPanPoint = p
-            // 立体のときは、1 本指で向きを変え、2 本指で表示を動かす
+            // 立体のときは、1 本指で向きを変え、2 本指で表示を動かす。
+            // 向きは macOS 版と同じく「動いた点の数」をそのまま渡す。
+            // 表示の移動は「画面の何割動いたか」で渡す（macOS 版と同じ）
             if is3D && g.numberOfTouches < 2 {
-                onOrbit?(dx, dy)
+                onOrbit?(rawX, rawY)
             } else {
-                onPan?(dx, dy)
+                onPan?(rawX / max(bounds.width, 1), rawY / max(bounds.height, 1))
             }
         default:
             break
