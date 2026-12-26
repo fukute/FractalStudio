@@ -170,7 +170,7 @@ struct LibraryView: View {
         Button(T("現在の状態を保存")) {
             let name = newName.trimmingCharacters(in: .whitespaces)
             let s = snapshot()
-            let auto = s.natureID.flatMap { NatureCatalog.byID[$0]?.name }
+            let auto = s.natureID.flatMap { NatureCatalog.byID[$0].map { T($0.name) } }
                 ?? String(format: "%@ ×%.3g", T(s.kindName), s.magnitude)
             let item = store.add(name: name.isEmpty ? auto : name, snapshot: s, thumbnail: thumbnail())
             selection = item.id
@@ -251,16 +251,18 @@ struct LibraryView: View {
         natureIsFront ? nature.image : model.image
     }
 
-    /// 自然物タブ側を保存するかどうか（自然物の絵があり、2D 側に絵が無いときはそちら）
-    private var natureIsFront: Bool { model.image == nil && nature.image != nil }
+    /// 自然物タブ側を保存するかどうか。ライブラリを開いたときのタブで決める
+    private var natureIsFront: Bool { AppUI.shared.tab == .nature }
 
     private func apply(_ item: LibraryItem) {
         if let id = item.snapshot.natureID {
             nature.selectedID = id
             if let v = item.snapshot.natureValues { nature.values = v }
             if let p = item.snapshot.naturePalette { nature.palette = p }
+            AppUI.shared.tab = .nature
         } else {
             model.apply(item.snapshot)
+            AppUI.shared.tab = .fractal
         }
         dismiss()
     }

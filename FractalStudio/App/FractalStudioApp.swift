@@ -3,6 +3,11 @@ import SwiftUI
 /// タブをまたいで共有する画面の状態。ライブラリはどちらのタブからも同じものを開く
 final class AppUI: ObservableObject {
     static let shared = AppUI()
+
+    enum Tab: Hashable { case fractal, nature }
+
+    /// いま開いているタブ。ライブラリに保存するとき、どちらの状態を保存するかはこれで決める
+    @Published var tab: Tab = .fractal
     @Published var showLibrary = false
     private init() {}
 }
@@ -45,11 +50,13 @@ struct ContentView: View {
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        TabView {
+        TabView(selection: $ui.tab) {
             FractalView(model: fractal)
                 .tabItem { Label(T("マンデルブロ・ジュリア (2D/3D)"), systemImage: "circle.hexagongrid") }
+                .tag(AppUI.Tab.fractal)
             NatureView(model: nature)
                 .tabItem { Label(String(format: T("自然物フラクタル（%d種）"), NatureCatalog.all.count), systemImage: "leaf") }
+                .tag(AppUI.Tab.nature)
         }
         .padding(.top, 4)
         // シートはタブの外側に1つだけ置く（タブごとに置くと表示が競合する）
