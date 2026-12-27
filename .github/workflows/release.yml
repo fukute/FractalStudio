@@ -215,7 +215,7 @@ jobs:
   # ------------------------------------------------------------------ macOS
   macos:
     name: macOS (Apple シリコン / Intel)
-    runs-on: macos-15-intel                       # Apple シリコンのマシンは空きが無いことが多い。どちらでも両対応のアプリができる
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
