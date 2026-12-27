@@ -89,7 +89,7 @@ abstract class QtBuild extends DefaultTask {
         if (!new File(libDir, 'libc++_shared.so').exists()) {
             def found = null
             new File(kit.ndk, 'toolchains/llvm/prebuilt').eachDir { h ->
-                def f = new File(h, 'sysroot/usr/lib/aarch64-linux-android/libc++_shared.so')
+                def f = new File(h, "sysroot/usr/lib/${kit.triple}/libc++_shared.so")
                 if (f.exists()) found = f
             }
             if (found) copyTo(found, libDir)
