@@ -12,6 +12,9 @@
 #ifndef GL_RGBA32F
 #define GL_RGBA32F 0x8814
 #endif
+#ifndef GL_COLOR_ATTACHMENT1
+#define GL_COLOR_ATTACHMENT1 0x8CE1     // Android の見出しは OpenGL ES 2.0 の分しか無い
+#endif
 #ifndef GL_RGBA8
 #define GL_RGBA8 0x8058
 #endif

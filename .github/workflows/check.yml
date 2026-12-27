@@ -29,7 +29,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
-    env: { PYTHONUTF8: 1 }
+    env: { PYTHONUTF8: 1, QT_FORCE_STDERR_LOGGING: 1 }
     steps:
       - uses: actions/checkout@v7
       - name: Qt と Media Foundation を入れる
@@ -49,8 +49,9 @@ jobs:
       - name: 立体（GPU と CPU が同じ絵になるか）
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
-          echo "== そのまま"; build/Release/fsx_space.exe; echo "終了コード $?（0 一致、3 GPU が無いので CPU で描いた）"
-          echo "== Qt に付いているソフトウェア版の OpenGL"; QT_OPENGL=software build/Release/fsx_space.exe || [ $? = 3 ]
+          try() { code=0; "$@" || code=$?; echo "終了コード $code（0 一致、3 GPU が無いので CPU で描いた）"; [ $code = 0 ] || [ $code = 3 ]; }
+          echo "== そのまま"; try build/Release/fsx_space.exe
+          echo "== Qt に付いているソフトウェア版の OpenGL"; export QT_OPENGL=software; try build/Release/fsx_space.exe
       - name: 動画（Media Foundation）
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"; mkdir -p out; code=0
