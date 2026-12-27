@@ -201,6 +201,26 @@ if(NOT ANDROID)
     install(TARGETS FractalStudio RUNTIME DESTINATION bin)
 endif()
 
+# Qt を入れていないパソコンでも動く形にまとめる（配布用。.github/workflows/release.yml が使う）
+#     cmake -S port -B build -DFSX_BUNDLE_QT=ON …
+#     cmake --build build
+#     cmake --install build --prefix FractalStudio
+option(FSX_BUNDLE_QT "cmake --install のときに Qt の部品も一緒に入れる（Qt 6.5 以上）" OFF)
+if(FSX_BUNDLE_QT AND NOT ANDROID)
+    if(QT_VERSION VERSION_LESS 6.5)
+        message(FATAL_ERROR "FSX_BUNDLE_QT には Qt 6.5 以上が必要です（見つかったのは ${QT_VERSION}）")
+    endif()
+    qt_generate_deploy_app_script(TARGET FractalStudio OUTPUT_SCRIPT deploy_script NO_TRANSLATIONS)
+    install(SCRIPT ${deploy_script})
+    install(FILES ${ROOT}/LICENSE DESTINATION licenses RENAME LICENSE.txt)
+    install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/licenses/ DESTINATION licenses)
+    if(MSVC)
+        # Visual C++ の部品（入っていないパソコンのために隣に置く）
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION bin)
+        include(InstallRequiredSystemLibraries)
+    endif()
+endif()
+
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     # デスクトップ環境のメニューとアイコン
     install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/linux/fractalstudio.desktop

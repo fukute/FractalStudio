@@ -131,16 +131,31 @@ android {
         applicationId = 'io.github.fukute.fractalstudio'
         minSdk = 28               // Android 9 以上（Pixel 4 の Android 13 は 33）
         targetSdk = 34
-        versionCode = 1
-        versionName = '1.0'
+        // 配布用は .github/workflows/release.yml が -PfsxVersionCode=… で渡す（新しいものほど大きい数）
+        versionCode = (project.findProperty('fsxVersionCode') ?: '1') as int
+        versionName = project.findProperty('fsxVersionName') ?: '1.0'
         ndk { abiFilters.add(kit.abi) }
+    }
+
+    // 公開用の鍵。場所と合言葉は環境変数で渡す（リポジトリには絶対に入れない）
+    def keyFile = System.getenv('FSX_KEYSTORE')
+    if (keyFile) {
+        signingConfigs {
+            publish {
+                storeFile = new File(keyFile)
+                storePassword = System.getenv('FSX_KEYSTORE_PASSWORD')
+                keyAlias = System.getenv('FSX_KEY_ALIAS') ?: 'fractalstudio'
+                keyPassword = System.getenv('FSX_KEY_PASSWORD') ?: System.getenv('FSX_KEYSTORE_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled = false
-            // 手元の電話で試せるように、開発用の鍵で署名しておく（公開するときは自分の鍵に替える）
-            signingConfig = signingConfigs.debug
+            // 鍵が無いときは開発用の鍵で署名する。手元の電話で試せるが、別のパソコンで
+            // 作り直したものを上書きでは入れられない（鍵が違うので、いったん消す必要がある）
+            signingConfig = keyFile ? signingConfigs.publish : signingConfigs.debug
         }
     }
 
@@ -149,7 +164,7 @@ android {
             java.srcDirs = [new File(kit.qt, 'src/android/java/src')]
             res.srcDirs = [new File(kit.qt, 'src/android/java/res'), new File(outDir, 'res')]
             jniLibs.srcDirs = [new File(outDir, 'libs')]
-            assets.srcDirs = [new File(outDir, 'assets')]
+            assets.srcDirs = [new File(outDir, 'assets'), new File(portDir, 'licenses')]
         }
     }
 

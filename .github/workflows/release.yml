@@ -1,0 +1,243 @@
+# 全プラットフォームの実行ファイルを作り、Releases に「下書き」として置く
+#
+# 動かし方（どちらでも同じものができる）
+#   ・GitHub の Actions → 「実行ファイルを作る」 → Run workflow
+#   ・v で始まるタグを push する    git tag v1.0-beta2 && git push origin v1.0-beta2
+# 終わったら Releases に下書きができているので、中身を確かめて Publish release を押す。
+# 押すまでは、ほかの人には見えない。
+#
+# iPhone / iPad 版はここでは作らない。アプリのファイルを配って入れてもらうことが
+# できない仕組みなので、配るには App Store か TestFlight を使う。
+name: 実行ファイルを作る
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版の名前（v で始める）'
+        default: 'v1.0-beta1'
+        required: true
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: ['.github/workflows/release.yml']      # この手順を直したときも確かめる
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: '6.12.1'
+  AQT_VERSION: '3.3.0'                            # Qt を入れる道具
+  NDK_VERSION: '30.0.16248370'
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || 'v1.0-beta1' }}
+
+jobs:
+  # ------------------------------------------------------------------ Android
+  android:
+    name: Android (APK)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Qt を入れる（Android 用と、ビルドに使うパソコン用）
+        run: |
+          pipx install "aqtinstall==$AQT_VERSION"
+          aqt install-qt linux android "$QT_VERSION" android_arm64_v8a --autodesktop -O "$HOME/Qt"
+          ls "$HOME/Qt/$QT_VERSION"
+
+      - name: NDK を入れる
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null || true
+          test -f "$ANDROID_HOME/ndk/$NDK_VERSION/source.properties"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      - name: 署名の鍵を用意する（登録してあるときだけ）
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "FSX_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::notice::公開用の鍵が登録されていないので、開発用の鍵で署名します"
+          fi
+
+      - name: APK を作る
+        working-directory: port/android-studio
+        env:
+          FSX_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FSX_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain :app:assembleRelease \
+            -PfsxVersionCode="$GITHUB_RUN_NUMBER" -PfsxVersionName="${VERSION#v}" 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+              grep -nE "error:|FAILED|went wrong|Fractal Studio】|^> |CMake Error" "$RUNNER_TEMP/build.log" | head -20 \
+                | while IFS= read -r l; do echo "::error::$l"; done
+              exit 1
+            }
+
+      - name: 中身を確かめる
+        run: |
+          mkdir -p dist
+          cp port/android-studio/app/build/outputs/apk/release/*.apk "dist/FractalStudio-$VERSION-android-arm64.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump badging dist/*.apk | grep -E "^package|dkVersion|native-code|launchable-activity"
+          "$BT/apksigner" verify --print-certs dist/*.apk | head -4
+          unzip -l dist/*.apk | grep -E "\.so$"
+          for f in FractalStudio Qt6Core Qt6Gui Qt6Widgets plugins_platforms_qtforandroid; do
+            unzip -l dist/*.apk | grep -q "lib/arm64-v8a/lib${f}_arm64-v8a.so" || { echo "::error::$f が入っていない"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@v7
+        with: { name: android, path: dist/*, if-no-files-found: error }
+
+  # ------------------------------------------------------------------ Windows
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Qt を入れる
+        run: |
+          python -m pip install -q "aqtinstall==$AQT_VERSION"
+          python -m aqt install-qt windows desktop "$QT_VERSION" win64_msvc2022_64 -O "$RUNNER_TEMP/Qt"
+          ls "$RUNNER_TEMP/Qt/$QT_VERSION"
+
+      - name: ビルド
+        run: |
+          cmake -S port -B build -A x64 -DFSX_BUNDLE_QT=ON -DCMAKE_PREFIX_PATH="$(cygpath -m "$RUNNER_TEMP")/Qt/$QT_VERSION/msvc2022_64"
+          cmake --build build --config Release --parallel
+          cmake --install build --config Release --prefix dist/FractalStudio
+
+      - name: 起動するか確かめる
+        shell: pwsh
+        run: |
+          Get-ChildItem dist/FractalStudio/bin | Format-Table Name, Length
+          # Qt の場所を PATH から外した状態で、入れた部品だけで動くことを見る
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $p = Start-Process dist/FractalStudio/bin/FractalStudio.exe -PassThru
+          Start-Sleep 10
+          if ($p.HasExited) { Write-Output "::error::起動してすぐ終わった (exit $($p.ExitCode))"; exit 1 }
+          Write-Output "窓の題名: $($p.MainWindowTitle)"; $p.Refresh(); Write-Output "窓の題名: $($p.MainWindowTitle)"
+          Stop-Process $p
+
+      - name: まとめる
+        shell: pwsh
+        run: Compress-Archive dist/FractalStudio "dist/FractalStudio-$env:VERSION-windows-x64.zip"
+
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/*.zip, if-no-files-found: error }
+
+  # ------------------------------------------------------------------ Linux
+  linux:
+    name: Linux (x64)
+    runs-on: ubuntu-22.04                         # 少し古い Linux でも動くように、古めの環境で作る
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 必要なものを入れる
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libgl-dev libegl-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 fonts-noto-cjk
+          pipx install "aqtinstall==$AQT_VERSION"
+          aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O "$RUNNER_TEMP/Qt"
+
+      - name: ビルド
+        run: |
+          cmake -S port -B build -DCMAKE_BUILD_TYPE=Release -DFSX_BUNDLE_QT=ON \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/$QT_VERSION/gcc_64"
+          cmake --build build --parallel
+          cmake --install build --prefix dist/FractalStudio
+
+      - name: 起動するか確かめる
+        run: |
+          ldd dist/FractalStudio/bin/FractalStudio | grep -E "Qt6|not found"
+          ! ldd dist/FractalStudio/bin/FractalStudio | grep "not found"
+          code=0; xvfb-run -a timeout 10 dist/FractalStudio/bin/FractalStudio || code=$?
+          [ "$code" = 124 ] || { echo "::error::起動してすぐ終わった (exit $code)"; exit 1; }
+
+      - name: まとめる
+        run: tar -C dist -czf "dist/FractalStudio-$VERSION-linux-x64.tar.gz" FractalStudio
+
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/*.tar.gz, if-no-files-found: error }
+
+  # ------------------------------------------------------------------ macOS
+  macos:
+    name: macOS (Apple シリコン / Intel)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: ビルド
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          xcodebuild -project FractalStudio.xcodeproj -target FractalStudio -configuration Release \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            PRODUCT_BUNDLE_IDENTIFIER=io.github.fukute.FractalStudio \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build 2>&1 | tee "$RUNNER_TEMP/build.log" \
+            | grep -E "error:|warning: .*deprecat|BUILD|\*\*" || {
+              grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -20 | while IFS= read -r l; do echo "::error::$l"; done
+              exit 1
+            }
+
+      - name: 起動するか確かめる
+        run: |
+          APP=build/Release/FractalStudio.app
+          lipo -archs "$APP/Contents/MacOS/FractalStudio"
+          codesign --verify --deep --strict "$APP"
+          "$APP/Contents/MacOS/FractalStudio" & pid=$!
+          sleep 10
+          kill -0 $pid || { echo "::error::起動してすぐ終わった"; exit 1; }
+          kill $pid
+
+      - name: まとめる
+        run: |
+          mkdir -p dist/FractalStudio
+          cp -R build/Release/FractalStudio.app dist/FractalStudio/
+          cp LICENSE dist/FractalStudio/LICENSE.txt
+          ditto -c -k --keepParent dist/FractalStudio "dist/FractalStudio-$VERSION-macos-universal.zip"
+
+      - uses: actions/upload-artifact@v7
+        with: { name: macos, path: dist/*.zip, if-no-files-found: error }
+
+  # ------------------------------------------------------------------ 下書き
+  draft:
+    name: Releases に下書きを作る
+    needs: [android, windows, linux, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: dist, merge-multiple: true }
+
+      - name: 下書きを作る
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name==\"$VERSION\") | \"\(.id) \(.draft)\"" | head -1)
+          case "$state" in
+            *false) echo "::error::$VERSION はもう公開されています。新しい版の名前で動かしてください"; exit 1 ;;
+            *true)  gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/${state% *}" ;;      # 前の下書きと差し替える
+          esac
+          (cd dist && sha256sum * | tee SHA256SUMS.txt)
+          sed "s/@VERSION@/$VERSION/g" .github/release-notes.md > notes.md
+          gh release create "$VERSION" dist/* --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Fractal Studio $VERSION" --notes-file notes.md

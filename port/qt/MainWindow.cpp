@@ -150,6 +150,7 @@ void MainWindow::buildMenus() {
         QMessageBox::about(this, TQ("このアプリについて"),
                            TQ("フラクタル スタジオ") + "\n\n" +
                                TQ("計算部分は macOS 版と同じ C のコードを使っています。") + "\n" +
+                               TQ("画面には Qt（LGPLv3）を使っています。") + "\n" +
                                "https://github.com/fukute/FractalStudio");
     });
     touchActions_.push_back(about);

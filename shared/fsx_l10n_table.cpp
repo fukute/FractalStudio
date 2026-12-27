@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 956 項目（macOS 版から 885、移植版で足したもの 71）
+// 957 項目（macOS 版から 885、移植版で足したもの 72）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -671,6 +671,7 @@ const Entry kEntries[] = {
     {"画像を書き出し中…", "Exporting image…"},
     {"画素の割り当て", "Pixel assignment"},
     {"画質（ビットレート倍率）", "Quality (bitrate multiplier)"},
+    {"画面には Qt（LGPLv3）を使っています。", "The user interface uses Qt (LGPLv3)."},
     {"画面内の反復回数の分布を均等にして、色が偏らないようにします。", "Equalises the distribution of iteration counts on screen so the colours are not skewed."},
     {"発光", "Emission"},
     {"発光ガスの量", "Emission gas amount"},
@@ -968,7 +969,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 956;
+const int kCount = 957;
 
 }  // namespace l10n_table
 }  // namespace fsx
