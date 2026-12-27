@@ -102,16 +102,9 @@ static QWidget *labelled(QWidget *owner, const char *ja, QWidget *field) {
     return box;
 }
 
-static void narrow(QComboBox *c) {
-    c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    c->setMinimumContentsLength(4);
-    c->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-}
-
 ChoiceBox *FormBuilder::choice(const char *ja, const std::vector<const char *> &items,
                                std::function<int()> get, std::function<void(int)> set) {
     auto *c = new ChoiceBox(owner_);
-    narrow(c);
     c->setChoices(items);
     c->setIndexQuiet(get());
     QObject::connect(c, &QComboBox::currentIndexChanged, owner_, [this, set](int i) {
@@ -126,7 +119,6 @@ ChoiceBox *FormBuilder::choice(const char *ja, const std::vector<const char *> &
 
 ChoiceBox *FormBuilder::action(const char *ja, const std::vector<const char *> &items, std::function<void(int)> run) {
     auto *c = new ChoiceBox(owner_);
-    narrow(c);
     std::vector<const char *> all{ja};
     all.insert(all.end(), items.begin(), items.end());
     c->setChoices(all);

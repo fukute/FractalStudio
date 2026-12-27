@@ -118,13 +118,11 @@ void ParamSlider::syncFromSlider() {
 
 // --------------------------------------------------------------- ChoiceBox
 ChoiceBox::ChoiceBox(QWidget *parent) : QComboBox(parent) {
-    if (isTouchUI()) {
-        enableFingerScroll(this);
-        // 長い選択肢があっても、引き出しの幅からはみ出さないようにする
-        setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        setMinimumContentsLength(4);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    }
+    if (isTouchUI()) enableFingerScroll(this);
+    // 長い選択肢（英語に多い）があっても、設定の欄の幅からはみ出さないようにする
+    setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    setMinimumContentsLength(4);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
 void ChoiceBox::setChoices(const std::vector<const char *> &jaItems) {
