@@ -24,6 +24,18 @@ void DrawerScrim::mousePressEvent(QMouseEvent *e) {
     emit tapped();
 }
 
+/// 横線 3 本の印。文字の ☰ は書体に入っていないことがある（Android では □ になる）ので、自分で描く
+static QIcon barsIcon() {
+    QPixmap px(80, 80);
+    px.fill(Qt::transparent);
+    QPainter p(&px);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(Qt::white);
+    for (int y : {17, 36, 55}) p.drawRoundedRect(QRectF(12, y, 56, 8), 3, 3);
+    return QIcon(px);
+}
+
 // ------------------------------------------------------------------ 本体
 DrawerLayout::DrawerLayout(QWidget *panel, QWidget *content,
                            int panelWidth, int contentMinWidth, QWidget *parent)
@@ -53,7 +65,8 @@ DrawerLayout::DrawerLayout(QWidget *panel, QWidget *content,
 
     // 出し入れのボタン。引き出しより手前に出したいので、この widget の子にする
     button_ = new QToolButton(this);
-    button_->setText(QString::fromUtf8("\xe2\x98\xb0"));   // ☰
+    button_->setIcon(barsIcon());
+    button_->setIconSize(QSize(20, 20));
     button_->setCursor(Qt::PointingHandCursor);
     button_->setFixedSize(isTouchUI() ? QSize(42, 42) : QSize(30, 30));
     button_->setStyleSheet(

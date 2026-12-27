@@ -180,17 +180,66 @@ Qt Creator で `port/CMakeLists.txt` を開き、キットに Android (arm64-v8a
 cmake --build build-android --target apk -j
 ```
 
-> **確かめたこと・まだのこと**
-> この作業環境では Android の SDK / NDK と Android 用の Qt を入手できないため、
-> **APK を実際に作るところと、実機での動作はまだ確認していません**。
-> 代わりに次を確かめてあります：
-> 計算部分を arm64 用にビルドし、165 種類の絵がパソコンと同じになること（エミュレータ。
-> もともと描くたびに少し変わる 1 種類を除く）／
-> 画面と指の操作（Pixel 4 と同じ大きさ、Qt 6.4 と 6.12）／
-> Qt 6.12 の Android 用の CMake の仕組みと androiddeployqt で、APK に入れる部品がそろうこと／
-> Gradle の設定（Android Gradle Plugin は代役を使用）。
+> **確かめたこと**
+> GitHub Actions で APK を作り、Android 13 のエミュレータ（Pixel 4 の画面、x86_64 版）で、
+> 起動・移動・長押し・設定・自然物・保存の画面・横向きまで動くことを確かめました。
+> 配布する arm64 版は、作成と計算結果までを確かめてあります。**実機での確認はこれから**です。
 
 `port/android-studio` の `gradlew` と `gradle-wrapper.jar` は Gradle のもので、Apache License 2.0 です。
+
+---
+
+## 実行ファイルを公開する（GitHub Releases）
+
+`.github/workflows/release.yml` が、GitHub のビルド用マシンで 4 種類を作り、
+**Releases に下書き**として置きます。手元に各 OS のパソコンは要りません。
+
+1. GitHub の **Actions** → 「実行ファイルを作る」 → **Run workflow** で版の名前（`v1.0-beta2` など）を入れる。
+   `v` で始まるタグを push しても同じ
+2. 20 分ほどで **Releases** に下書きができる（自分にだけ見える）
+3. ファイルを落として動くことを確かめ、説明を直して **Publish release** を押す
+
+同じ名前の下書きがあれば差し替え、もう公開した版は上書きしません。
+
+| 版 | 中身 | 受け取った人がすること |
+|---|---|---|
+| macOS | `.app`（Apple シリコン・Intel 両対応） | 公証を受けていないので、初回だけ「システム設定 → プライバシーとセキュリティ → このまま開く」 |
+| Windows | Qt の DLL ごと入った zip | 展開して `bin\FractalStudio.exe`。初回だけ「詳細情報 → 実行」 |
+| Linux | Qt ごと入った tar.gz（Ubuntu 22.04 以降など） | 展開して `bin/FractalStudio` |
+| Android | APK（arm64） | 「提供元不明のアプリ」を許可 |
+| iPhone / iPad | なし | ファイルでは配れない仕組み。App Store か TestFlight を使う |
+
+macOS の警告をなくすには、Apple Developer Program（有料）に入って署名と公証を受けます。
+
+### Android の署名の鍵（公開する前に 1 回だけ）
+
+鍵を登録しないと、毎回ちがう開発用の鍵で署名されます。すると新しい版を**上書きで入れられず**、
+いったん消すことになり、アプリの中のライブラリも消えます。公開する前に自分の鍵を作ってください。
+
+```sh
+keytool -genkeypair -v -keystore fractalstudio.keystore -alias fractalstudio \
+        -keyalg RSA -keysize 4096 -validity 10000
+base64 -i fractalstudio.keystore | pbcopy      # Mac：中身を文字にしてコピー
+```
+
+`keytool` が無いときは、Android Studio に付いているものを使えます
+（`/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/keytool`）。
+
+GitHub のリポジトリの Settings → Secrets and variables → Actions → **New repository secret** で登録します。
+
+| 名前 | 中身 |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | 上でコピーした文字 |
+| `ANDROID_KEYSTORE_PASSWORD` | 鍵を作ったときに決めた合言葉 |
+| `ANDROID_KEY_ALIAS` | `fractalstudio` |
+
+鍵のファイルと合言葉は、なくすと同じアプリとして更新できなくなります。安全な所に控えを取り、
+**リポジトリには絶対に入れないでください**。
+
+### ライセンス
+
+Qt は LGPLv3 で使っています。まとめたファイルには `port/licenses` の中身（ライセンスと入手先）を入れています。
+Qt は別のファイルのまま入れ、手を加えていません。
 
 ---
 

@@ -77,6 +77,8 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           set -o pipefail
+          # 部品の配布元が混んでいると断られることがあるので、少し待ってやり直す
+          for i in 1 2 3; do ./gradlew --no-daemon -q :app:help > /dev/null 2>&1 && break; sleep 40; done
           ./gradlew --no-daemon --console=plain :app:assembleRelease \
             -PfsxVersionCode="$GITHUB_RUN_NUMBER" -PfsxVersionName="${VERSION#v}" 2>&1 | tee "$RUNNER_TEMP/build.log" || {
               grep -nE "error:|FAILED|went wrong|Fractal Studio】|^> |CMake Error" "$RUNNER_TEMP/build.log" | head -20 \

@@ -17,3 +17,7 @@ xcuserdata/
 *.mp4
 *.mov
 out/
+
+# 署名の鍵（公開してはいけない）
+*.keystore
+*.jks
