@@ -102,7 +102,7 @@ jobs:
   # ------------------------------------------------------------------ Windows
   windows:
     name: Windows (x64)
-    runs-on: windows-latest
+    runs-on: windows-2022                         # 手順書と同じ Visual Studio 2022
     timeout-minutes: 60
     defaults: { run: { shell: bash } }
     steps:
@@ -139,6 +139,14 @@ jobs:
       - name: まとめる
         shell: pwsh
         run: Compress-Archive dist/FractalStudio "dist/FractalStudio-$env:VERSION-windows-x64.zip"
+
+      - name: Visual Studio のソリューションでも通るか確かめる
+        shell: pwsh
+        run: |
+          $env:QTDIR = "$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64"
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
+          & $msbuild port\vs\FractalStudio.sln -m -v:m -p:Configuration=Release -p:Platform=x64
+          if ($LASTEXITCODE) { Write-Output "::error::port/vs/FractalStudio.sln がビルドできない"; exit 1 }
 
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/*.zip, if-no-files-found: error }
