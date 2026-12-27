@@ -6,6 +6,7 @@
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLExtraFunctions>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cstring>
 
@@ -104,7 +105,12 @@ static QByteArray strip(const QByteArray &src) {
 QByteArray SpaceGL::fragmentSource(const QByteArray &version, const QByteArray &mainBody) {
     QFile file(":/space3d.glsl");
     if (!file.open(QIODevice::ReadOnly)) return QByteArray();
-    return version + strip(QByteArray(kHeader) + file.readAll() + (mainBody.isEmpty() ? QByteArray(kMain) : mainBody));
+    QString s = QString::fromUtf8(strip(QByteArray(kHeader) + file.readAll() + (mainBody.isEmpty() ? QByteArray(kMain) : mainBody)));
+    // 0.5f のような f 付きの数は、OpenGL ES 3.0 の決まりでは正しいが、読み違える処理系がある
+    // （Android のエミュレータで確認）。C++ と違って f が無くても同じ意味なので、取ってから渡す
+    static const QRegularExpression suffix("(\\b\\d+(?:\\.\\d*)?(?:e[+-]?\\d+)?)f\\b");
+    s.replace(suffix, "\\1");
+    return version + s.toUtf8();
 }
 
 QString SpaceGL::Impl::build(const char *version) {

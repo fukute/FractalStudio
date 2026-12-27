@@ -360,6 +360,7 @@ python3 port/tools/gen_l10n.py
 
 OpenGL 3.3（Android は OpenGL ES 3.0）で描きます。描き方は `shared/space3d.glsl` の 1 つだけで、
 同じファイルを CPU 版（`shared/fsx_space.cpp`）も取り込んで使うので、どちらで描いても同じ絵になります。
+初めて使うときに小さな絵を GPU と CPU の両方で描いて比べ、違っていたら GPU は使いません。
 GPU が使えないとき・失敗したときは自動で CPU に切り替わり、設定の「カメラ」の下に理由が出ます。
 
 ### 動画の変換器
