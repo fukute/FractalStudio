@@ -196,7 +196,7 @@ cmake --build build-android --target apk -j
 
 1. GitHub の **Actions** → 「実行ファイルを作る」 → **Run workflow** で版の名前（`v1.0-beta2` など）を入れる。
    `v` で始まるタグを push しても同じ
-2. 20 分ほどで **Releases** に下書きができる（自分にだけ見える）
+2. 10 分前後で **Releases** に下書きができる（自分にだけ見える）
 3. ファイルを落として動くことを確かめ、説明を直して **Publish release** を押す
 
 同じ名前の下書きがあれば差し替え、もう公開した版は上書きしません。
