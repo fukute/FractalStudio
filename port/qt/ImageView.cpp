@@ -35,6 +35,13 @@ void ImageView::setImage(const QImage &img) {
     update();
 }
 
+void ImageView::setKind(Kind k) {
+    if (kind_ == k) return;
+    kind_ = k;
+    live_ = held_ = QTransform();
+    update();
+}
+
 void ImageView::resetLocalZoom() {
     localView_ = QTransform();
     update();
@@ -80,6 +87,7 @@ void ImageView::commit(const QPointF &grip) {
     if (live_.isIdentity() || img_.isNull()) { live_ = QTransform(); return; }
     const double factor = live_.m11();
     const QPointF from = toUV(live_.inverted().map(grip)), to = toUV(grip);
+    const QPointF onImage = toUV((held_ * live_).inverted().map(grip));
     if (local_) {
         localView_ = localView_ * live_;
         live_ = QTransform();
@@ -90,11 +98,12 @@ void ImageView::commit(const QPointF &grip) {
     held_ = held_ * live_;
     live_ = QTransform();
     update();
-    emit moved(from, to, factor);
+    emit moved(from, to, factor, onImage);
 }
 
 void ImageView::zoomAt(const QPointF &p, double factor) {
     if (img_.isNull()) return;
+    if (kind_ == Kind::Space) { emit dollied(1 / factor, false); return; }
     live_ = scaling(factor, p);
     commit(p);
 }
@@ -116,18 +125,38 @@ void ImageView::clampLocal() {
 
 // ------------------------------------------------------------------ マウス
 void ImageView::mousePressEvent(QMouseEvent *e) {
-    if (e->button() != Qt::LeftButton) return;
+    const bool threeD = kind_ != Kind::Plane;
+    if (e->button() != Qt::LeftButton && !(threeD && e->button() == Qt::RightButton)) return;
     dragging_ = true;
     moved_ = false;
-    pressPos_ = e->pos();
+    pressPos_ = lastPos_ = e->pos();
+    panDrag_ = threeD && (e->button() == Qt::RightButton || (e->modifiers() & Qt::ShiftModifier));
     setCursor(Qt::ClosedHandCursor);
+}
+
+/// 立体：絵を動かすのではなく、動いた割合を伝える
+void ImageView::shiftBy(const QPointF &d) {
+    emit panned(d.x() / std::max(1, width()), d.y() / std::max(1, height()));
 }
 
 void ImageView::mouseMoveEvent(QMouseEvent *e) {
     if (!dragging_) return;
     QPointF d = QPointF(e->pos()) - pressPos_;
-    if (!moved_ && (std::fabs(d.x()) > 2 || std::fabs(d.y()) > 2)) moved_ = true;
+    if (!moved_ && (std::fabs(d.x()) > 2 || std::fabs(d.y()) > 2)) {
+        moved_ = true;
+        if (panDrag_ && kind_ == Kind::Space) {
+            QPointF uv = toUV(pressPos_);
+            emit grabbed(uv.x(), uv.y());
+        }
+    }
     if (!moved_) return;
+    if (kind_ != Kind::Plane && !(panDrag_ && kind_ == Kind::Relief)) {
+        QPointF s = QPointF(e->pos()) - lastPos_;
+        lastPos_ = e->pos();
+        if (panDrag_) shiftBy(s);
+        else emit orbit(s.x(), s.y());
+        return;
+    }
     live_ = QTransform::fromTranslate(d.x(), d.y());
     update();
 }
@@ -138,12 +167,13 @@ void ImageView::mouseReleaseEvent(QMouseEvent *e) {
     setCursor(Qt::OpenHandCursor);
     if (moved_) { commit(e->pos()); return; }
     if (img_.isNull()) return;
+    if (e->button() == Qt::RightButton) { emit zoomedOut(); return; }
     QPointF uv = toUV(e->pos());
     emit picked(uv.x(), uv.y(), e->modifiers());
 }
 
 void ImageView::mouseDoubleClickEvent(QMouseEvent *e) {
-    if (e->button() != Qt::LeftButton || (e->modifiers() & Qt::AltModifier)) return;
+    if (e->button() != Qt::LeftButton || (e->modifiers() & Qt::AltModifier) || kind_ == Kind::Space) return;
     if (local_ && localView_.m11() > 1.01) resetLocalZoom();
     else zoomAt(e->pos(), 2.0);
 }
@@ -203,7 +233,7 @@ bool ImageView::touch(QTouchEvent *e) {
     if (e->type() == QEvent::TouchBegin) {
         live_ = QTransform();
         fingers_ = maxFingers_ = 0;
-        touchMoved_ = holdFired_ = false;
+        touchMoved_ = holdFired_ = grabbed_ = false;
         touchTime_.start();
         if (!pts.empty()) { startPos_ = pts[0]; hold_.start(); }
     }
@@ -238,6 +268,25 @@ bool ImageView::touch(QTouchEvent *e) {
     }
     if (holdFired_) return true;
 
+    if (kind_ != Kind::Plane && n == 1) {
+        // 向きを変える。2 本指のあとに片方だけ残ったときは、向きが変わらないようにする
+        if (maxFingers_ == 1) emit orbit(c.x() - grip_.x(), c.y() - grip_.y());
+        grip_ = c;
+        return true;
+    }
+    if (kind_ == Kind::Space) {
+        if (!grabbed_) {
+            QPointF uv = toUV(grip_);
+            grabbed_ = true;
+            emit grabbed(uv.x(), uv.y());
+        }
+        shiftBy(c - grip_);
+        if (k != 1.0) emit dollied(1 / k, true);
+        grip_ = c;
+        spread_ = spread;
+        return true;
+    }
+
     live_ = live_ * QTransform::fromTranslate(c.x() - grip_.x(), c.y() - grip_.y());
     if (k != 1.0) {
         double kk = std::min(200.0, std::max(0.02, live_.m11() * k)) / live_.m11();
@@ -263,6 +312,7 @@ void ImageView::endTouch(bool cancelled) {
 
     // たたいた
     if (used >= 2) {
+        if (kind_ != Kind::Plane) return;     // iPhone 版と同じく、高低差・立体では何もしない
         if (local_) resetLocalZoom();
         else zoomAt(startPos_, 0.5);
         return;
@@ -270,6 +320,7 @@ void ImageView::endTouch(bool cancelled) {
     if (lastTap_.isValid() && lastTap_.elapsed() < 350 &&
         std::hypot(startPos_.x() - lastTapPos_.x(), startPos_.y() - lastTapPos_.y()) < 40) {
         lastTap_.invalidate();
+        if (kind_ == Kind::Space) return;
         if (local_ && localView_.m11() > 1.01) resetLocalZoom();
         else zoomAt(startPos_, local_ ? 2.5 : 2.0);
         return;

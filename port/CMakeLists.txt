@@ -74,6 +74,12 @@ add_library(fsx STATIC
     ${SHARED}/fsx_color.cpp
     ${SHARED}/fsx_types.cpp
     ${SHARED}/fsx_render.cpp
+    ${SHARED}/fsx_modes.cpp
+    ${SHARED}/fsx_relief.cpp
+    ${SHARED}/fsx_buddha.cpp
+    ${SHARED}/fsx_space.cpp
+    ${SHARED}/fsx_zoom.cpp
+    ${SHARED}/fsx_scene.cpp
     ${SHARED}/fsx_json.cpp
     ${SHARED}/fsx_nature.cpp
     ${SHARED}/fsx_library.cpp
@@ -87,7 +93,15 @@ target_link_libraries(fsx PUBLIC fccore)
 set(UI_SOURCES
     ${QTDIR_SRC}/MainWindow.cpp
     ${QTDIR_SRC}/FractalPane.cpp
+    ${QTDIR_SRC}/FractalExport.cpp
     ${QTDIR_SRC}/FractalWorker.cpp
+    ${QTDIR_SRC}/ModePanels.cpp
+    ${QTDIR_SRC}/FormBuilder.cpp
+    ${QTDIR_SRC}/SpaceGL.cpp
+    ${QTDIR_SRC}/VideoWriter.cpp
+    ${QTDIR_SRC}/VideoWriterWin.cpp
+    ${QTDIR_SRC}/VideoWriterAndroid.cpp
+    ${QTDIR_SRC}/KeepAwake.cpp
     ${QTDIR_SRC}/NaturePane.cpp
     ${QTDIR_SRC}/LibraryPane.cpp
     ${QTDIR_SRC}/ImageView.cpp
@@ -118,6 +132,12 @@ set(UI_SOURCES
 add_library(fsxqt STATIC ${UI_SOURCES})
 target_include_directories(fsxqt PUBLIC ${QTDIR_SRC} ${SHARED} ${CORE})
 target_link_libraries(fsxqt PUBLIC fsx Qt${QT_VERSION_MAJOR}::Widgets)
+# 動画の書き出しに使う、OS に付いている部品
+if(WIN32)
+    target_link_libraries(fsxqt PUBLIC mfplat mfreadwrite mfuuid ole32)
+elseif(ANDROID)
+    target_link_libraries(fsxqt PUBLIC mediandk)
+endif()
 
 set(APP_EXTRA "")
 if(WIN32)
@@ -143,6 +163,13 @@ if(ANDROID AND QT_VERSION_MAJOR GREATER_EQUAL 6)
 else()
     add_executable(FractalStudio WIN32 ${QTDIR_SRC}/main.cpp ${APP_EXTRA})
     target_link_libraries(FractalStudio PRIVATE fsxqt)
+endif()
+
+# 端末の部品（GPU・動画の変換器）を起動のあとに自分で試す、確認用のアプリにする。
+# 配布するものには入れない（.github/workflows/check.yml だけが使う）
+option(FSX_SELFTEST "起動のあとに自分で確認を走らせる" $ENV{FSX_SELFTEST})
+if(FSX_SELFTEST)
+    target_compile_definitions(FractalStudio PRIVATE FSX_SELFTEST)
 endif()
 
 # ---------------------------------------------------------------- C コアに渡すもの
@@ -175,6 +202,12 @@ if(FSX_BUILD_TESTS)
     # 画面の見た目を PNG に落とす（画面の無い環境でも動く）
     add_executable(fsx_shot ${CMAKE_CURRENT_SOURCE_DIR}/tests/shot.cpp)
     target_link_libraries(fsx_shot PRIVATE fsxqt)
+
+    # 立体の GPU と CPU の一致、動画の書き出し
+    add_executable(fsx_space ${CMAKE_CURRENT_SOURCE_DIR}/tests/space.cpp)
+    target_link_libraries(fsx_space PRIVATE fsxqt)
+    add_executable(fsx_movie ${CMAKE_CURRENT_SOURCE_DIR}/tests/movie.cpp)
+    target_link_libraries(fsx_movie PRIVATE fsxqt)
 
     # 指の操作（FSX_TOUCH=1 を付けて実行する）
     find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Test)

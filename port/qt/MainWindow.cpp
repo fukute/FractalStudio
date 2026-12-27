@@ -122,6 +122,11 @@ void MainWindow::buildMenus() {
     reset->setShortcut(QKeySequence("Ctrl+0"));
     connect(reset, &QAction::triggered, this, [this] { fractal_->resetView(); });
 
+    QAction *undo = view->addAction(QString());
+    trSet(undo, "一つ前に戻る");
+    undo->setShortcut(QKeySequence::Undo);
+    connect(undo, &QAction::triggered, this, [this] { if (tabs_->currentIndex() == 0) fractal_->undoView(); });
+
     QAction *copy = view->addAction(QString());
     trSet(copy, "中心座標をコピー");
     connect(copy, &QAction::triggered, this,
@@ -136,7 +141,7 @@ void MainWindow::buildMenus() {
         a->setCheckable(true);
         group->addAction(a);
     }
-    touchActions_ = {save, lib, nullptr, reset, copy, nullptr, langJA_, langEN_, nullptr};
+    touchActions_ = {save, lib, nullptr, undo, reset, copy, nullptr, langJA_, langEN_, nullptr};
     (fsx::language() == fsx::Lang::EN ? langEN_ : langJA_)->setChecked(true);
     connect(langJA_, &QAction::triggered, this, [this] { setLanguage(fsx::Lang::JA); });
     connect(langEN_, &QAction::triggered, this, [this] { setLanguage(fsx::Lang::EN); });
@@ -256,7 +261,7 @@ void MainWindow::saveToLibrary() {
     QImage thumb = nature ? nature_->currentImage() : fractal_->currentImage();
 
     bool ok = false;
-    QString suggest = nature ? TQ("自然物") : TQ("平面");
+    QString suggest = nature ? TQ("自然物") : TQ(s.kindName());
     QString name = QInputDialog::getText(this, TQ("ライブラリに保存"), TQ("名前"),
                                          QLineEdit::Normal, suggest, &ok);
     if (!ok || name.isEmpty()) return;

@@ -78,6 +78,10 @@ std::vector<uint32_t> colorize(const IterationMap &map, const ColorSettings &c,
                                const std::vector<uint32_t> &packedLut, double phase,
                                int &outW, int &outH);
 
+/// 着色だけ（縮小・ざらつき取り・仕上げをしない）。出力はマップと同じ大きさ。地形の色に使う
+std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSettings &c,
+                                     const std::vector<uint32_t> &packedLut, double phase);
+
 /// 仕上げ：明るさ・コントラスト・彩度・ガンマをかけ、最後に階調の段差を散らす
 void finish(std::vector<uint32_t> &px, int width, int height, const ColorSettings &c);
 

@@ -1,11 +1,13 @@
 // 画面の見た目を確かめるための小さなプログラム（開発用）。
 // 窓を作って少し待ち、そのまま PNG に落として終わる。
 // 画面の無い環境でも動く:
-//     QT_QPA_PLATFORM=offscreen ./fsx_shot out.png [ja|en] [tab]
+//     QT_QPA_PLATFORM=offscreen ./fsx_shot out.png [ja|en] [tab] [待つミリ秒] [幅] [高さ] [open か -] [表示方式 0-3] [種類・スタイル] [設定を何画素下げるか]
 #include <QApplication>
 #include <QPixmap>
 #include <QTimer>
 #include <QFile>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTabWidget>
 #include <cstdio>
 
@@ -49,6 +51,22 @@ int main(int argc, char **argv) {
         std::printf("window min width = %d\n", w.minimumSizeHint().width());
     }
 
+    if (argc > 8) {
+        auto *pane = w.findChild<FractalPane *>();
+        fsx::Snapshot s = pane->snapshot();
+        s.mode = fsx::Mode(atoi(argv[8]));
+        const int k = argc > 9 ? atoi(argv[9]) : -1;
+        if (k >= 0 && s.mode == fsx::Mode::Relief) fsx::applyReliefStyle(k, s.relief, s.reliefCamera, s.colors, s.gradient);
+        if (k >= 0 && s.mode == fsx::Mode::Buddha) fsx::applyBuddhaPreset(k, s.buddha);
+        if (k >= 0 && s.mode == fsx::Mode::Space) {
+            s.settings3D.type = fsx::SpaceType(k);
+            s.settings3D.maxIter = fsx::spaceDefaultIter(s.settings3D.type);
+            s.camera = fsx::spaceDefaultCamera(s.settings3D.type);
+        }
+        pane->applySnapshot(s);
+    }
+    const int scrollTo = argc > 10 ? atoi(argv[10]) : 0;
+
     bool openDrawer = (argc > 7 && QString(argv[7]) == "open");
 
     QTimer::singleShot(waitMs, &app, [&] {
@@ -58,6 +76,10 @@ int main(int argc, char **argv) {
             for (auto *d : w.findChildren<DrawerLayout *>()) {
                 if (d->isVisible()) d->setOpen(true);
             }
+            QCoreApplication::processEvents();
+        }
+        if (scrollTo) {
+            w.findChild<FractalPane *>()->findChild<QScrollArea *>()->verticalScrollBar()->setValue(scrollTo);
             QCoreApplication::processEvents();
         }
         std::printf("actual %dx%d  min=%d\n", w.width(), w.height(), w.minimumSizeHint().width());

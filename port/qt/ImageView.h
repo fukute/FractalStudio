@@ -8,6 +8,10 @@
 //   マウス   ドラッグで移動、ホイールで拡大縮小、ダブルクリックで 2 倍（macOS 版と同じ）
 //   指       1 本・2 本でなぞって移動、つまんで拡大縮小（指の間の点を中心に）、
 //            ダブルタップで 2 倍、2 本指タップで 1/2、長押しで点を拾う
+//
+// 高低差・立体では、1 本指（マウスは左ドラッグ）が「向きを変える」になる。
+//   高低差   2 本指・右ドラッグ・ホイールは平面と同じく絵を動かして見せ、離したときに計算する
+//   立体     2 本指でも絵は動かさず、その都度「何割動いた・何倍になった」を伝えて描き直してもらう
 #pragma once
 #include <QElapsedTimer>
 #include <QImage>
@@ -28,10 +32,26 @@ public:
     void setLocalZoom(bool on) { local_ = on; }
     void resetLocalZoom();
 
+    /// 操作のしかた
+    enum class Kind { Plane, Relief, Space };
+    void setKind(Kind k);
+    Kind kind() const { return kind_; }
+
 signals:
     /// from にあった点を to へ動かし、factor 倍に拡大した。
-    /// 位置は絵の幅・高さに対する割合（0〜1、左上が原点）
-    void moved(QPointF from, QPointF to, double factor);
+    /// 位置は絵の幅・高さに対する割合（0〜1、左上が原点）。
+    /// onImage は、いま出ている絵の中での from の位置（前の操作の絵がまだ届いていないと from と違う）
+    void moved(QPointF from, QPointF to, double factor, QPointF onImage);
+    /// 向きを変える（動いた点の数）
+    void orbit(double dx, double dy);
+    /// 立体：つかんだ点（離すまで基準にする）
+    void grabbed(double u, double v);
+    /// 立体：画面の何割動いたか
+    void panned(double dx, double dy);
+    /// 立体：目からの距離を factor 倍にする。atGrip ならつかんだ点へ、違えば注視点へ
+    void dollied(double factor, bool atGrip);
+    /// 高低差・立体で、右クリック（縮小）
+    void zoomedOut();
     /// 画素をつまむ（ジュリア集合の c を拾う、核を探すなど）
     void picked(double u, double v, Qt::KeyboardModifiers mods);
     void sizeChanged(int w, int h);
@@ -57,6 +77,7 @@ private:
     void clampLocal();
 
     bool touch(class QTouchEvent *e);
+    void shiftBy(const QPointF &d);
     void endTouch(bool cancelled);
 
     QImage img_;
@@ -64,11 +85,14 @@ private:
     QTransform held_;       // 確定したが、新しい絵がまだ届いていない分
     QTransform localView_;  // 手元だけの拡大
     bool local_ = false;
+    Kind kind_ = Kind::Plane;
 
     // マウス
     bool dragging_ = false;
     bool moved_ = false;
     QPointF pressPos_;
+    QPointF lastPos_;
+    bool panDrag_ = false;  // 右ドラッグ・Shift を押しながらのドラッグ
     int wheelAcc_ = 0;
 
     // 指
@@ -76,6 +100,7 @@ private:
     int maxFingers_ = 0;    // この操作で使った最大の本数
     bool touchMoved_ = false;
     bool holdFired_ = false;
+    bool grabbed_ = false;  // 立体：つかんだ点を伝えたか
     QPointF startPos_;
     QPointF grip_;          // 指の間の点
     double spread_ = 0;     // 指の開き

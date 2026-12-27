@@ -1,7 +1,8 @@
 # 移植版（Windows / Linux / Android）
 
 macOS 版と**同じ計算核**を使い、画面だけを Qt で作り直したものです。
-数式フラクタルの 2D 表示と、自然物フラクタル 149 種が動きます。
+数式フラクタル（平面・高低差 3D・立体 3D・ブッダブロ）、拡大先の自動生成、動画の書き出し、
+自然物フラクタル 149 種が動きます。
 
 | | |
 |---|---|
@@ -32,8 +33,13 @@ port/tests/           計算の一致を確かめるプログラム
 | shared/ | macOS 版 |
 |---|---|
 | `fsx_color.*` | `Common/ColorTypes.swift`, `Common/Gradient.swift` |
-| `fsx_types.*` | `Fractal/FractalTypes.swift` |
+| `fsx_types.*`, `fsx_modes.*` | `Fractal/FractalTypes.swift` |
 | `fsx_render.*` | `Fractal/FormulaEngine.swift` |
+| `fsx_relief.*` | `Fractal/ReliefRenderer.swift` |
+| `fsx_buddha.*` | `Fractal/BuddhaEngine.swift` |
+| `fsx_space.*`, `space3d.glsl` | `Fractal/Renderer3D.swift`, `Fractal/Shaders.metal` |
+| `fsx_zoom.*` | `Fractal/AutoZoom.swift`, `Fractal/NucleusSearch.swift` |
+| `fsx_scene.*` | `Fractal/FractalModel.swift` の書き出しの部分 |
 | `fsx_nature.*` | `Nature/NatureCatalog.swift`, `Nature/NatureModel.swift` |
 | `fsx_library.*` | `Library/LibraryStore.swift` |
 | `fsx_l10n.*` | `Common/Localization.swift` |
@@ -147,11 +153,12 @@ APK のファイルが要るときは Build → Generate App Bundles or APKs →
 
 | | |
 |---|---|
-| 1 本・2 本でなぞる | 移動 |
+| 1 本でなぞる | 平面・ブッダブロは移動、高低差・立体は向きを変える |
+| 2 本でなぞる | 移動 |
 | つまむ | 拡大・縮小（指の間の点が中心） |
-| 2 回たたく | その点を中心に 2 倍 |
-| 2 本指でたたく | 1/2 に戻す |
-| 長押し | その点のジュリア集合（iPhone 版と同じ） |
+| 2 回たたく | その点を中心に 2 倍（立体では何もしない） |
+| 2 本指でたたく | 1/2 に戻す（平面・ブッダブロ） |
+| 長押し | 平面・ブッダブロはその点のジュリア集合、高低差・立体はその点を回転の中心に |
 | 左上の ☰ ／右上の ▼ | 設定の引き出し ／ 情報の表示 |
 | タブの右端の ⋮ | 保存、ライブラリに保存、表示を戻す、言語 |
 | 「戻る」 | 引き出しを閉じる → 最初の画面 → 2 回で終了 |
@@ -166,6 +173,7 @@ Linux でも `FSX_TOUCH=1 ./FractalStudio` で同じ画面になります。
 | 速さ | 摂動法の深い拡大は、スマートフォンでは数十秒かかることがあります。「なめらかさ」を 1×1 に落とすと速くなります |
 | 保存先 | ライブラリはアプリ専用の場所に入ります。PNG の書き出しは「名前を付けて保存」から選んだ場所に出ます |
 | メモリ | 書き出しの大きさを上げすぎるとアプリが落ちます。端末では 4000×3000 くらいまでを目安に |
+| 動画 | 書き出している間は画面が消えないようにしてあります。ほかのアプリに切り替えると、OS に止められることがあります |
 
 ### Android Studio を使わないとき
 
@@ -183,7 +191,9 @@ cmake --build build-android --target apk -j
 > **確かめたこと**
 > GitHub Actions で APK を作り、Android 13 のエミュレータ（Pixel 4 の画面、x86_64 版）で、
 > 起動・移動・長押し・設定・自然物・保存の画面・横向きまで動くことを確かめました。
-> 配布する arm64 版は、作成と計算結果までを確かめてあります。**実機での確認はこれから**です。
+> 平面 2D と自然物は、Google Pixel 4（Android 13）の実機でも動くことを確かめてあります。
+> あとから足した高低差・立体・ブッダブロ・動画は、エミュレータでの確認までです
+> （立体は OpenGL ES 3.0、動画は端末の H.264 / H.265 の変換器を使います）。
 
 `port/android-studio` の `gradlew` と `gradle-wrapper.jar` は Gradle のもので、Apache License 2.0 です。
 
@@ -191,8 +201,12 @@ cmake --build build-android --target apk -j
 
 ## 実行ファイルを公開する（GitHub Releases）
 
-`.github/workflows/release.yml` が、GitHub のビルド用マシンで 4 種類を作り、
-**Releases に下書き**として置きます。手元に各 OS のパソコンは要りません。
+`.github/workflows/release.yml` が、GitHub のビルド用マシンで 4 種類を作り、macOS・Windows・Linux の
+3 つを **Releases に下書き**として置きます。手元に各 OS のパソコンは要りません。
+
+Android 版はいまは公開しない方針なので、下書きには入れません。できた APK は、動かした結果のページの
+下にある **Artifacts → android** から取り出せます。公開することにしたら、Run workflow の
+「Android 版も下書きに入れる」に印を付けます。
 
 1. GitHub の **Actions** → 「実行ファイルを作る」 → **Run workflow** で版の名前（`v1.0-beta2` など）を入れる。
    `v` で始まるタグを push しても同じ
@@ -206,10 +220,16 @@ cmake --build build-android --target apk -j
 | macOS | `.app`（Apple シリコン・Intel 両対応） | 公証を受けていないので、初回だけ「システム設定 → プライバシーとセキュリティ → このまま開く」 |
 | Windows | Qt の DLL ごと入った zip | 展開して `bin\FractalStudio.exe`。初回だけ「詳細情報 → 実行」 |
 | Linux | Qt ごと入った tar.gz（Ubuntu 22.04 以降など） | 展開して `bin/FractalStudio` |
-| Android | APK（arm64） | 「提供元不明のアプリ」を許可 |
+| Android | APK（arm64）。印を付けたときだけ入る | 「提供元不明のアプリ」を許可 |
 | iPhone / iPad | なし | ファイルでは配れない仕組み。App Store か TestFlight を使う |
 
 macOS の警告をなくすには、Apple Developer Program（有料）に入って署名と公証を受けます。
+
+### 動作を確かめる
+
+`.github/workflows/check.yml`（Actions の「動作を確かめる」）は、公開するものは作らず、Windows と
+Android 13 のエミュレータで、画面・立体の描画・動画の書き出しを実際に動かします。
+撮った画面と動画は、結果のページの Artifacts に入ります。
 
 ### Android の署名の鍵（公開する前に 1 回だけ）
 
@@ -298,7 +318,7 @@ python3 port/tools/gen_l10n.py
 ```
 
 移植版の画面にしか出ない文字は `port/tools/l10n_extra.json` に足します。
-生成されるのは `shared/fsx_l10n_table.cpp`（869 項目）です。
+生成されるのは `shared/fsx_l10n_table.cpp`（約 990 項目）です。
 
 ---
 
@@ -313,8 +333,7 @@ python3 port/tools/gen_l10n.py
 | macOS | `~/Library/Application Support/FractalStudio/Library` |
 
 `index.json` は Mac で作ったものをそのまま読めますし、その逆もできます。
-移植版がまだ扱わない設定（立体 3D・ブッダブロ・動画）は、読み込んだ内容を
-そのまま持ち回して書き戻すので、Windows 版で名前を変えても消えません。
+立体・ブッダブロ・動画の設定やキーフレームも入ります。
 
 ---
 
@@ -329,21 +348,45 @@ python3 port/tools/gen_l10n.py
 | ライブラリ（保存・呼び戻し・書き出し） | ○ |
 | 日本語 / English の切り替え | ○ |
 | PNG 書き出し（高解像度） | ○ |
-| 高低差 3D（レイトレーシング表示） | 計算核は移植済み。画面はこれから |
-| 立体 3D（マンデルバルブ等） | これから |
-| ブッダブロ | 計算核は移植済み。画面はこれから |
-| 動画の書き出し | これから |
-| GPU（macOS 版は Metal） | これから。Windows は Vulkan か D3D12 の見込み |
+| 高低差 3D | ○ |
+| 立体 3D（マンデルバルブ等 5 種） | ○（GPU。使えないときは CPU） |
+| ブッダブロ | ○ |
+| 核探し・拡大先の自動生成 | ○（同じ乱数の種なら macOS 版と同じ場所になります） |
+| 動画の書き出し | ○ |
+| 平面 2D の GPU 計算（macOS 版は Metal） | まだ。CPU で計算します |
+| 配色の編集・有名なジュリア集合の一覧・画面上のズームバー | まだ（macOS 版だけ） |
+
+### 立体の GPU
+
+OpenGL 3.3（Android は OpenGL ES 3.0）で描きます。描き方は `shared/space3d.glsl` の 1 つだけで、
+同じファイルを CPU 版（`shared/fsx_space.cpp`）も取り込んで使うので、どちらで描いても同じ絵になります。
+GPU が使えないとき・失敗したときは自動で CPU に切り替わり、設定の「カメラ」の下に理由が出ます。
+
+### 動画の変換器
+
+| | 使うもの | 形式 |
+|---|---|---|
+| Windows | Media Foundation（OS に付いているもの） | MP4（H.264 / H.265） |
+| Android | MediaCodec（端末に付いているもの） | MP4（H.264 / H.265） |
+| Linux | `ffmpeg` コマンド。`sudo apt install ffmpeg` など | MP4（H.264 / H.265） |
+| Linux で ffmpeg が無いとき | 自前の書き出し | MOV（Motion JPEG。ファイルは大きい） |
+
+H.265 の変換器が無いときは H.264 で書きます。Windows の「N」版は、設定の「オプション機能」で
+メディア機能パックを入れると使えます。
 
 ## 操作
 
 | | |
 |---|---|
 | ☰（絵の左上） | 設定パネルの出し入れ |
-| ドラッグ | 表示を動かす |
-| ホイール | 拡大・縮小（マウスの位置を中心に） |
-| つまむ | 拡大・縮小（タッチ画面） |
-| Alt + クリック | その点をジュリア集合の c にする |
+| いちばん上の一覧 | 表示方式（平面 2D / 高低差 3D / 立体 3D / ブッダブロ） |
+| ドラッグ | 平面・ブッダブロは表示を動かす、高低差・立体は向きを変える |
+| 右ドラッグ・Shift + ドラッグ | 高低差・立体で平行に動かす |
+| ホイール・つまむ | 拡大・縮小（マウスの位置を中心に。立体は前後に動く） |
+| ダブルクリック | その点を 2 倍に（立体を除く） |
+| 右クリック | 高低差・立体で縮小 |
+| Alt + クリック | 平面はその点をジュリア集合の c に、高低差・立体はその点を回転の中心に |
+| Ctrl + Z | 一つ前の表示に戻る |
 | Ctrl + S | PNG で保存 |
 | Ctrl + D | ライブラリに保存 |
 | Ctrl + 0 | 表示を戻す |

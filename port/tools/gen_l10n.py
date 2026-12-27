@@ -36,6 +36,11 @@ def c_string(s: str) -> str:
     return '"' + "".join(out) + '"'
 
 
+def swift_text(s: str) -> str:
+    """Swift のソースに書かれた形（改行は \\n の 2 文字）を、実際の文字に戻す"""
+    return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), s)
+
+
 def main() -> int:
     if not SRC.exists():
         print(f"見つからない: {SRC}", file=sys.stderr)
@@ -48,8 +53,8 @@ def main() -> int:
 
     seen = {}
     for ja, en in pairs:
-        ja = ja.replace("%@", "%s")
-        en = en.replace("%@", "%s")
+        ja = swift_text(ja).replace("%@", "%s")
+        en = swift_text(en).replace("%@", "%s")
         if ja in seen and seen[ja] != en:
             print(f"訳が二通りある: {ja!r}", file=sys.stderr)
         seen[ja] = en

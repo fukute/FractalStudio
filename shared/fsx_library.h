@@ -3,28 +3,36 @@
 // 保存ファイルの形は macOS 版とそろえてある。index.json は Swift の Codable が
 // 書いたものをそのまま読めるし、こちらが書いたものを macOS 版でも読める。
 //
-// 移植版がまだ扱わない部分（立体 3D・ブッダブロ・動画の設定）は、読み込んだ
-// JSON をそのまま持ち回して書き戻す。こうしておけば、Mac で作った項目を
-// Windows 版で開いて名前を変えても、知らない設定が消えない。
+// こちらが知らない項目（macOS 版だけにある設定など）は、読み込んだ JSON を
+// そのまま持ち回して書き戻す。Mac で作ったものを Windows 版で開いて名前を
+// 変えても、知らない設定が消えない。
 #pragma once
 #include <string>
 #include <vector>
 
 #include "fsx_color.h"
 #include "fsx_json.h"
+#include "fsx_modes.h"
 #include "fsx_nature.h"
 #include "fsx_types.h"
 
 namespace fsx {
 
-/// 画面の状態 1 件分。移植版が扱う範囲だけを展開して持つ
+/// 画面の状態 1 件分
 struct Snapshot {
-    std::string mode = "平面 2D";        // macOS 版 FractalDimensionMode の raw 値
+    Mode mode = Mode::Plane;
     Region2D region{-0.6, 0.0, 3.6};
     Region2D baseRegion{-0.6, 0.0, 3.6};
     Settings2D settings;
     ColorSettings colors;
     GradientPalette gradient;
+    ReliefSettings relief;
+    Camera3D reliefCamera = reliefDefaultCamera();
+    Settings3D settings3D;
+    Camera3D camera = spaceDefaultCamera(SpaceType::Mandelbulb);
+    BuddhaSettings buddha;
+    AnimationSettings anim;
+    std::vector<Region2D> keyframes2D;
 
     // 自然物（使わないときは natureID が空）
     std::string natureID;

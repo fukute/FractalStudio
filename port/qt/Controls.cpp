@@ -10,34 +10,34 @@
 
 static const int kSteps = 1000;
 
-ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value, int decimals, QWidget *parent)
+ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value, int decimals, QWidget *parent, bool twoLine)
     : QWidget(parent), lo_(lo), hi_(hi) {
     // 指で使う画面では、1 段目に名前と数値、2 段目に幅いっぱいのスライダを置く
-    const bool touch = isTouchUI();
+    const bool touch = isTouchUI(), two = touch || twoLine;
     auto *row = new QHBoxLayout;
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(6);
 
     auto *name = new QLabel(this);
     // 幅をそろえると読みやすい。ただし細い画面でも収まる大きさにしておく
-    if (!touch) {
+    if (!two) {
         name->setMinimumWidth(116);
         name->setMaximumWidth(116);
     }
-    name->setWordWrap(touch);   // 英語の長い名前は折り返す
-    if (touch) name->setMinimumWidth(60);
+    name->setWordWrap(two);   // 長い名前は折り返す
+    if (two) name->setMinimumWidth(60);
     name->setTextInteractionFlags(Qt::NoTextInteraction);
     trWatch(name, [name, jaLabel] {
         QString t = TQ(jaLabel);
         name->setText(t);
         name->setToolTip(t);   // 長い名前は切れるので、全文はツールチップで
     });
-    row->addWidget(name, touch ? 1 : 0);
+    row->addWidget(name, two ? 1 : 0);
 
     slider_ = new QSlider(Qt::Horizontal, this);
     slider_->setRange(0, kSteps);
     slider_->setMinimumWidth(56);
-    if (!touch) row->addWidget(slider_, 1);
+    if (!two) row->addWidget(slider_, 1);
 
     spin_ = new QDoubleSpinBox(this);
     spin_->setDecimals(decimals);
@@ -63,7 +63,7 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
     all->setContentsMargins(0, 1, 0, touch ? 5 : 1);
     all->setSpacing(0);
     all->addLayout(row);
-    if (touch) all->addWidget(slider_);
+    if (two) all->addWidget(slider_);
 
     setValueQuiet(value);
 

@@ -2,6 +2,8 @@
   <qresource prefix="/">
     <!-- 自然物のカタログ。macOS 版と同じファイルをそのまま埋め込む -->
     <file alias="NatureCatalog.json">../../FractalStudio/Nature/NatureCatalog.json</file>
+    <!-- 立体フラクタルのシェーダ。CPU 版（shared/fsx_space.cpp）と同じファイル -->
+    <file alias="space3d.glsl">../../shared/space3d.glsl</file>
     <!-- アプリのアイコン。このアプリ自身が描いたマンデルブロ集合 -->
     <file alias="icon.png">../assets/icon.png</file>
   </qresource>

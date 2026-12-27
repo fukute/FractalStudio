@@ -19,9 +19,9 @@
 #include "fsx_l10n.h"
 #include "fsx_nature.h"
 
-extern "C" {
-#include "fcore.h"
-}
+#ifdef FSX_SELFTEST
+#include "../tests/selftest.h"
+#endif
 
 int main(int argc, char **argv) {
     // 埋め込んだファイルは静的ライブラリ側にあるので、明示的に登録する
@@ -65,5 +65,8 @@ int main(int argc, char **argv) {
 
     MainWindow w;
     w.show();
+#ifdef FSX_SELFTEST
+    selftest::runInApp(&w);
+#endif
     return app.exec();
 }

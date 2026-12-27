@@ -163,7 +163,7 @@ public:
 
 protected:
     bool eventFilter(QObject *o, QEvent *e) override {
-        if (o != area_->viewport() || e->type() != QEvent::ScrollPrepare) return false;
+        if (e->type() != QEvent::ScrollPrepare || o != area_->viewport()) return false;   // 種類を先に見る（消える途中の area_ には触れない）
         auto *se = static_cast<QScrollPrepareEvent *>(e);
         for (QWidget *w = area_->viewport()->childAt(se->startPos().toPoint()); w && w != area_->viewport();
              w = w->parentWidget()) {

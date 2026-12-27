@@ -24,6 +24,8 @@ public:
     void setStatus(const QString &s);
     void setRegion(const QString &s);
     void setMethod(const QString &s);
+    /// 進み具合（0〜1、負なら出さない）。情報を隠していても、▼ の隣に出す
+    void setProgress(double p);
 
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
@@ -35,6 +37,7 @@ private:
     QWidget *host_ = nullptr;
     QToolButton *button_ = nullptr;
     QLabel *label_ = nullptr;
+    QLabel *percent_ = nullptr;
     QString status_, region_, method_;
     bool compact_ = false;
     bool open_ = true;

@@ -289,10 +289,10 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 | 対象 | 状態 | 画面 |
 |---|---|---|
 | macOS | 公開中（本リポジトリ） | SwiftUI |
-| Windows | **移植中**（2D フラクタル・自然物が動きます → [port/README.md](port/README.md)） | Qt 6 Widgets |
-| Linux | **移植中**（Windows 版と同じソース） | Qt 6 Widgets |
+| Windows | 平面・高低差・立体・ブッダブロ・自然物・動画の書き出しが動きます（→ [port/README.md](port/README.md)） | Qt 6 Widgets |
+| Linux | 同上（Windows 版と同じソース） | Qt 6 Widgets |
 | iPhone / iPad | **移植中**（Xcode に `FractalStudio-iOS` ターゲットを追加済み。下記） | SwiftUI |
-| Android | **移植中**（エミュレータで動作。実機での確認はこれから → [port/README.md](port/README.md)） | Qt 6 |
+| Android | 同上（平面・自然物は Pixel 4 / Android 13 の実機で確認。ほかの表示方式と動画はエミュレータで確認） | Qt 6 |
 
 計算の中核（数式パーサ、多倍長・4倍精度・摂動法、高低差レンダラ、自然物エンジン、ラスタライザ）は
 プラットフォームに依存しない C で書いてあり、UI（SwiftUI）・GPU（Metal）・動画書き出し（AVFoundation）と

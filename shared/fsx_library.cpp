@@ -45,19 +45,6 @@ ColorMapping mappingFromString(const std::string &s, ColorMapping fallback) {
     return fallback;
 }
 
-Json rgbToJson(const RGB &c) {
-    Json j = Json::object();
-    j.set("r", Json(double(c.r)));
-    j.set("g", Json(double(c.g)));
-    j.set("b", Json(double(c.b)));
-    return j;
-}
-
-RGB rgbFromJson(const Json &j, RGB fallback = RGB(0, 0, 0)) {
-    if (!j.isObject()) return fallback;
-    return RGB(float(j["r"].num(fallback.r)), float(j["g"].num(fallback.g)), float(j["b"].num(fallback.b)));
-}
-
 Json regionToJson(const Region2D &r) {
     Json j = Json::object();
     j.set("cx", Json(r.cx));
@@ -136,14 +123,14 @@ void makeDirs(const std::string &path) {
 // ------------------------------------------------------------------ Snapshot
 std::string Snapshot::kindName() const {
     if (isNature()) return "自然物";
-    if (mode == "高低差 3D") return "高低差";
-    if (mode == "立体 3D") return "3D";
-    if (mode == "ブッダブロ") return "ブッダブロ";
+    if (mode == Mode::Relief) return "高低差";
+    if (mode == Mode::Space) return "3D";
+    if (mode == Mode::Buddha) return "ブッダブロ";
     return "平面";
 }
 
 double Snapshot::magnitude() const {
-    if (isNature() || mode == "立体 3D") return 1;
+    if (isNature() || mode == Mode::Space) return 1;
     double s = region.scale;
     if (s < 1e-300) s = 1e-300;
     return baseRegion.scale / s;
@@ -151,10 +138,10 @@ double Snapshot::magnitude() const {
 
 // --------------------------------------------------------- JSON との変換
 Json snapshotToJson(const Snapshot &s, const Json &base) {
-    // base に読み込んだ元の JSON を渡すと、移植版が扱わない項目がそのまま残る
+    // base に読み込んだ元の JSON を渡すと、こちらが知らない項目がそのまま残る
     Json j = base.isObject() ? base : Json::object();
 
-    j.set("mode", Json(s.mode));
+    j.set("mode", Json(modeName(s.mode)));
     j.set("region", regionToJson(s.region));
     j.set("baseRegion", regionToJson(s.baseRegion));
 
@@ -207,6 +194,16 @@ Json snapshotToJson(const Snapshot &s, const Json &base) {
 
     j.set("gradient", gradientToJson(s.gradient));
 
+    j.set("relief", toJson(s.relief, base["relief"]));
+    j.set("reliefCamera", toJson(s.reliefCamera, base["reliefCamera"]));
+    j.set("settings3D", toJson(s.settings3D, base["settings3D"]));
+    j.set("camera", toJson(s.camera, base["camera"]));
+    j.set("buddha", toJson(s.buddha, base["buddha"]));
+    j.set("anim", toJson(s.anim, base["anim"]));
+    Json keys = Json::array();
+    for (const Region2D &r : s.keyframes2D) keys.push(regionToJson(r));
+    j.set("keyframes2D", std::move(keys));
+
     if (s.isNature()) {
         j.set("natureID", Json(s.natureID));
         Json v = Json::object();
@@ -221,7 +218,7 @@ Json snapshotToJson(const Snapshot &s, const Json &base) {
 
 void snapshotFromJson(const Json &j, Snapshot &out) {
     if (!j.isObject()) return;
-    out.mode = j["mode"].str(out.mode);
+    out.mode = modeFromName(j["mode"].str(), out.mode);
     out.region = regionFromJson(j["region"], out.region);
     out.baseRegion = regionFromJson(j["baseRegion"], out.region);
 
@@ -280,6 +277,15 @@ void snapshotFromJson(const Json &j, Snapshot &out) {
     out.gradient = gradientFromJson(j["gradient"], out.gradient);
     if (out.gradient.stops.empty() && !GradientPalette::presets().empty())
         out.gradient = GradientPalette::presets()[0];
+
+    fromJson(j["relief"], out.relief);
+    fromJson(j["reliefCamera"], out.reliefCamera);
+    fromJson(j["settings3D"], out.settings3D);
+    fromJson(j["camera"], out.camera);
+    fromJson(j["buddha"], out.buddha);
+    fromJson(j["anim"], out.anim);
+    out.keyframes2D.clear();
+    for (const Json &k : j["keyframes2D"].items()) out.keyframes2D.push_back(regionFromJson(k, out.region));
 
     out.natureID = j["natureID"].str();
     out.natureValues.clear();

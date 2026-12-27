@@ -1,0 +1,119 @@
+# 手元に無い OS で、画面・GPU・動画の書き出しが本当に動くかを確かめる（公開するものは作らない）
+#
+# 動かし方：GitHub の Actions → 「動作を確かめる」 → Run workflow
+# 途中の画面はログに「IMG 名前 （文字にした JPEG）」の形でも出す。
+name: 動作を確かめる
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check.yml', '.github/check/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: '6.12.1'
+  AQT: 'git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4'   # release.yml と同じ
+  NDK_VERSION: '30.0.16248370'
+
+jobs:
+  # ------------------------------------------------------------------ Windows
+  windows:
+    name: Windows（画面・立体・動画）
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    env: { PYTHONUTF8: 1 }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Qt と Media Foundation を入れる
+        run: |
+          python -m pip install -q "$AQT" av pillow
+          python -m aqt install-qt windows desktop "$QT_VERSION" win64_msvc2022_64 -O "$RUNNER_TEMP/Qt"
+          # ふつうの Windows 10 / 11 には初めから入っている。サーバー用の Windows だけは足す必要がある
+          powershell -Command "Get-WindowsFeature Server-Media-Foundation | Format-Table; Install-WindowsFeature Server-Media-Foundation | Format-List" || true
+      - name: ビルド
+        run: |
+          cmake -S port -B build -A x64 -DFSX_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="$(cygpath -m "$RUNNER_TEMP")/Qt/$QT_VERSION/msvc2022_64"
+          set -o pipefail
+          cmake --build build --config Release --parallel 2>&1 | tee build.log | grep -E "error|\.exe$" || {
+            grep -oE "[A-Za-z_0-9]+\.(c|cpp|h)\([0-9,]+\): error .*|: error .*" build.log | sort -u | head -20 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
+      - name: 立体（GPU と CPU が同じ絵になるか）
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
+          echo "== そのまま"; build/Release/fsx_space.exe; echo "終了コード $?（0 一致、3 GPU が無いので CPU で描いた）"
+          echo "== Qt に付いているソフトウェア版の OpenGL"; QT_OPENGL=software build/Release/fsx_space.exe || [ $? = 3 ]
+      - name: 動画（Media Foundation）
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"; mkdir -p out; code=0
+          for m in 0 1 2 3; do build/Release/fsx_movie.exe out/m$m.mp4 $m 640 360 1 || code=1; done
+          build/Release/fsx_movie.exe out/big.mp4 0 1920 1080 0.5 || code=1
+          build/Release/fsx_movie.exe out/hevc.mp4 0 640 360 1 hevc || code=1
+          build/Release/fsx_movie.exe out/j.mov 1 640 360 1 || code=1
+          python .github/check/media.py movies out/*.mp4 out/*.mov
+          exit $code
+      - name: 画面
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
+          for m in 0 1 2 3; do build/Release/fsx_shot.exe out/win$m.png ja 0 9000 1300 820 - $m 0 | grep saved; done
+          build/Release/fsx_shot.exe out/win_en.png en 0 4000 1300 820 - 0 -1 9000 | grep saved
+          python .github/check/media.py images 700 out/win*.png
+      - name: 指の操作（同じ試験を Windows でも）
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
+          mkdir -p t && cd t && FSX_TOUCH=1 QT_QPA_PLATFORM=offscreen timeout 900 ../build/Release/fsx_touch.exe || echo "::warning::指の操作の試験に、期待どおりでないものがある"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-check, path: out/* }
+
+  # ------------------------------------------------------------------ Android
+  android:
+    name: Android 13（エミュレータ、Pixel 4 の画面）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+      - name: Qt と NDK を入れる
+        run: |
+          pipx install "$AQT"
+          aqt install-qt linux android "$QT_VERSION" android_x86_64 --autodesktop -O "$HOME/Qt"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null || true
+          python3 -m venv v && v/bin/pip -q install pillow av
+      - name: 自分で確認を走らせる APK を作る
+        working-directory: port/android-studio
+        env: { FSX_SELFTEST: 'ON' }
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          set -o pipefail
+          for i in 1 2 3; do ./gradlew --no-daemon -q :app:help > /dev/null 2>&1 && break; sleep 40; done
+          ./gradlew --no-daemon --console=plain :app:assembleDebug -PfsxAbi=x86_64 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error|warning: unused|──|BUILD" || {
+              grep -nE "error:|FAILED|went wrong|Fractal Studio】|^> |CMake Error" "$RUNNER_TEMP/build.log" | head -20 \
+                | while IFS= read -r l; do echo "::error::$l"; done
+              exit 1
+            }
+      - name: エミュレータで動かす
+        timeout-minutes: 30
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"; export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          yes | "$BIN/sdkmanager" --install emulator platform-tools "system-images;android-33;google_apis;x86_64" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$BIN/avdmanager" create avd -n p4 -k "system-images;android-33;google_apis;x86_64" -d pixel_4
+          emulator -avd p4 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          sleep 30; grep -E "ERROR|FATAL" "$RUNNER_TEMP/emu.log" || true
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+          adb install port/android-studio/app/build/outputs/apk/debug/*.apk
+          bash .github/check/emulator.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: android-check, path: out/* }

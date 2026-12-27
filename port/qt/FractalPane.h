@@ -13,6 +13,7 @@
 #include "Controls.h"
 #include "FractalWorker.h"
 #include "ImageView.h"
+#include "ModePanels.h"
 #include "fsx_library.h"
 
 class DrawerLayout;
@@ -40,6 +41,8 @@ public slots:
     void savePNG();
     void saveHighRes();
     void resetView();
+    /// 一つ前の表示に戻す
+    void undoView();
     /// 中心座標と倍率（全桁）。コピー用
     QString regionText() const;
     void scheduleRender();
@@ -50,20 +53,48 @@ signals:
     void notice(const QString &text);
 
 private slots:
-    void onProduced(quint64 serial, QImage image, QString status, int method, int digits);
+    void onProduced(const RenderResult &r);
     void onFailed(quint64 serial, QString message);
-    void onMoved(QPointF from, QPointF to, double factor);
+    void onMoved(QPointF from, QPointF to, double factor, QPointF onImage);
     void onPicked(double u, double v, Qt::KeyboardModifiers mods);
 
 private:
     QWidget *buildPanel();
     QWidget *buildFormulaGroup();
     QWidget *buildQualityGroup();
+    QWidget *buildSaveGroup();
     QWidget *buildPaletteGroup();
     QWidget *buildMethodGroup();
     QWidget *buildToneGroup();
 
     void pushToWorker();
+
+    // ---- 表示方式
+    void setMode(fsx::Mode m);
+    /// 表示方式に合わせて、設定の欄と操作のしかたを切り替える
+    void updateModeUI();
+    /// いまの状態で描くのに必要なもの全部
+    fsx::Scene scene() const;
+    bool threeD() const { return mode_ == fsx::Mode::Relief || mode_ == fsx::Mode::Space; }
+
+    // ---- 立体・高低差の操作
+    void onOrbit(double dx, double dy);
+    void onGrab(double u, double v);
+    void onPan(double dx, double dy);
+    void onDolly(double factor, bool grabbed);
+    void beginInteraction();
+    void moveRelief(QPointF from, QPointF to, double factor, QPointF onImage);
+    double aspectHW() const;
+
+    // ---- 表示の履歴
+    void pushHistory();
+
+    // ---- 連続ズーム・動画
+    void autoGenerate(bool thenExport);
+    void estimateMovie();
+    void exportMovie(bool draft);
+    fsx::MovieJob movieJob(bool draft) const;
+
     /// 計算する絵の大きさ（画素）
     QSize renderSize() const;
     void syncUIFromState();
@@ -73,8 +104,6 @@ private:
     void applyGradient(int i);
     void updateMethodVisibility();
     std::vector<uint32_t> currentLut() const;
-    /// 中心座標を多倍長で動かす
-    static std::string offsetCoord(const std::string &v, double delta, int digits);
 
     ImageView *view_ = nullptr;
     class DrawerLayout *drawer_ = nullptr;
@@ -132,6 +161,16 @@ private:
     ParamSlider *gammaSlider_ = nullptr;
     QCheckBox *ditherBox_ = nullptr;
 
+    // 表示方式と、その設定の欄
+    ChoiceBox *modeBox_ = nullptr;
+    QWidget *formulaGroup_ = nullptr, *qualityGroup_ = nullptr, *methodGroup_ = nullptr, *toneGroup_ = nullptr;
+    QWidget *mappingRow_ = nullptr;
+    ReliefPanel *reliefPanel_ = nullptr;
+    SpacePanel *spacePanel_ = nullptr;
+    BuddhaPanel *buddhaPanel_ = nullptr;
+    MoviePanel *moviePanel_ = nullptr;
+    QPushButton *undoButton_ = nullptr;
+
     QSpinBox *outWidthSpin_ = nullptr;
     QSpinBox *outHeightSpin_ = nullptr;
 
@@ -142,6 +181,24 @@ private:
     fsx::GradientPalette gradient_;
     bool gradientReversed_ = false;
 
+    fsx::Mode mode_ = fsx::Mode::Plane;
+    fsx::ReliefSettings relief_;
+    fsx::Camera3D reliefCamera_ = fsx::reliefDefaultCamera();
+    fsx::Settings3D settings3D_;
+    fsx::Camera3D camera_ = fsx::spaceDefaultCamera(fsx::SpaceType::Mandelbulb);
+    fsx::BuddhaSettings buddha_;
+    fsx::AnimationSettings anim_;
+    fsx::AutoZoomSettings autoZoom_;
+    std::vector<fsx::Region2D> keys2D_, history2D_;
+    std::vector<fsx::Camera3D> keys3D_, history3D_;
+
+    // いま出ている絵の奥行き（どの点を触ったかを調べる）
+    std::shared_ptr<const fsx::ReliefData> reliefData_;
+    std::shared_ptr<const DepthMap> depth_;
+    fsx::Vec3 grabbed_;
+    QTimer *settle_ = nullptr;
+    bool interacting_ = false;   // 向きを変えている最中（粗い絵だけを描く）
+
     QThread *thread_ = nullptr;
     FractalWorker *worker_ = nullptr;
     QTimer *debounce_ = nullptr;
@@ -150,4 +207,5 @@ private:
     quint64 wanted_ = 0;   // これより前の注文の絵は、もう古い（表示を動かしたので）
     std::shared_ptr<fsx::CancelToken> token_;
     bool loading_ = false;
+    QString note_;         // 自動生成の結果。次の絵が仕上がるまで状態の欄に残す
 };

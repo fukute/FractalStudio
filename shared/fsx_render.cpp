@@ -308,7 +308,7 @@ static std::vector<uint32_t> reduceGrain(const std::vector<uint32_t> &px, const 
 }
 
 // ------------------------------------------------------------- 着色本体
-static std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSettings &c,
+std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSettings &c,
                                             const std::vector<uint32_t> &lutIn, double phase) {
     const int n = int(lutIn.size());
     if (n <= 0) return {};

@@ -8,11 +8,13 @@
 
 /// 「名前・スライダ・数値欄」を1行にまとめたもの。
 /// 整数のパラメータは decimals=0 で作ると 1 刻みになる。
+/// 名前が長いときは twoLine で、1 段目に名前と数値、2 段目にスライダを置く
+/// （指で使う画面ではいつもこの形になる）
 class ParamSlider : public QWidget {
     Q_OBJECT
 public:
     ParamSlider(const char *jaLabel, double lo, double hi, double value,
-                int decimals = 3, QWidget *parent = nullptr);
+                int decimals = 3, QWidget *parent = nullptr, bool twoLine = false);
 
     double value() const;
     void setValue(double v);

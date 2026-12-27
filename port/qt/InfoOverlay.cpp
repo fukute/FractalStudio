@@ -23,6 +23,12 @@ InfoOverlay::InfoOverlay(QWidget *host) : QObject(host), host_(host) {
     // 情報の上からでも絵を動かせるように、触っても素通しにする
     label_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
 
+    percent_ = new QLabel(host);
+    percent_->setStyleSheet("QLabel { background: rgba(0,0,0,140); color: white;"
+                            " border-radius: 5px; padding: 3px 6px; font-size: 11px; }");
+    percent_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    percent_->hide();
+
     button_ = new QToolButton(host);
     button_->setCursor(Qt::PointingHandCursor);
     button_->setFixedSize(isTouchUI() ? QSize(42, 42) : QSize(30, 30));
@@ -59,11 +65,19 @@ void InfoOverlay::setStatus(const QString &s) { status_ = s; refresh(); }
 void InfoOverlay::setRegion(const QString &s) { region_ = s; refresh(); }
 void InfoOverlay::setMethod(const QString &s) { method_ = s; refresh(); }
 
+void InfoOverlay::setProgress(double p) {
+    percent_->setVisible(p >= 0);
+    if (p < 0) return;
+    percent_->setText(QString::number(int(p * 100)) + "%");
+    percent_->adjustSize();
+    percent_->move(button_->x() - 6 - percent_->width(), button_->y() + (button_->height() - percent_->height()) / 2);
+}
+
 void InfoOverlay::refresh() {
     button_->setText(QString::fromUtf8(open_ ? "\xe2\x96\xb2" : "\xe2\x96\xbc"));   // ▲ / ▼
     QStringList rows;
     if (!status_.isEmpty()) rows << "<span style='color:#ffd84a'>" + status_.toHtmlEscaped() + "</span>";
-    if (!region_.isEmpty()) rows << region_.toHtmlEscaped();
+    if (!region_.isEmpty()) rows << region_.toHtmlEscaped().replace("\n", "<br>");
     if (!method_.isEmpty())
         rows << "<span style='color:#5fe0ff'>" + (TQ("計算方式: ") + method_).toHtmlEscaped() + "</span>";
     label_->setText(rows.join("<br>"));
@@ -82,6 +96,7 @@ void InfoOverlay::place() {
     label_->setWordWrap(true);
     label_->resize(w, label_->heightForWidth(w));
     label_->move(W - m - w, m + button_->height() + 6);
+    percent_->move(button_->x() - 6 - percent_->width(), button_->y() + (button_->height() - percent_->height()) / 2);
     label_->raise();
     button_->raise();
 }

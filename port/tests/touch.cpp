@@ -6,9 +6,11 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QListWidget>
 #include <QMenu>
 #include <QPointingDevice>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QScroller>
@@ -157,7 +159,8 @@ int main(int argc, char **argv) {
     tap(view, QPoint(200, 400), 600);
     fsx::Settings2D st = pane->snapshot().settings;
     check(st.julia && std::hypot(st.cRe - pj.x, st.cIm - pj.y) < 1e-9, "長押しでその点のジュリア集合");
-    pane->findChildren<QCheckBox *>().first()->setChecked(false);
+    auto *juliaBox = pane->findChild<QCheckBox *>("juliaBox");
+    juliaBox->setChecked(false);
 
     // ---- 動かした後の絵が、見せていた位置と合う（静止画との差を見る）
     pane->resetView();
@@ -191,8 +194,8 @@ int main(int argc, char **argv) {
     auto *area = pane->findChild<QScrollArea *>();
     auto *bar = area->verticalScrollBar();
     ParamSlider *ps = nullptr;
-    for (auto *q : area->findChildren<ParamSlider *>())
-        if (q->isEnabled() && q->isVisible() && !ps) ps = q;
+    for (auto *q : area->findChildren<ParamSlider *>())      // いちばん上にあるもの
+        if (q->isEnabled() && q->isVisible() && (!ps || q->mapTo(area->widget(), QPoint()).y() < ps->mapTo(area->widget(), QPoint()).y())) ps = q;
     auto *sl = ps->findChild<QSlider *>();
     area->ensureWidgetVisible(ps, 0, 200);
     QTest::qWait(50);
@@ -230,7 +233,7 @@ int main(int argc, char **argv) {
     bar->setValue(0);
     QTest::qWait(400);
 
-    auto *jb = area->findChildren<QCheckBox *>().first();
+    auto *jb = juliaBox;
     bool c0 = jb->isChecked();
     tap(jb, QPoint(12, jb->height() / 2));
     QTest::qWait(100);
@@ -256,6 +259,155 @@ int main(int argc, char **argv) {
             QTest::qWait(300);
             check(!lv->isVisible() && cb->currentIndex() == ix.row(), "一覧から指で選べる");
         }
+    }
+
+    // ---- 表示方式：高低差・立体・ブッダブロ
+    {
+        drawer->setOpen(false);
+        auto *mode = pane->findChild<ChoiceBox *>("modeBox");
+        auto wait = [&](int ms) { for (int i = 0; i < ms / 50; i++) QTest::qWait(50); };
+        auto same = [](const fsx::Camera3D &x, const fsx::Camera3D &y) { return x == y; };
+
+        mode->setCurrentIndex(1);
+        wait(3000);
+        fsx::Snapshot s = pane->snapshot();
+        check(s.mode == fsx::Mode::Relief && !view->image().isNull(), "高低差に切り替わる");
+        QImage r0 = view->grab().toImage();
+        r0.save("relief.png");
+        drag(view, QPoint(120, 400), QPoint(220, 430));
+        fsx::Snapshot q = pane->snapshot();
+        check(std::fabs((s.reliefCamera.yaw - q.reliefCamera.yaw) - 100 * 0.008) < 0.08 && q.region.scale == s.region.scale && q.region.cx == s.region.cx,
+              "高低差：1 本指で向きだけが変わる");
+        wait(1500);
+        // つまむ：指の間にあった地形の点が、離した所に来る
+        const fsx::Snapshot before = pane->snapshot();
+        // 触れた点の高さは外からは分からないので、どれかの高さの水平面で「同じ点が指に付いてきた」ことを確かめる
+        auto ground = [&](const fsx::Snapshot &sn, QPoint p, double h, double &x, double &y) {
+            fsx::Vec3 e = sn.reliefCamera.position(), d = sn.reliefCamera.rayDirection(double(p.x()) / view->width(), double(p.y()) / view->height(), double(view->width()) / view->height());
+            fsx::Vec3 g = e + d * ((h - e.y) / d.y);
+            const double A = double(view->width()) / view->height();
+            x = sn.region.cxDouble() + ((g.x / A + 1) / 2 - 0.5) * sn.region.scale;
+            y = sn.region.cyDouble() + (0.5 - (g.z + 1) / 2) * sn.region.scale / A;
+        };
+        double x0, y0, x1, y1;
+        const QPoint m(200, 470);
+        pinch(view, m + QPoint(-30, 0), m + QPoint(30, 0), m + QPoint(-90, 0), m + QPoint(90, 0));
+        const fsx::Snapshot after = pane->snapshot();
+        double off = 1e9;
+        for (int i = 0; i <= 200; i++) {
+            const double h = before.relief.heightScale * i / 200;
+            ground(before, m, h, x0, y0);
+            ground(after, m, h, x1, y1);
+            off = std::min(off, std::hypot(x1 - x0, y1 - y0) / after.region.scale);
+        }
+        std::printf("      範囲 %.3f→%.3f  指の下の点のずれ：範囲の %.2f%%\n", before.region.scale, after.region.scale, 100 * off);
+        check(std::fabs(before.region.scale / after.region.scale - 3) < 0.1 && same(before.reliefCamera, after.reliefCamera) &&
+              off < 0.02, "高低差：つまむと、向きはそのままで範囲が狭まる");
+        wait(3000);
+        view->grab().save("relief2.png");
+        tap(view, QPoint(200, 420), 600);
+        check(!pane->snapshot().settings.julia, "高低差：長押しはジュリア集合にならない（回転の中心になる）");
+
+        mode->setCurrentIndex(2);
+        wait(6000);
+        s = pane->snapshot();
+        view->grab().save("space.png");
+        check(s.mode == fsx::Mode::Space, "立体に切り替わる");
+        drag(view, QPoint(120, 400), QPoint(200, 440));
+        q = pane->snapshot();
+        check(std::fabs((s.camera.yaw - q.camera.yaw) - 80 * 0.008) < 0.08 && std::fabs(q.camera.pitch - s.camera.pitch - 40 * 0.008) < 0.08 &&
+              q.camera.distance == s.camera.distance, "立体：1 本指で向きだけが変わる");
+        wait(5000);
+        s = pane->snapshot();
+        pinch(view, QPoint(170, 400), QPoint(230, 400), QPoint(110, 400), QPoint(290, 400));
+        q = pane->snapshot();
+        std::printf("      距離 %.3f→%.3f\n", s.camera.distance, q.camera.distance);
+        check(std::fabs(s.camera.distance / q.camera.distance - 3) < 0.15 && s.camera.yaw == q.camera.yaw, "立体：つまむと近づく");
+        wait(5000);
+        s = pane->snapshot();
+        pinch(view, QPoint(170, 400), QPoint(230, 400), QPoint(210, 460), QPoint(270, 460));
+        q = pane->snapshot();
+        check(s.camera.yaw == q.camera.yaw && (q.camera.target() - s.camera.target()).length() > 0.01, "立体：2 本指でなぞると平行に動く");
+        wait(4000);
+        s = pane->snapshot();
+        tap(view, QPoint(200, 400), 600);
+        q = pane->snapshot();
+        check((q.camera.position() - s.camera.position()).length() < 1e-6 && !same(s.camera, q.camera), "立体：長押しした点が回転の中心になる");
+        wait(3000);
+
+        mode->setCurrentIndex(3);
+        wait(2500);
+        QImage b0 = view->image();
+        wait(1500);
+        check(pane->snapshot().mode == fsx::Mode::Buddha && b0 != view->image(), "ブッダブロ：絵が少しずつ細かくなる");
+        view->grab().save("buddha.png");
+        s = pane->snapshot();
+        drag(view, QPoint(200, 300), QPoint(250, 350));
+        check(pane->snapshot().region.cx != s.region.cx, "ブッダブロ：1 本指で移動");
+
+        // 設定の引き出しに収まるか（いちばん長い欄まで）
+        mode->setCurrentIndex(0);
+        for (int i = 0; i < 4; i++) {
+            mode->setCurrentIndex(i);
+            drawer->setOpen(true);
+            wait(300);
+            auto *ar = pane->findChild<QScrollArea *>();
+            std::printf("      表示方式 %d 設定の幅 %d / 引き出し %d  横にはみ出し %d\n", i, ar->widget()->width(), ar->viewport()->width(), ar->horizontalScrollBar()->maximum());
+            check(ar->horizontalScrollBar()->maximum() == 0, "設定が引き出しの幅に収まる");
+        }
+        mode->setCurrentIndex(0);
+        wait(500);
+    }
+
+    // ---- 動画：キーフレームを 2 つ足して、ボタンから書き出す
+    {
+        auto *movie = pane->findChild<MoviePanel *>();
+        auto press = [&](const char *name) {
+            for (auto *b : movie->findChildren<QPushButton *>())
+                if (b->text() == QString::fromUtf8(name)) { b->click(); return true; }
+            return false;
+        };
+        pane->resetView();
+        fsx::Snapshot s = pane->snapshot();
+        s.anim.width = 160; s.anim.height = 90; s.anim.duration = 1; s.anim.direction = fsx::ZoomDirection::Both;
+        s.settings.supersample = 1;
+        pane->applySnapshot(s);
+        bool ok = press("現在の表示を追加");
+        tap(view, QPoint(120, 500)); tap(view, QPoint(120, 500));
+        ok = press("現在の表示を追加") && ok;
+        check(ok && pane->snapshot().keyframes2D.size() == 2, "キーフレームを足せる");
+        QDir().mkpath("movie");
+        for (const QString &f : QDir("movie").entryList(QDir::Files)) QFile::remove("movie/" + f);
+        int n = 0;
+        QTimer accept;
+        QObject::connect(&accept, &QTimer::timeout, [&] {
+            for (QWidget *t : QApplication::topLevelWidgets())
+                if (auto *d = qobject_cast<QFileDialog *>(t); d && d->isVisible()) {
+                    d->selectFile(QDir("movie").absoluteFilePath(QString("t%1.mp4").arg(n++)));
+                    static_cast<QDialog *>(d)->done(QDialog::Accepted);
+                }
+        });
+        accept.start(300);
+        press("MP4 動画を書き出す");
+        accept.stop();
+        qint64 small = 1 << 30;
+        const QFileInfoList made = QDir("movie").entryInfoList(QDir::Files);
+        for (const QFileInfo &f : made) small = qMin(small, f.size());
+        std::printf("      できたファイル %d 本  小さいほうは %lld バイト\n", int(made.size()), (long long)small);
+        check(made.size() == 2 && small > 2000, "「イン・アウトを2本」で動画が 2 本できる");
+        s.anim = fsx::AnimationSettings();
+        s.keyframes2D.clear();
+        pane->applySnapshot(s);
+        QTest::qWait(500);
+    }
+
+    // ---- 途中で消しても落ちないか：計算の途中で表示方式を次々に変える
+    {
+        auto *mode = pane->findChild<ChoiceBox *>("modeBox");
+        for (int i = 0; i < 24; i++) { mode->setCurrentIndex((i * 3 + 1) % 4); QTest::qWait(30 + (i * 37) % 200); }
+        mode->setCurrentIndex(0);
+        QTest::qWait(1500);
+        check(pane->snapshot().mode == fsx::Mode::Plane && !view->image().isNull(), "表示方式を次々に変えても動き続ける");
     }
 
     // ---- ライブラリ：2 回押すと呼び戻す

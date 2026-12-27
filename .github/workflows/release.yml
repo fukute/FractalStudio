@@ -6,6 +6,10 @@
 # 終わったら Releases に下書きができているので、中身を確かめて Publish release を押す。
 # 押すまでは、ほかの人には見えない。
 #
+# Android 版は、作って動くことを確かめるが、下書きには入れない（いまは公開しない方針のため）。
+# できた APK は、この手順の実行結果のページの下にある Artifacts の android から取り出せる。
+# 公開するときは、Run workflow で「Android 版も下書きに入れる」に印を付ける。
+#
 # iPhone / iPad 版はここでは作らない。アプリのファイルを配って入れてもらうことが
 # できない仕組みなので、配るには App Store か TestFlight を使う。
 name: 実行ファイルを作る
@@ -17,6 +21,10 @@ on:
         description: '版の名前（v で始める）'
         default: 'v1.0-beta1'
         required: true
+      android:
+        description: 'Android 版も下書きに入れる'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
     branches: [main]
@@ -247,12 +255,20 @@ jobs:
         with: { path: dist, merge-multiple: true }
 
       - name: 下書きを作る
+        env:
+          WITH_ANDROID: ${{ inputs.android }}
         run: |
           state=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name==\"$VERSION\") | \"\(.id) \(.draft)\"" | head -1)
           case "$state" in
             *false) echo "::error::$VERSION はもう公開されています。新しい版の名前で動かしてください"; exit 1 ;;
             *true)  gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/${state% *}" ;;      # 前の下書きと差し替える
           esac
+          if [ "$WITH_ANDROID" = true ]; then
+            sed -i 's/^@ANDROID@//' .github/release-notes.md
+          else
+            rm -f dist/*.apk                                     # 公開しないので下書きに入れない
+            sed -i '/^@ANDROID@/d' .github/release-notes.md
+          fi
           (cd dist && sha256sum * | tee SHA256SUMS.txt)
           sed "s/@VERSION@/$VERSION/g" .github/release-notes.md > notes.md
           gh release create "$VERSION" dist/* --draft --prerelease --target "$GITHUB_SHA" \
