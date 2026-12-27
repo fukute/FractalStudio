@@ -117,7 +117,11 @@ jobs:
       - name: ビルド
         run: |
           cmake -S port -B build -A x64 -DFSX_BUNDLE_QT=ON -DCMAKE_PREFIX_PATH="$(cygpath -m "$RUNNER_TEMP")/Qt/$QT_VERSION/msvc2022_64"
-          cmake --build build --config Release --parallel
+          set -o pipefail
+          cmake --build build --config Release --parallel 2>&1 | tee build.log || {
+            grep -oE "[A-Za-z_]+\.(c|cpp|h)\([0-9,]+\): error .*" build.log | sort -u | head -20 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
           cmake --install build --config Release --prefix dist/FractalStudio
 
       - name: 起動するか確かめる
