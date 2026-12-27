@@ -86,8 +86,22 @@ static __inline int fc_cas32(volatile uint32_t *p, uint32_t *expected, uint32_t 
 //
 #ifdef _WIN32
 
+// 使わないものまで読み込むと、rad2 のような短い名前まで定数にされてしまう
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
 #include <process.h>
 #include <windows.h>
+
+// windows.h は 16 ビット時代の名残で near と far を「何も無い」に置き換える。
+// コアではふつうの変数名として使っているので、元に戻しておく
+#undef near
+#undef far
+#undef small
+#undef interface
 
 typedef HANDLE pthread_t;
 

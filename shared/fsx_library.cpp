@@ -9,8 +9,15 @@
 #include "fsx_l10n.h"
 
 #if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
 #  include <direct.h>
 #  include <windows.h>
+#  undef RGB   // windows.h の色のマクロ。こちらの fsx::RGB とぶつかる
 #  define FSX_MKDIR(p) _mkdir(p)
 #else
 #  include <sys/stat.h>
