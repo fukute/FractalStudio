@@ -28,8 +28,7 @@ int main(int argc, char **argv) {
     Q_INIT_RESOURCE(resources);
 
     QApplication app(argc, argv);
-    // 指で使う画面では、部品を指で押しやすい大きさにする
-    if (isTouchUI()) QApplication::setStyle(new TouchStyle);
+    setupTouchApp();
     QApplication::setOrganizationName("FractalStudio");
     QApplication::setApplicationName("FractalStudio");
     QApplication::setApplicationDisplayName("Fractal Studio");

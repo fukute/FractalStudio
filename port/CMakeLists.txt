@@ -31,6 +31,25 @@ set(CORE ${ROOT}/FractalStudio/Core)
 set(SHARED ${ROOT}/shared)
 set(QTDIR_SRC ${CMAKE_CURRENT_SOURCE_DIR}/qt)
 
+# ---------------------------------------------------------------- 処理系ごとの設定
+# add_compile_options は「この後に作る」ライブラリにしか効かないので、最初に書いておく
+if(MSVC)
+    # /utf-8      ソースは UTF-8。日本語の文字列をそのまま書いている
+    # /fp:precise 計算結果を macOS 版と一致させるため、浮動小数点を勝手に
+    #             まとめ直させない（/fp:fast は使わない）
+    # /bigobj     formula.c が大きい
+    add_compile_options(/utf-8 /fp:precise /bigobj /W3)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
+else()
+    # 掛け算と足し算を 1 命令にまとめさせない。arm64 では既定でまとめられてしまい、
+    # 深い拡大で使う「倍精度を 2 つ組み合わせた計算」の前提が崩れる
+    add_compile_options(-ffp-contract=off)
+endif()
+if(ANDROID)
+    # Android の本体は .so なので、計算部分もそこに入れられる形にする
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 # ---------------------------------------------------------------- 計算核（C コア）
 # 拡張子は .c だが C++ としてビルドする
 set(CORE_SOURCES
@@ -108,6 +127,9 @@ endif()
 
 if(ANDROID AND QT_VERSION_MAJOR GREATER_EQUAL 6)
     # Android は APK を組み立てる必要があるので、Qt の仕組みに任せる
+    if(COMMAND qt_policy)
+        qt_policy(SET QTP0002 NEW)   # 下のパスの書き方は新しい決まりに合っている
+    endif()
     qt_add_executable(FractalStudio MANUAL_FINALIZATION ${QTDIR_SRC}/main.cpp)
     target_link_libraries(FractalStudio PRIVATE fsxqt)
     set_target_properties(FractalStudio PROPERTIES
@@ -115,27 +137,21 @@ if(ANDROID AND QT_VERSION_MAJOR GREATER_EQUAL 6)
         QT_ANDROID_TARGET_SDK_VERSION 34
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_VERSION_NAME "1.0"
-        QT_ANDROID_VERSION_CODE 1)
+        QT_ANDROID_VERSION_CODE 1
+        QT_ANDROID_LEGACY_PACKAGING TRUE)
     qt_finalize_executable(FractalStudio)
 else()
     add_executable(FractalStudio WIN32 ${QTDIR_SRC}/main.cpp ${APP_EXTRA})
     target_link_libraries(FractalStudio PRIVATE fsxqt)
 endif()
 
-# ---------------------------------------------------------------- 処理系ごとの設定
+# ---------------------------------------------------------------- C コアに渡すもの
 if(MSVC)
-    # /utf-8      ソースは UTF-8。日本語の文字列をそのまま書いている
-    # /fp:precise 計算結果を macOS 版と一致させるため、浮動小数点を勝手に
-    #             まとめ直させない（/fp:fast は使わない）
-    # /bigobj     formula.c が大きい
-    add_compile_options(/utf-8 /fp:precise /bigobj /W3)
-    add_compile_definitions(_CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES)
     # C コアの pthread / 原子操作 / __thread を Win32 に写す
     target_compile_options(fccore PRIVATE /FI${CMAKE_CURRENT_SOURCE_DIR}/fc_port.h)
     # <pthread.h> / <unistd.h> は MSVC に無いので、空のものを置いて行を通す
     target_include_directories(fccore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/msvc_stubs)
 else()
-    add_compile_options(-ffp-contract=off)
     find_package(Threads REQUIRED)
     target_link_libraries(fccore PUBLIC Threads::Threads)
     if(NOT APPLE)
@@ -181,7 +197,9 @@ if(WIN32)
     endif()
 endif()
 
-install(TARGETS FractalStudio RUNTIME DESTINATION bin)
+if(NOT ANDROID)
+    install(TARGETS FractalStudio RUNTIME DESTINATION bin)
+endif()
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     # デスクトップ環境のメニューとアイコン

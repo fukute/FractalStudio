@@ -18,7 +18,7 @@
 int main(int argc, char **argv) {
     Q_INIT_RESOURCE(resources);
     QApplication app(argc, argv);
-    if (isTouchUI()) QApplication::setStyle(new TouchStyle);   // FSX_TOUCH=1 で Android の見た目
+    setupTouchApp();   // FSX_TOUCH=1 で Android の見た目
     QApplication::setOrganizationName("FractalStudio");
     QApplication::setApplicationName("FractalStudioShot");
 
@@ -64,9 +64,10 @@ int main(int argc, char **argv) {
         // どの部品が幅を決めているかを見る
         for (QWidget *c : w.findChildren<QWidget *>()) {
             int mw = c->minimumSizeHint().width();
-            if (mw > 340)
-                std::printf("  %-18s %-22s min=%d\n", c->metaObject()->className(),
-                            c->objectName().toUtf8().constData(), mw);
+            if (mw > 300)
+                std::printf("  %-18s %-22s min=%d  %s\n", c->metaObject()->className(),
+                            c->objectName().toUtf8().constData(), mw,
+                            c->property("title").toString().toUtf8().constData());
         }
         QPixmap p = w.grab();
         if (p.save(out, "PNG")) std::printf("saved %s (%dx%d)\n", out.toUtf8().constData(), p.width(), p.height());

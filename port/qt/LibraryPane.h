@@ -1,5 +1,6 @@
 // お気に入りライブラリの画面（macOS 版 Library/LibraryView.swift に対応）
 #pragma once
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -32,4 +33,6 @@ private:
     QLineEdit *searchEdit_ = nullptr;
     ChoiceBox *kindBox_ = nullptr;
     QLabel *infoLabel_ = nullptr;
+    QString tapID_;   // 最後に指で押したもの
+    QElapsedTimer tapTime_;
 };

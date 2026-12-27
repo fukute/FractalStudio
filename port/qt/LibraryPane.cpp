@@ -46,7 +46,18 @@ LibraryPane::LibraryPane(QWidget *parent)
     list_->setMovement(QListView::Static);
     list_->setWordWrap(true);
     list_->setSpacing(4);
-    connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *) { loadSelected(); });
+    if (isTouchUI()) {
+        // 指で使う画面ではダブルクリックの知らせが来ないので、続けて 2 回押したかを自分で見る
+        connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
+            const QString id = it->data(Qt::UserRole).toString();
+            const bool twice = tapTime_.isValid() && tapTime_.elapsed() < 450 && id == tapID_;
+            tapID_ = twice ? QString() : id;
+            tapTime_.start();
+            if (twice) loadSelected();
+        });
+    } else {
+        connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *) { loadSelected(); });
+    }
     connect(list_, &QListWidget::currentRowChanged, this, [this](int) {
         const fsx::LibraryItem *it = selected();
         if (!it) {

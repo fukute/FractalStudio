@@ -215,7 +215,7 @@ QWidget *FractalPane::buildQualityGroup() {
         auto *row = new QHBoxLayout;
         auto *lb = new QLabel(box);
         trSet(lb, "反復回数");
-        lb->setMinimumWidth(132);
+        lb->setMinimumWidth(isTouchUI() ? 70 : 132);
         row->addWidget(lb);
         maxIterSpin_ = new QSpinBox(box);
         maxIterSpin_->setRange(1, 2000000);
@@ -292,6 +292,7 @@ QWidget *FractalPane::buildQualityGroup() {
         auto *row = new QHBoxLayout;
         auto *lb = new QLabel(box);
         trSet(lb, "書き出しの大きさ");
+        lb->setWordWrap(isTouchUI());
         row->addWidget(lb);
         outWidthSpin_ = new QSpinBox(box);
         outWidthSpin_->setRange(64, 20000);
@@ -527,7 +528,7 @@ QWidget *FractalPane::buildToneGroup() {
         auto *row = new QHBoxLayout;
         auto *lb = new QLabel(box);
         trSet(lb, "等高線の本数");
-        lb->setMinimumWidth(132);
+        lb->setMinimumWidth(isTouchUI() ? 70 : 132);
         row->addWidget(lb);
         contourSpin_ = new QSpinBox(box);
         contourSpin_->setRange(0, 200);
@@ -554,7 +555,11 @@ QWidget *FractalPane::buildToneGroup() {
             colors_.dither = on;
             if (!loading_) scheduleRender();
         });
-        row->addWidget(ditherBox_);
+        if (isTouchUI()) {
+            v->addWidget(ditherBox_);   // 英語では 1 行に収まらないので分ける
+        } else {
+            row->addWidget(ditherBox_);
+        }
 
         auto *lb = new QLabel(box);
         trSet(lb, "内部の色");

@@ -292,7 +292,7 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 | Windows | **移植中**（2D フラクタル・自然物が動きます → [port/README.md](port/README.md)） | Qt 6 Widgets |
 | Linux | **移植中**（Windows 版と同じソース） | Qt 6 Widgets |
 | iPhone / iPad | **移植中**（Xcode に `FractalStudio-iOS` ターゲットを追加済み。下記） | SwiftUI |
-| Android | **移植中**（Windows / Linux 版と同じ Qt のソース） | Qt 6 |
+| Android | **移植中**（`port/android-studio` を Android Studio で開く。手順は [port/README.md](port/README.md)、実機での確認はこれから） | Qt 6 |
 
 計算の中核（数式パーサ、多倍長・4倍精度・摂動法、高低差レンダラ、自然物エンジン、ラスタライザ）は
 プラットフォームに依存しない C で書いてあり、UI（SwiftUI）・GPU（Metal）・動画書き出し（AVFoundation）と
@@ -349,8 +349,9 @@ FractalStudio/
 
 shared/     画面に依存しない共通部分（C++）。macOS 版の Swift を写したもの。移植版が使う
 port/
-  qt/       Windows / Linux 版の画面（Qt 6 Widgets）
+  qt/       Windows / Linux / Android 版の画面（Qt 6 Widgets）
   vs/       Visual Studio 2022 のソリューション
+  android-studio/  Android Studio で開くプロジェクト
   tools/    対訳表を macOS 版から生成するスクリプト
   tests/    C ビルドと C++ ビルドで計算が一致するかを確かめるプログラム
   README.md 移植版のビルド手順

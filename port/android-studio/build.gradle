@@ -1,0 +1,11 @@
+// Android Gradle Plugin は、入っている Qt が使っているものと同じ版にそろえる
+// （調べているのは settings.gradle）
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.android.tools.build:gradle:${gradle.ext.kit.agp}"
+    }
+}

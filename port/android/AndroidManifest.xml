@@ -1,6 +1,8 @@
 <?xml version="1.0"?>
 <!--
-  Android 版の設定。Qt for Android がこのファイルを雛形として APK を組み立てる。
+  Android 版の設定（Qt Creator や qt-cmake で APK を作るとき用）。
+  Android Studio で開くプロジェクトは port/android-studio にある。
+  対応する Android の版などは port/CMakeLists.txt の QT_ANDROID_… で決める。
   画面は Windows / Linux 版とまったく同じ port/qt のコードを使う。
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -25,8 +27,7 @@
                  android:icon="@mipmap/ic_launcher"
                  android:requestLegacyExternalStorage="false"
                  android:allowBackup="true"
-                 android:allowNativeHeapPointerTagging="false"
-                 android:extractNativeLibs="true">
+                 android:allowNativeHeapPointerTagging="false">
 
         <activity android:name="org.qtproject.qt.android.bindings.QtActivity"
                   android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
@@ -45,6 +46,4 @@
             <meta-data android:name="android.app.extract_android_style" android:value="minimal"/>
         </activity>
     </application>
-
-    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
 </manifest>

@@ -1,0 +1,190 @@
+// Fractal Studio（Android）
+//
+// ▶ を押すと、APK を作る前に qtBuild が動く。することは Qt Creator と同じで、
+//   1. port/CMakeLists.txt を Android 用に設定してビルド（2 回目からは変わった所だけ）
+//   2. Qt 付属の androiddeployqt で、必要な Qt の部品を集める
+//   3. 集めたもの（.so・jar・設定の xml）を、下の sourceSets と dependencies から APK に入れる
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
+apply plugin: 'com.android.application'
+
+def kit = gradle.ext.kit
+def portDir = rootDir.parentFile                                   // port/
+def cppDir = layout.buildDirectory.dir('qt').get().asFile          // CMake の作業場所
+def outDir = new File(cppDir, 'android-build')                     // Qt が集めたものの置き場所
+
+abstract class QtBuild extends DefaultTask {
+    @Internal Map kit
+    @Internal File portDir
+    @Internal File cppDir
+    @Internal File outDir
+    @Inject abstract ExecOperations getExecOps()
+
+    private void run(String what, List<?> command) {
+        println "── ${what}"
+        def r = execOps.exec {
+            it.workingDir cppDir
+            it.commandLine command.collect { c -> c.toString() }
+            // Android Studio をアイコンから開いたときは PATH が短いので、使う道具の場所を足しておく
+            it.environment 'PATH', [kit.cmake.parent, kit.ninja.parent, System.getenv('PATH')].findAll { p -> p }.join(File.pathSeparator)
+            it.environment 'ANDROID_SDK_ROOT', kit.sdk.path
+            it.environment 'ANDROID_NDK_ROOT', kit.ndk.path
+            it.ignoreExitValue = true
+        }
+        if (r.exitValue != 0)
+            throw new GradleException("【Fractal Studio】${what}で止まりました（上に出ている最初の error の行が原因です）。")
+    }
+
+    private static void copyTree(File from, File to) {
+        if (!from.isDirectory()) return
+        from.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+            def d = new File(to, from.toPath().relativize(f.toPath()).toString())
+            d.parentFile.mkdirs()
+            d.bytes = f.bytes
+        }
+    }
+
+    @TaskAction
+    void build() {
+        cppDir.mkdirs()
+
+        // Qt や NDK を入れ替えたら、前の設定は使えないので作り直す
+        def stamp = new File(cppDir, 'kit.txt')
+        def now = [kit.qt, kit.host, kit.ndk, kit.sdk, kit.cmake, kit.ninja].join('\n')
+        def cache = new File(cppDir, 'CMakeCache.txt')
+        if (cache.exists() && (!stamp.exists() || stamp.text != now)) cache.delete()
+
+        run('CMake の設定', [kit.cmake, '-S', portDir, '-B', cppDir, '-G', 'Ninja',
+                "-DCMAKE_MAKE_PROGRAM=${kit.ninja}",
+                "-DCMAKE_TOOLCHAIN_FILE=${new File(kit.qt, 'lib/cmake/Qt6/qt.toolchain.cmake')}",
+                "-DQT_HOST_PATH=${kit.host}",
+                "-DANDROID_SDK_ROOT=${kit.sdk}",
+                "-DANDROID_NDK_ROOT=${kit.ndk}",
+                '-DCMAKE_BUILD_TYPE=Release'])          // 計算が主なので、▶ のときも最適化する
+        stamp.text = now
+        run('C++ のビルド', [kit.cmake, '--build', cppDir, '--target', 'FractalStudio'])
+
+        // ---- 本体の .so
+        def soName = "libFractalStudio_${kit.abi}.so"
+        def libDir = new File(outDir, "libs/${kit.abi}")
+        def so = [new File(cppDir, soName), new File(libDir, soName)].findAll { it.exists() }.max { it.lastModified() }
+        if (!so) throw new GradleException("【Fractal Studio】${soName} ができていません。")
+        if (so.parentFile != libDir) copyTo(so, libDir)
+
+        // ---- Qt の雛形。androiddeployqt は、この中の目印を実際の値に書き換える
+        //      （書き換えたあとのファイルには目印が残らないので、毎回新しいものを置く）
+        def templates = new File(kit.qt, 'src/android/templates')
+        copyTree(new File(templates, 'res'), new File(outDir, 'res'))
+        copyTo(new File(templates, 'AndroidManifest.xml'), outDir)
+
+        run('Qt の部品集め', [kit.deployTool,
+                '--input', new File(cppDir, 'android-FractalStudio-deployment-settings.json'),
+                '--output', outDir, '--builddir', cppDir, '--aux-mode'])
+
+        // ---- アイコン（Qt の版によっては、ここまでに写されている）
+        copyTree(new File(portDir, 'android/res'), new File(outDir, 'res'))
+
+        // ---- C++ の標準ライブラリ（ふつうは androiddeployqt が入れている）
+        if (!new File(libDir, 'libc++_shared.so').exists()) {
+            def found = null
+            new File(kit.ndk, 'toolchains/llvm/prebuilt').eachDir { h ->
+                def f = new File(h, 'sysroot/usr/lib/aarch64-linux-android/libc++_shared.so')
+                if (f.exists()) found = f
+            }
+            if (found) copyTo(found, libDir)
+        }
+
+        // ---- 足りないまま APK を作ると、起動した瞬間に落ちて原因が分かりにくい。ここで止める
+        def need = [soName, 'libc++_shared.so', "libQt6Core_${kit.abi}.so", "libQt6Gui_${kit.abi}.so",
+                    "libQt6Widgets_${kit.abi}.so", "libplugins_platforms_qtforandroid_${kit.abi}.so"]
+        def missing = need.findAll { !new File(libDir, it).exists() }
+        if (missing) throw new GradleException("【Fractal Studio】APK に入れる部品が足りません: ${missing.join(', ')}")
+        def xml = new File(outDir, 'res/values/libs.xml')
+        if (!xml.exists() || xml.text.contains('%%INSERT_')) throw new GradleException("【Fractal Studio】$xml が正しく作られていません。")
+        println "── できました（${libDir.listFiles().length} 個の .so）"
+    }
+
+    private static void copyTo(File f, File dir) {
+        dir.mkdirs()
+        def d = new File(dir, f.name)
+        d.bytes = f.bytes
+    }
+}
+
+def qtBuild = tasks.register('qtBuild', QtBuild) {
+    group = 'build'
+    description = 'C++ をビルドして、Qt の部品を集める'
+    it.kit = kit
+    it.portDir = portDir
+    it.cppDir = cppDir
+    it.outDir = outDir
+}
+
+android {
+    namespace = 'io.github.fukute.fractalstudio'
+    compileSdk = kit.compileSdk
+    if (kit.ndk.parentFile == new File(kit.sdk, 'ndk')) ndkVersion = kit.ndk.name
+    else ndkPath = kit.ndk.path
+
+    defaultConfig {
+        applicationId = 'io.github.fukute.fractalstudio'
+        minSdk = 28               // Android 9 以上（Pixel 4 の Android 13 は 33）
+        targetSdk = 34
+        versionCode = 1
+        versionName = '1.0'
+        ndk { abiFilters.add(kit.abi) }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            // 手元の電話で試せるように、開発用の鍵で署名しておく（公開するときは自分の鍵に替える）
+            signingConfig = signingConfigs.debug
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs = [new File(kit.qt, 'src/android/java/src')]
+            res.srcDirs = [new File(kit.qt, 'src/android/java/res'), new File(outDir, 'res')]
+            jniLibs.srcDirs = [new File(outDir, 'libs')]
+            assets.srcDirs = [new File(outDir, 'assets')]
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress.add('rcc')     // Qt の埋め込みファイルは圧縮すると開けない
+    }
+
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    lint {
+        // Qt に付いてくる Java と文字列は、こちらでは直せない
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation fileTree(dir: new File(outDir, 'libs'), include: ['*.jar', '*.aar']).tap { builtBy(qtBuild) }
+    implementation "androidx.core:core:${kit.androidxCore}"
+}
+
+// APK を作る作業は、どれも qtBuild が終わってから始める
+tasks.configureEach { t ->
+    if (t.name == 'preBuild') t.dependsOn(qtBuild)
+    else if (!(t.name in ['qtBuild', 'clean'])) t.mustRunAfter(qtBuild)
+}

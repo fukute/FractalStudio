@@ -11,6 +11,7 @@
 #include <QPointingDevice>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QScroller>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QTabWidget>
@@ -87,7 +88,7 @@ int main(int argc, char **argv) {
     QApplication::setOrganizationName("FractalStudio");
     QApplication::setApplicationName("FractalStudioTouch");
     if (!isTouchUI()) { std::printf("FSX_TOUCH=1 を付けて実行してください\n"); return 2; }
-    QApplication::setStyle(new TouchStyle);
+    setupTouchApp();
     fsx::setLanguage(fsx::Lang::JA);
     dev = QTest::createTouchDevice();
     QFile cat(":/NatureCatalog.json");
@@ -207,6 +208,25 @@ int main(int argc, char **argv) {
     drag(sl, h, h + QPoint(100, 5));
     std::printf("      横になぞる：値 %.3f→%.3f 位置 %d→%d\n", v0, ps->value(), b0, bar->value());
     check(ps->value() > v0 && bar->value() == b0, "横になぞると値だけが変わる");
+    // 続けざまになぞる（2 回目がダブルクリック扱いになると、値が変わってしまう）
+    bar->setValue(0);
+    QTest::qWait(400);
+    v0 = ps->value();
+    for (int k = 0; k < 3; k++) {
+        QPoint A = area->viewport()->mapFromGlobal(sl->mapToGlobal(h));
+        QWidget *vp = area->viewport();
+        QTest::touchEvent(&w, dev).press(0, vp->mapTo(&w, A));
+        for (int i = 1; i <= 6; i++) {
+            QTest::qWait(8);
+            QTest::touchEvent(&w, dev).move(0, vp->mapTo(&w, A - QPoint(0, i * 14)));
+        }
+        QTest::touchEvent(&w, dev).release(0, vp->mapTo(&w, A - QPoint(0, 84)));
+        QTest::qWait(40);
+    }
+    QTest::qWait(900);
+    std::printf("      続けて 3 回なぞる：値 %.3f→%.3f 位置 %d\n", v0, ps->value(), bar->value());
+    QScroller::scroller(area->viewport())->stop();
+    check(ps->value() == v0 && bar->value() > 250, "続けざまになぞっても値は変わらない");
     bar->setValue(0);
     QTest::qWait(400);
 
@@ -236,6 +256,24 @@ int main(int argc, char **argv) {
             QTest::qWait(300);
             check(!lv->isVisible() && cb->currentIndex() == ix.row(), "一覧から指で選べる");
         }
+    }
+
+    // ---- ライブラリ：2 回押すと呼び戻す
+    {
+        auto *lib = w.findChild<LibraryPane *>();
+        tabs->setCurrentIndex(2);
+        QTest::qWait(50);
+        lib->addItem("テスト", pane->snapshot(), view->image());
+        auto *ll = lib->findChild<QListWidget *>();
+        pane->resetView();
+        QRect ir = ll->visualItemRect(ll->item(0));
+        tap(ll->viewport(), ir.center());
+        bool stay = tabs->currentIndex() == 2;
+        tap(ll->viewport(), ir.center());
+        QTest::qWait(100);
+        check(stay && tabs->currentIndex() == 0, "ライブラリの絵を 2 回押すと呼び戻す");
+        tabs->setCurrentIndex(0);
+        if (!drawer->isOpen()) drawer->setOpen(true);
     }
 
     // ---- 幕を触ると閉じる

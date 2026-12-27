@@ -153,7 +153,6 @@ QWidget *NaturePane::buildPanel() {
         paletteHost_->layout()->setContentsMargins(0, 0, 0, 0);
         bv->addWidget(paletteHost_);
 
-        auto *row = new QHBoxLayout;
         auto *add = new QPushButton(box);
         trSet(add, "色を足す");
         connect(add, &QPushButton::clicked, this, [this] {
@@ -182,11 +181,7 @@ QWidget *NaturePane::buildPanel() {
             rebuildParams();
             scheduleRender();
         });
-        row->addWidget(add);
-        row->addWidget(del);
-        row->addWidget(rst);
-        row->addStretch(1);
-        bv->addLayout(row);
+        bv->addLayout(buttonRow({add, del, rst}));
         v->addWidget(box);
     }
 
@@ -202,7 +197,6 @@ QWidget *NaturePane::buildPanel() {
         pv->setSpacing(2);
         bv->addWidget(paramHost_);
 
-        auto *row = new QHBoxLayout;
         auto *seed = new QPushButton(box);
         trSet(seed, "別の形");
         trTip(seed, "乱数シードを変えて、同じ種類の別の形を出します");
@@ -242,11 +236,7 @@ QWidget *NaturePane::buildPanel() {
             rebuildParams();
             scheduleRender();
         });
-        row->addWidget(seed);
-        row->addWidget(rnd);
-        row->addWidget(rst);
-        row->addStretch(1);
-        bv->addLayout(row);
+        bv->addLayout(buttonRow({seed, rnd, rst}));
         v->addWidget(box);
     }
 

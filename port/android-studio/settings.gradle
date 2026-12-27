@@ -1,0 +1,132 @@
+// Fractal Studio ― Android Studio で開くプロジェクト
+//
+// 画面も計算も Windows / Linux 版と同じ C++（port/ と shared/）で、画面は Qt で作ってある。
+// ここにあるのは「Qt を探す → CMake で C++ をビルドする → Android Studio の APK に入れる」ための設定だけ。
+//
+// 場所は自動で探す。別の場所に入れたときは、このフォルダの local.properties に書く。
+//     sdk.dir=/Users/名前/Library/Android/sdk        （Android Studio が自動で書く）
+//     qt.dir=/Users/名前/Qt/6.12.1/android_arm64_v8a
+//     qt.host=/Users/名前/Qt/6.12.1/macos
+//     ndk.dir=/Users/名前/Library/Android/sdk/ndk/30.0.16248370
+//     cmake.path=/…/bin/cmake
+//     ninja.path=/…/ninja
+
+rootProject.name = 'FractalStudio'
+include ':app'
+
+def ABI = 'arm64-v8a'                 // Pixel 4 をはじめ、いまの電話はすべてこれ
+def KIT = 'android_arm64_v8a'
+
+def props = new Properties()
+def localFile = new File(rootDir, 'local.properties')
+if (localFile.exists()) localFile.withInputStream { props.load(it) }
+
+def home = new File(System.getProperty('user.home'))
+def os = System.getProperty('os.name').toLowerCase()
+def exe = os.contains('windows') ? '.exe' : ''
+def hostKits = os.contains('mac') ? ['macos', 'clang_64']
+             : os.contains('windows') ? ['msvc2022_64', 'msvc2019_64', 'mingw_64', 'llvm-mingw_64']
+             : ['gcc_64', 'linux_gcc_64']
+
+/** "6.12.1" を大小で比べられる数にする（6.9 より 6.12 を新しいとみなす） */
+def rank = { String v ->
+    def n = (v =~ /\d+/).collect { it as long }
+    (0..<4).inject(0L) { a, i -> a * 100000L + (i < n.size() ? n[i] : 0L) }
+}
+def stop = { String what ->
+    throw new GradleException("\n\n【Fractal Studio】${what}\n\n" +
+        "手順は port/README.md の「Android」にあります。\n" +
+        "場所を直接指定するときは ${localFile} に書いてください。\n")
+}
+
+// ---------------------------------------------------------------- Qt
+def qtRoots = [System.getenv('QT_ROOT'), "$home/Qt", "$home/Applications/Qt", '/Applications/Qt', '/opt/Qt', 'C:/Qt']
+        .findAll { it }.collect { new File(it) }.findAll { it.isDirectory() }
+def isKit = { File f -> new File(f, 'lib/cmake/Qt6/qt.toolchain.cmake').exists() }
+
+File qt = props['qt.dir'] ? new File(props['qt.dir'] as String) : null
+if (qt && !isKit(qt)) stop("qt.dir に書かれた場所に Qt がありません。\n  $qt")
+if (!qt) {
+    qt = qtRoots.collectMany { r -> (r.listFiles() ?: []).toList() }
+            .findAll { it.name ==~ /6\.\d+\.\d+/ }
+            .collect { new File(it, KIT) }
+            .findAll { isKit(it) }
+            .max { rank(it.parentFile.name) }
+}
+if (!qt) stop("Android 用の Qt が見つかりません。\n" +
+        "Qt のインストーラ（Qt Maintenance Tool）で、Qt 6.12 の「Android」と「macOS」（Mac の場合）を入れてください。\n" +
+        "探した場所: " + (qtRoots ? qtRoots.join(', ') : "$home/Qt（ありません）"))
+
+File host = props['qt.host'] ? new File(props['qt.host'] as String)
+                             : hostKits.collect { new File(qt.parentFile, it) }.find { it.isDirectory() }
+def deployTool = host ? ['bin', 'libexec'].collect { new File(host, "$it/androiddeployqt$exe") }.find { it.exists() } : null
+if (!deployTool) stop("パソコン側の Qt（${hostKits[0]}）が見つかりません。\n" +
+        "Qt のインストーラで、${qt.parentFile.name} の中の「${hostKits[0] == 'macos' ? 'macOS' : 'Desktop'}」も入れてください。\n" +
+        "探した場所: ${qt.parentFile}")
+
+def verFile = new File(qt, 'lib/cmake/Qt6/Qt6ConfigVersionImpl.cmake')
+if (!verFile.exists()) verFile = new File(qt, 'lib/cmake/Qt6/Qt6ConfigVersion.cmake')
+def vm = verFile.exists() ? (verFile.text =~ /PACKAGE_VERSION\s+"(\d+\.\d+\.\d+)"/) : null
+String qtVersion = vm && vm.find() ? vm.group(1) : qt.parentFile.name
+int qtMinor = (qtVersion =~ /^6\.(\d+)/).with { it.find() ? (it.group(1) as int) : 0 }
+if (qtMinor < 8) stop("Qt $qtVersion は古すぎます。Qt 6.12 を入れてください（6.8 以上が必要）。")
+
+/** Qt に付いている雛形から、使われている部品の版を読む */
+def template = new File(qt, 'src/android/templates/build.gradle')
+def fromTemplate = { String id, String fallback ->
+    def m = template.exists() ? (template.text =~ (java.util.regex.Pattern.quote(id) + /:([0-9][0-9.]*)/)) : null
+    m && m.find() ? m.group(1) : fallback
+}
+String agp = fromTemplate('com.android.tools.build:gradle', '9.2.1')
+if (rank(agp) < rank('8.13.0')) agp = '8.13.0'      // gradle/wrapper の Gradle 9.5 で動く下限
+
+// ---------------------------------------------------------------- Android SDK / NDK
+File sdk = [props['sdk.dir'], System.getenv('ANDROID_HOME'), System.getenv('ANDROID_SDK_ROOT'),
+            "$home/Library/Android/sdk", "$home/Android/Sdk", "$home/AppData/Local/Android/Sdk"]
+        .findAll { it }.collect { new File(it as String) }.find { new File(it, 'platforms').isDirectory() || new File(it, 'platform-tools').isDirectory() }
+if (!sdk) stop("Android SDK が見つかりません。Android Studio の Settings > Languages & Frameworks > Android SDK で入れてください。")
+
+def isNdk = { File f -> new File(f, 'build/cmake/android.toolchain.cmake').exists() }
+int wantNdk = qtMinor >= 12 ? 30 : qtMinor >= 9 ? 27 : 26       // その Qt を作るのに使われた版
+File ndk = props['ndk.dir'] ? new File(props['ndk.dir'] as String) : null
+if (ndk && !isNdk(ndk)) stop("ndk.dir に書かれた場所に NDK がありません。\n  $ndk")
+if (!ndk) {
+    def all = (new File(sdk, 'ndk').listFiles() ?: []).toList().findAll { isNdk(it) }
+    ndk = all.findAll { it.name.startsWith("${wantNdk}.") }.max { rank(it.name) } ?: all.max { rank(it.name) }
+}
+if (!ndk) stop("Android NDK が見つかりません。\n" +
+        "Android Studio の Settings > Languages & Frameworks > Android SDK > SDK Tools で「Show Package Details」に印を付け、\n" +
+        "「NDK (Side by side)」の ${wantNdk} で始まる版を入れてください。")
+
+// ---------------------------------------------------------------- CMake / Ninja
+def onPath = { String name ->
+    (System.getenv('PATH') ?: '').split(File.pathSeparator).collect { new File(it, name + exe) }.find { it.canExecute() && it.isFile() }
+}
+def sdkCMake = (new File(sdk, 'cmake').listFiles() ?: []).toList().findAll { it.isDirectory() }.sort { -rank(it.name) }
+def tools = [new File(qt.parentFile.parentFile, 'Tools')] + qtRoots.collect { new File(it, 'Tools') }
+def firstFile = { List list -> list.findAll { it }.collect { it instanceof File ? it : new File(it as String) }.find { it.isFile() } }
+
+File cmake = firstFile([props['cmake.path']] +
+        tools.collectMany { [new File(it, 'CMake/CMake.app/Contents/bin/cmake'), new File(it, "CMake_64/bin/cmake$exe"), new File(it, "CMake/bin/cmake$exe")] } +
+        sdkCMake.collect { new File(it, "bin/cmake$exe") } +
+        [onPath('cmake'), '/opt/homebrew/bin/cmake', '/usr/local/bin/cmake', '/Applications/CMake.app/Contents/bin/cmake'])
+if (!cmake) stop("CMake が見つかりません。Android Studio の SDK Tools で「CMake」を入れてください。")
+File ninja = firstFile([props['ninja.path']] +
+        tools.collect { new File(it, "Ninja/ninja$exe") } +
+        sdkCMake.collect { new File(it, "bin/ninja$exe") } +
+        [onPath('ninja'), '/opt/homebrew/bin/ninja', '/usr/local/bin/ninja'])
+if (!ninja) stop("Ninja が見つかりません。Android Studio の SDK Tools で「CMake」を入れてください（一緒に入ります）。")
+
+gradle.ext.kit = [
+        abi: ABI, qt: qt, host: host, deployTool: deployTool, qtVersion: qtVersion, agp: agp,
+        androidxCore: fromTemplate('androidx.core:core', '1.13.1'),
+        compileSdk: qtMinor >= 12 ? 37 : 36,
+        sdk: sdk, ndk: ndk, cmake: cmake, ninja: ninja,
+]
+println """\
+Fractal Studio
+  Qt        $qtVersion  $qt
+  Qt (host) $host
+  NDK       ${ndk.name}${ndk.name.startsWith("${wantNdk}.") ? '' : "  ※ Qt $qtVersion の推奨は $wantNdk 系です"}
+  CMake     $cmake
+  Android Gradle Plugin $agp"""

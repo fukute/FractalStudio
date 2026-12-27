@@ -24,7 +24,8 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
         name->setMinimumWidth(116);
         name->setMaximumWidth(116);
     }
-    name->setWordWrap(false);
+    name->setWordWrap(touch);   // 英語の長い名前は折り返す
+    if (touch) name->setMinimumWidth(60);
     name->setTextInteractionFlags(Qt::NoTextInteraction);
     trWatch(name, [name, jaLabel] {
         QString t = TQ(jaLabel);

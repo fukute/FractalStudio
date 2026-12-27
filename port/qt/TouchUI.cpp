@@ -3,11 +3,15 @@
 #include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
+#include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
+#include <QGridLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QScreen>
 #include <QScrollBar>
 #include <QScrollPrepareEvent>
 #include <QScroller>
@@ -110,6 +114,41 @@ QSize TouchStyle::sizeFromContents(ContentsType t, const QStyleOption *o, const 
     return r;
 }
 
+void setupTouchApp() {
+    if (!isTouchUI()) return;
+    QApplication::setStyle(new TouchStyle);
+    // 電話の配色は部品ごとに少しずつ違う指定が来るので、このアプリの見た目にそろえる
+    // （端末が暗い配色のときは暗い配色になる）
+    QApplication::setPalette(QApplication::style()->standardPalette());
+    // 何も指定しないと Qt は 19 ドットほどの文字を使い、引き出しに収まらない。
+    // Android の本文と同じ 14 にする（部品ごとの指定も、これで消える）
+    if (QScreen *sc = QGuiApplication::primaryScreen()) {
+        QFont f = QApplication::font();
+        f.setPointSizeF(14.0 * 72.0 / sc->logicalDotsPerInch());
+        QApplication::setFont(f);
+    }
+    // 続けてなぞると、2 回目の触れ始めが「ダブルクリック」として届くことがあり、
+    // 画面が動かずにスライダの値だけが変わってしまう。ダブルクリックを使わないことにして防ぐ
+    // （絵のダブルタップは ImageView、一覧の 2 回押しは LibraryPane が自分で見分ける）
+    QApplication::setDoubleClickInterval(0);
+}
+
+QLayout *buttonRow(const std::vector<QWidget *> &buttons) {
+    if (!isTouchUI()) {
+        auto *row = new QHBoxLayout;
+        for (QWidget *b : buttons) row->addWidget(b);
+        row->addStretch(1);
+        return row;
+    }
+    auto *grid = new QGridLayout;
+    grid->setSpacing(6);
+    for (size_t i = 0; i < buttons.size(); i++) {
+        const bool alone = i + 1 == buttons.size() && i % 2 == 0;
+        grid->addWidget(buttons[i], int(i / 2), int(i % 2), 1, alone ? 2 : 1);
+    }
+    return grid;
+}
+
 // ------------------------------------------------------------------ なぞって動かす
 namespace {
 /// なぞり始めてよいかの問い合わせ（ScrollPrepare）に、Qt の代わりに答える。
@@ -173,6 +212,7 @@ bool writePNG(const QImage &img, const QString &path) {
     // 場所の名前に .png が付いていないことがあるので（content://…）、形式は自分で指定する
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    f.resize(0);   // Android では、前の中身より短いときに後ろが残ることがある
     return img.save(&f, "PNG");
 }
 
@@ -181,6 +221,7 @@ bool copyFileBytes(const QString &from, const QString &to) {
     if (!a.open(QIODevice::ReadOnly)) return false;
     const QByteArray data = a.readAll();
     if (!b.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    b.resize(0);
     return b.write(data) == data.size();
 }
 

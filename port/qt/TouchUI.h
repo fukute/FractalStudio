@@ -11,9 +11,11 @@
 #include <QImage>
 #include <QProxyStyle>
 #include <QString>
+#include <vector>
 
 class QAbstractScrollArea;
 class QComboBox;
+class QLayout;
 class QSlider;
 
 /// 指で使う画面か
@@ -32,6 +34,12 @@ public:
                             const QWidget *w = nullptr) const override;
     QSize sizeFromContents(ContentsType t, const QStyleOption *o, const QSize &s, const QWidget *w = nullptr) const override;
 };
+
+/// 指で使う画面のための、アプリ全体の設定（main の最初に 1 回呼ぶ。指で使う画面でなければ何もしない）
+void setupTouchApp();
+
+/// ボタンを並べる。ふつうは横 1 列、指で使う画面では 2 個ずつにして引き出しの幅に収める
+QLayout *buttonRow(const std::vector<QWidget *> &buttons);
 
 /// 指でなぞって動かせるようにする（指で使う画面でなければ何もしない）
 void enableFingerScroll(QAbstractScrollArea *area);

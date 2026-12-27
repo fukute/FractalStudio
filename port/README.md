@@ -1,4 +1,4 @@
-# 移植版（Windows / Linux）
+# 移植版（Windows / Linux / Android）
 
 macOS 版と**同じ計算核**を使い、画面だけを Qt で作り直したものです。
 数式フラクタルの 2D 表示と、自然物フラクタル 149 種が動きます。
@@ -7,8 +7,8 @@ macOS 版と**同じ計算核**を使い、画面だけを Qt で作り直した
 |---|---|
 | 画面 | Qt 6 Widgets（Qt 5.15 でもビルドできます） |
 | 言語 | C++17 ／ 計算核は C を C++ としてビルド |
-| ビルド | Visual Studio 2022 のソリューション、または CMake |
-| 対応 | Windows 10/11 (x64)、Linux (X11 / Wayland) |
+| ビルド | Visual Studio 2022 のソリューション、CMake、Android Studio のプロジェクト |
+| 対応 | Windows 10/11 (x64)、Linux (X11 / Wayland)、Android 9 以上 (arm64。Qt 6.8 以上が必要) |
 
 ---
 
@@ -19,6 +19,8 @@ FractalStudio/Core/   計算核（C）。macOS 版とまったく同じファイ
 shared/               画面に依存しない共通部分（C++）
 port/qt/              Qt の画面
 port/vs/              Visual Studio のソリューション
+port/android-studio/  Android Studio で開くプロジェクト
+port/android/         Android のアイコンと、Qt Creator でビルドするときの設定
 port/CMakeLists.txt   CMake（Linux と、VS の「フォルダーを開く」用）
 port/fc_port.h        MSVC 向けの互換ヘッダ
 port/tools/           対訳表を作り直すスクリプト
@@ -96,38 +98,66 @@ Arch なら `sudo pacman -S base-devel cmake qt6-base` です。
 
 ---
 
-## Android でのビルド
+## Android
 
-画面は Windows / Linux 版とまったく同じ `port/qt` のコードです。
-窓が細いときは絵を全面に使い、設定は左から引き出す形に自動で切り替わります
-（最小 354 px まで縮むので、縦持ちのスマートフォンに収まります）。
-指でつまんで拡大、なぞって移動もできます。
+`port/android-studio` を **Android Studio で開いて ▶ を押す**と、C++ のビルドから
+電話への転送まで進みます。画面は Windows / Linux 版と同じ `port/qt` のコードで、
+指で使う部分だけが `port/qt/TouchUI.*` と `ImageView.*` に分けてあります。
 
-### 用意するもの
+対象は Android 9 以上の arm64 の端末です（動作の目標は Google Pixel 4 / Android 13）。
 
-Qt のインストーラで次を選びます。
+### 1. 用意するもの（Mac）
 
-- `Qt 6.8.x` → `Android`
-- 「Qt Design Studio」は不要
-- Android Studio（SDK / NDK / JDK 17）
+| 入れるもの | 選ぶところ |
+|---|---|
+| **Qt 6.12** | [Qt のインストーラ](https://www.qt.io/download-qt-installer-oss)で「カスタム」を選び、Qt 6.12.x の下の **macOS** と **Android** の両方に印を付ける。その下の Tools にある CMake と Ninja も入れる |
+| **Android Studio** | [最新版](https://developer.android.com/studio)。古い版では、Qt 6.12 が使う Android Gradle Plugin 9.2 を読めないことがある |
+| **SDK Platform 37** | Android Studio の Settings → Languages & Frameworks → Android SDK → **SDK Platforms** |
+| **Build-Tools 37** と **NDK 30** | 同じ画面の **SDK Tools**。右下の **Show Package Details** に印を付けると版を選べる。NDK は `30.0.16248370` |
 
-Qt Creator の「デバイス」→「Android」で SDK と NDK の場所を設定すると、
-足りないものを自動で入れてくれます。
+Qt は 6.8 以上なら動くように作ってありますが、確かめているのは 6.12 です。
+NDK は Qt の版によって勧められているものが違います（6.8 は 26、6.9〜6.11 は 27、6.12 は 30）。
 
-### 建てる
+### 2. 開いて動かす
 
-Qt Creator で `port/CMakeLists.txt` を開き、キットに Android (arm64-v8a) を選んでビルドします。
-コマンドラインからは次のとおりです。
+1. Android Studio で **Open** → `FractalStudio/port/android-studio` を選ぶ
+   （リポジトリのいちばん上ではなく、このフォルダ）
+2. 初めは必要なものを取り込むので数分かかる。下の Build の欄に
+   `Fractal Studio / Qt 6.12.x / NDK 30…` と、見つけた場所が出れば準備完了
+3. Pixel 4 の「設定」→「デバイス情報」→「ビルド番号」を 7 回押し、
+   「システム」→「開発者向けオプション」→ **USB デバッグ** を入れる
+4. USB でつなぎ、電話に出る「USB デバッグを許可しますか」を許可する
+5. 上の機種の欄で Pixel 4 を選び、**▶** を押す
 
-```sh
-~/Qt/6.8.1/android_arm64_v8a/bin/qt-cmake -S port -B build-android \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DANDROID_SDK_ROOT=$HOME/Android/Sdk \
-    -DANDROID_NDK_ROOT=$HOME/Android/Sdk/ndk/26.1.10909125
-cmake --build build-android --target apk -j
-```
+1 回目は C++ を全部ビルドするので数分かかります。2 回目からは変わったところだけです。
+▶（debug）のときも C++ は最適化してビルドするので、速さは公開用と変わりません。
 
-`port/android/AndroidManifest.xml` とアイコンはそのまま使われます。
+APK のファイルが要るときは Build → Generate App Bundles or APKs → Generate APKs です。
+
+### うまくいかないとき
+
+| 表示 | すること |
+|---|---|
+| 【Fractal Studio】…が見つかりません | 書いてあるものを入れて、File → Sync Project with Gradle Files。別の場所に入れてあるときは `port/android-studio/local.properties` に `qt.dir=` などを書く（書き方は `settings.gradle` の先頭） |
+| 【Fractal Studio】…で止まりました | Build の欄をさかのぼり、最初の `error` の行を見る |
+| incompatible version (AGP 9.2…) | Android Studio を最新版にする |
+| Gradle JDK の版が合わない | Settings → Build, Execution, Deployment → Build Tools → Gradle の Gradle JDK を、付属の **jbr-21** 以上にする |
+
+### 指の操作
+
+| | |
+|---|---|
+| 1 本・2 本でなぞる | 移動 |
+| つまむ | 拡大・縮小（指の間の点が中心） |
+| 2 回たたく | その点を中心に 2 倍 |
+| 2 本指でたたく | 1/2 に戻す |
+| 長押し | その点のジュリア集合（iPhone 版と同じ） |
+| 左上の ☰ ／右上の ▼ | 設定の引き出し ／ 情報の表示 |
+| タブの右端の ⋮ | 保存、ライブラリに保存、表示を戻す、言語 |
+| 「戻る」 | 引き出しを閉じる → 最初の画面 → 2 回で終了 |
+
+Linux でも `FSX_TOUCH=1 ./FractalStudio` で同じ画面になります。
+指の動きを送って確かめる試験は `port/tests/touch.cpp` です。
 
 ### Android ならではの注意
 
@@ -137,8 +167,30 @@ cmake --build build-android --target apk -j
 | 保存先 | ライブラリはアプリ専用の場所に入ります。PNG の書き出しは「名前を付けて保存」から選んだ場所に出ます |
 | メモリ | 書き出しの大きさを上げすぎるとアプリが落ちます。端末では 4000×3000 くらいまでを目安に |
 
-> ビルドは**まだ確認していません**（この作業環境に Android NDK が無いため）。
-> 画面の作り（細い窓での配置・タッチ操作）は Linux 上で確認済みです。
+### Android Studio を使わないとき
+
+Qt Creator で `port/CMakeLists.txt` を開き、キットに Android (arm64-v8a) を選びます。
+コマンドラインなら次のとおりです（`port/android` の設定とアイコンが使われます）。
+
+```sh
+~/Qt/6.12.1/android_arm64_v8a/bin/qt-cmake -S port -B build-android \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DANDROID_SDK_ROOT=$HOME/Library/Android/sdk \
+    -DANDROID_NDK_ROOT=$HOME/Library/Android/sdk/ndk/30.0.16248370
+cmake --build build-android --target apk -j
+```
+
+> **確かめたこと・まだのこと**
+> この作業環境では Android の SDK / NDK と Android 用の Qt を入手できないため、
+> **APK を実際に作るところと、実機での動作はまだ確認していません**。
+> 代わりに次を確かめてあります：
+> 計算部分を arm64 用にビルドし、165 種類の絵がパソコンと同じになること（エミュレータ。
+> もともと描くたびに少し変わる 1 種類を除く）／
+> 画面と指の操作（Pixel 4 と同じ大きさ、Qt 6.4 と 6.12）／
+> Qt 6.12 の Android 用の CMake の仕組みと androiddeployqt で、APK に入れる部品がそろうこと／
+> Gradle の設定（Android Gradle Plugin は代役を使用）。
+
+`port/android-studio` の `gradlew` と `gradle-wrapper.jar` は Gradle のもので、Apache License 2.0 です。
 
 ---
 
