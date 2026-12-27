@@ -34,9 +34,14 @@ public:
     /// GPU を使うか（使う人が切れるようにしてある）
     void setEnabled(bool on) { enabled_ = on; }
     bool enabled() const { return enabled_; }
+    /// CPU で OpenGL のふりをしているもの（SwiftShader など）でも使う。確認用
+    void setForced(bool on) { force_ = on; }
     /// GPU の名前と、使えないときの理由。まだ試していなければ空
     QString deviceName() const;
     QString failure() const;
+
+    /// シェーダの全文。main の中身を差し替えて調べられるようにしてある（確認用）
+    static QByteArray fragmentSource(const QByteArray &version, const QByteArray &mainBody = QByteArray());
 
 private:
     SpaceGL() = default;
@@ -50,5 +55,6 @@ private:
     QMutex busy_;                         // 描くのは一度に 1 枚
     mutable QMutex info_;
     QString device_, failure_;
+    bool force_ = false;
     volatile bool enabled_ = true, broken_ = false, usedGPU_ = false;
 };

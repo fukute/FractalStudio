@@ -18,6 +18,7 @@
 #include "FractalPane.h"
 #include "SpaceGL.h"
 #include "VideoWriter.h"
+#include "glprobe.h"
 #include "fsx_scene.h"
 
 namespace selftest {
@@ -100,9 +101,11 @@ inline bool movie(const QString &path, int mode, int w, int h, double sec, bool 
 /// アプリの中で走らせる（Android の確認用）。部品を試してから、表示方式を順に切り替えて見せる
 inline void runInApp(QWidget *window) {
     auto *pane = window->findChild<FractalPane *>();
+    SpaceGL::shared().setForced(true);       // エミュレータの GPU（SwiftShader）でも試す
     QTimer::singleShot(6000, window, [pane] {
+        glprobe::run();
         QThread *t = QThread::create([] {
-            const int bad = space(400, 300);
+            const int bad = space(160, 120);
             say(QString("space result %1").arg(bad));
             const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
             QDir().mkpath(dir);

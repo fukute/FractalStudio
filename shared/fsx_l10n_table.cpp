@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 990 項目（macOS 版から 885、移植版で足したもの 105）
+// 993 項目（macOS 版から 885、移植版で足したもの 108）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -44,7 +44,10 @@ const Entry kEntries[] = {
     {"CPU と結果を比較", "Compare with CPU"},
     {"CPU レイマーチング", "CPU ray marching"},
     {"GPU が使えるのは摂動法・z^p + c 形・軌道統計を使わない着色のときだけです。それ以外は自動で CPU に戻ります。", "The GPU is used only with perturbation, z^p + c formulas, and colouring that does not use orbit statistics. Anything else falls back to the CPU automatically."},
+    {"GPU が見つかりません", "no GPU found"},
     {"GPU で計算する（摂動法の深い拡大で速い）", "Compute on GPU (faster for deep perturbation zooms)"},
+    {"GPU の描いた絵が正しくありません", "the GPU renders this incorrectly"},
+    {"GPU の描いた絵を受け取れませんでした", "could not read the image back from the GPU"},
     {"GPU を使う（使えないときは自動で CPU になります）", "Use the GPU (falls back to the CPU automatically)"},
     {"GPU レイマーチング", "GPU ray marching"},
     {"H.265（HEVC）で書き出す", "Export as H.265 (HEVC)"},
@@ -1002,7 +1005,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 990;
+const int kCount = 993;
 
 }  // namespace l10n_table
 }  // namespace fsx

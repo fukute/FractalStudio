@@ -34,22 +34,10 @@ precision highp int;
 precision highp sampler2D;
 #define OUT(T) out T
 #define ATAN2(y, x) atan(y, x)
-uniform vec4 uF[11];
-uniform ivec4 uInt;
-uniform ivec4 uSize;
+uniform vec4 uCamPos, uCamFwd, uCamRight, uCamUp, uJulia, uLight, uBgTop, uBgBottom, uMisc, uMisc2, uMisc3;
+uniform ivec4 uInt, uSize;
 uniform ivec2 uOrigin;
 uniform sampler2D uGrad;
-#define uCamPos uF[0]
-#define uCamFwd uF[1]
-#define uCamRight uF[2]
-#define uCamUp uF[3]
-#define uJulia uF[4]
-#define uLight uF[5]
-#define uBgTop uF[6]
-#define uBgBottom uF[7]
-#define uMisc uF[8]
-#define uMisc2 uF[9]
-#define uMisc3 uF[10]
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 vec3 gradAt(int i) { return texelFetch(uGrad, ivec2(i, 0), 0).xyz; }
@@ -66,17 +54,23 @@ void main() {
 }
 )";
 
+/// vec4 の変数の名前。SpaceParams の並びと同じ順
+static const char *const kVec4[] = {"uCamPos", "uCamFwd", "uCamRight", "uCamUp", "uJulia", "uLight",
+                                    "uBgTop", "uBgBottom", "uMisc", "uMisc2", "uMisc3"};
+
 struct SpaceGL::Impl {
     QOpenGLContext ctx;
     QOpenGLExtraFunctions *f = nullptr;
     GLuint program = 0, vao = 0, fbo = 0, color = 0, depth = 0, grad = 0;
-    GLint locF = -1, locInt = -1, locSize = -1, locOrigin = -1, locGrad = -1;
+    GLint loc[11] = {}, locInt = -1, locSize = -1, locOrigin = -1, locGrad = -1;
     int tileW = 0, tileH = 0;
     std::vector<float> gradNow;
     bool mobile = false;
 
     QString build(const char *version);
-    QString start(QOffscreenSurface *s, QString &device);
+    QString start(QOffscreenSurface *s, QString &device, bool force);
+    bool draw(const fsx::SpaceParams &p, const std::vector<float> &grad, fsx::CancelToken *token, fsx::SpaceImage &out);
+    QString check();
     void stop(QOffscreenSurface *s);
 };
 
@@ -107,13 +101,17 @@ static QByteArray strip(const QByteArray &src) {
     return o;
 }
 
-QString SpaceGL::Impl::build(const char *version) {
+QByteArray SpaceGL::fragmentSource(const QByteArray &version, const QByteArray &mainBody) {
     QFile file(":/space3d.glsl");
-    if (!file.open(QIODevice::ReadOnly)) return "space3d.glsl";
+    if (!file.open(QIODevice::ReadOnly)) return QByteArray();
+    return version + strip(QByteArray(kHeader) + file.readAll() + (mainBody.isEmpty() ? QByteArray(kMain) : mainBody));
+}
+
+QString SpaceGL::Impl::build(const char *version) {
     QString err;
     GLuint v = compile(f, GL_VERTEX_SHADER, version + strip(kVertex), err);
     if (!v) return err;
-    GLuint s = compile(f, GL_FRAGMENT_SHADER, version + strip(QByteArray(kHeader) + file.readAll() + kMain), err);
+    GLuint s = compile(f, GL_FRAGMENT_SHADER, SpaceGL::fragmentSource(version), err);
     if (!s) { f->glDeleteShader(v); return err; }
     program = f->glCreateProgram();
     f->glAttachShader(program, v);
@@ -131,7 +129,7 @@ QString SpaceGL::Impl::build(const char *version) {
     return QString();
 }
 
-QString SpaceGL::Impl::start(QOffscreenSurface *surface, QString &device) {
+QString SpaceGL::Impl::start(QOffscreenSurface *surface, QString &device, bool force) {
     ctx.setFormat(surface->requestedFormat());
     if (!ctx.create()) return "OpenGL を始められませんでした";
     if (!ctx.makeCurrent(surface)) return "OpenGL を始められませんでした";
@@ -144,9 +142,13 @@ QString SpaceGL::Impl::start(QOffscreenSurface *surface, QString &device) {
     const auto have = qMakePair(fmt.majorVersion(), fmt.minorVersion());
     if (have < (ctx.isOpenGLES() ? qMakePair(3, 0) : qMakePair(3, 3))) return "OpenGL の版が古い";
 
+    // GPU の無い環境で代わりに CPU が OpenGL のふりをしているもの。それなら自前の CPU 版のほうが速い
+    for (const char *soft : {"swiftshader", "llvmpipe", "softpipe", "gdi generic", "basic render"})
+        if (!force && device.contains(QLatin1String(soft), Qt::CaseInsensitive)) return "GPU が見つかりません";
+
     QString err = build(ctx.isOpenGLES() ? "#version 300 es\n" : "#version 330\n");
     if (!err.isEmpty()) return err;
-    locF = f->glGetUniformLocation(program, "uF");
+    for (int i = 0; i < 11; i++) loc[i] = f->glGetUniformLocation(program, kVec4[i]);
     locInt = f->glGetUniformLocation(program, "uInt");
     locSize = f->glGetUniformLocation(program, "uSize");
     locOrigin = f->glGetUniformLocation(program, "uOrigin");
@@ -178,7 +180,30 @@ QString SpaceGL::Impl::start(QOffscreenSurface *surface, QString &device) {
     if (f->glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return "描画先を作れませんでした";
     f->glPixelStorei(GL_PACK_ALIGNMENT, 4);
     while (f->glGetError() != GL_NO_ERROR) {}
-    return QString();
+    return check();
+}
+
+/// 小さな絵を GPU と CPU の両方で描いて比べる。エラーを出さずに違う絵を描く機種があっても、
+/// ここで気付いて CPU に切り替えられるように、始めに 1 回だけ確かめる
+QString SpaceGL::Impl::check() {
+    fsx::Settings3D s;
+    s.type = fsx::SpaceType::QuaternionJulia;
+    s.maxIter = fsx::spaceDefaultIter(s.type);
+    const fsx::SpaceParams p = fsx::makeSpaceParams(s, fsx::spaceDefaultCamera(s.type), 40, 30, 1);
+    const std::vector<float> grad = fsx::spaceGradient(fsx::GradientPalette::presets()[0]);
+    fsx::SpaceImage a, b;
+    if (!draw(p, grad, nullptr, a) || !fsx::renderSpaceCPU(p, grad, nullptr, b)) return "GPU の描いた絵を受け取れませんでした";
+    double sum = 0;
+    int off = 0;
+    for (size_t i = 0; i < a.px.size(); i++) {
+        for (int c = 0; c < 24; c += 8) sum += std::abs(int((a.px[i] >> c) & 255) - int((b.px[i] >> c) & 255));
+        off += (a.depth[i] > 0) != (b.depth[i] > 0);
+    }
+    const double diff = sum / 3 / double(a.px.size());
+    if (diff < 12 && off < int(a.px.size()) / 20) return QString();
+    qWarning("GPU check: color %.1f/255, depth %d/%d, first pixel %08x (CPU %08x) depth %g (CPU %g)", diff, off, int(a.px.size()),
+             a.px[0], b.px[0], double(a.depth[0]), double(b.depth[0]));
+    return "GPU の描いた絵が正しくありません";
 }
 
 void SpaceGL::Impl::stop(QOffscreenSurface *s) {
@@ -255,7 +280,7 @@ bool SpaceGL::renderGL(const fsx::SpaceParams &p, const std::vector<float> &grad
     if (!gl_) {
         gl_ = std::make_unique<Impl>();
         QString device;
-        const QString err = gl_->start(surface_, device);
+        const QString err = gl_->start(surface_, device, force_);
         QMutexLocker l(&info_);
         device_ = device;
         failure_ = err;
@@ -264,9 +289,16 @@ bool SpaceGL::renderGL(const fsx::SpaceParams &p, const std::vector<float> &grad
             return false;
         }
     }
-    Impl &g = *gl_;
-    auto *f = g.f;
-    if (!g.ctx.makeCurrent(surface_)) return false;
+    if (!gl_->ctx.makeCurrent(surface_)) return false;
+    if (gl_->draw(p, grad, token, out)) return true;
+    if (!(token && token->cancelled())) {
+        QMutexLocker l(&info_);
+        failure_ = "GPU の描いた絵を受け取れませんでした";
+    }
+    return false;
+}
+
+bool SpaceGL::Impl::draw(const fsx::SpaceParams &p, const std::vector<float> &colors, fsx::CancelToken *token, fsx::SpaceImage &out) {
     const int w = p.size[0], h = p.size[1];
     out.width = w;
     out.height = h;
@@ -276,35 +308,36 @@ bool SpaceGL::renderGL(const fsx::SpaceParams &p, const std::vector<float> &grad
     f->glDisable(GL_BLEND);
     f->glDisable(GL_DEPTH_TEST);
     f->glDisable(GL_DITHER);
-    f->glBindFramebuffer(GL_FRAMEBUFFER, g.fbo);
-    f->glBindVertexArray(g.vao);
-    f->glUseProgram(g.program);
+    f->glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    f->glBindVertexArray(vao);
+    f->glUseProgram(program);
     f->glActiveTexture(GL_TEXTURE0);
-    f->glBindTexture(GL_TEXTURE_2D, g.grad);
-    if (g.gradNow != grad) {
-        f->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 256, 1, 0, GL_RGBA, GL_FLOAT, grad.data());
-        g.gradNow = grad;
+    f->glBindTexture(GL_TEXTURE_2D, grad);
+    if (gradNow != colors) {
+        f->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 256, 1, 0, GL_RGBA, GL_FLOAT, colors.data());
+        gradNow = colors;
     }
-    f->glUniform1i(g.locGrad, 0);
-    f->glUniform4fv(g.locF, 11, p.camPos);          // SpaceParams の先頭から vec4 が 11 個並んでいる
-    f->glUniform4iv(g.locInt, 1, p.ints);
-    f->glUniform4iv(g.locSize, 1, p.size);
+    f->glUniform1i(locGrad, 0);
+    const float *const v[11] = {p.camPos, p.camFwd, p.camRight, p.camUp, p.julia, p.light, p.bgTop, p.bgBottom, p.misc, p.misc2, p.misc3};
+    for (int i = 0; i < 11; i++) f->glUniform4fv(loc[i], 1, v[i]);
+    f->glUniform4iv(locInt, 1, p.ints);
+    f->glUniform4iv(locSize, 1, p.size);
 
     // 1 回の注文が長いと、画面全体の動きが止まり、OS に打ち切られることもある（Windows は 2 秒）。
     // 少ない行数から始めて、1 回が短く収まる範囲で増やしていく
-    const double aim = g.mobile ? 0.020 : 0.040;
+    const double aim = mobile ? 0.020 : 0.040;
     int rows = 8;
-    std::vector<uint32_t> tile(size_t(g.tileW) * g.tileH);
+    std::vector<uint32_t> tile(size_t(tileW) * tileH);
     for (int y = 0; y < h;) {
-        const int n = std::min(rows, std::min(g.tileH, h - y));
+        const int n = std::min(rows, std::min(tileH, h - y));
         double worst = 0;
-        for (int x = 0; x < w; x += g.tileW) {
+        for (int x = 0; x < w; x += tileW) {
             if (token && token->cancelled()) return false;
-            const int m = std::min(g.tileW, w - x);
+            const int m = std::min(tileW, w - x);
             QElapsedTimer t;
             t.start();
             f->glViewport(0, 0, m, n);
-            f->glUniform2i(g.locOrigin, x, y);
+            f->glUniform2i(locOrigin, x, y);
             f->glDrawArrays(GL_TRIANGLES, 0, 3);
             // 受け取ると、描き終わるまで待つことにもなる
             f->glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -319,13 +352,9 @@ bool SpaceGL::renderGL(const fsx::SpaceParams &p, const std::vector<float> &grad
         }
         y += n;
         const double k = std::min(3.0, std::max(0.25, aim / std::max(1e-5, worst)));
-        rows = std::max(1, std::min(g.tileH, int(n * k)));
+        rows = std::max(1, std::min(tileH, int(n * k)));
     }
     const GLenum e = f->glGetError();
-    if (e != GL_NO_ERROR) {
-        QMutexLocker l(&info_);
-        failure_ = QString("OpenGL error 0x%1").arg(e, 0, 16);
-        return false;
-    }
-    return true;
+    if (e != GL_NO_ERROR) qWarning("OpenGL error 0x%x", unsigned(e));
+    return e == GL_NO_ERROR;
 }

@@ -10,7 +10,7 @@ adb logcat -G 8M; adb logcat -c
 adb shell cmd locale set-app-locales $P --locales ja-JP
 adb shell am start -W -n $P/org.qtproject.qt.android.bindings.QtActivity
 sleep 5; alive start
-wait_for "space result" 200
+wait_for "space result" 200; adb logcat -d | grep -o "SELFTEST.*"
 wait_for "mode 1" 300; adb logcat -d | grep -o "SELFTEST.*"
 for i in 0 1 2 3; do adb exec-out run-as $P cat cache/t$i.mp4 > out/t$i.mp4; done
 for n in tall hevc; do adb exec-out run-as $P cat cache/$n.mp4 > out/$n.mp4; done
