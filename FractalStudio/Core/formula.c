@@ -17,6 +17,15 @@ typedef struct { bf re, im; } bc;
 static void bf_zero(bf *r, int n) { r->neg = 0; r->n = n; memset(r->d, 0, sizeof(uint32_t) * (size_t)(n + 2)); }
 static int bf_iszero(const bf *a) { for (int i = 0; i <= a->n + 1; i++) if (a->d[i]) return 0; return 1; }
 
+/// M を off ビット（0〜31）だけ左へずらしたものを、limb 番目の桁から書き込む。
+/// 128 ビット整数を使えば 1 行で済むが、Visual C++ には無いので 64 ビット 2 つで行う
+static void bf_put_shifted(bf *r, uint64_t M, long limb, int off, int n) {
+    const uint64_t lo = M << off, hi = off ? M >> (64 - off) : 0;
+    const uint32_t w[3] = { (uint32_t)lo, (uint32_t)(lo >> 32), (uint32_t)hi };
+    for (int k = 0; k < 3; k++)
+        if (limb + k <= n + 1) r->d[limb + k] |= w[k];
+}
+
 static void bf_from_double(bf *r, double x, int n) {
     bf_zero(r, n);
     if (x == 0 || !isfinite(x)) return;
@@ -32,11 +41,7 @@ static void bf_from_double(bf *r, double x, int n) {
         sh = 0;
     }
     int limb = sh / 32, off = sh % 32;
-    unsigned __int128 v = ((unsigned __int128)M) << off;
-    for (int k = 0; k < 3; k++) {
-        int idx = limb + k;
-        if (idx <= n + 1) r->d[idx] |= (uint32_t)(v >> (32 * k));
-    }
+    bf_put_shifted(r, M, limb, off, n);
     if (bf_iszero(r)) r->neg = 0;
 }
 
@@ -1752,11 +1757,7 @@ static void bf_from_fe(bf *r, double m, long e, int n) {
         sh = 0;
     }
     long limb = sh / 32; int off = (int)(sh % 32);
-    unsigned __int128 v = ((unsigned __int128)M) << off;
-    for (int k = 0; k < 3; k++) {
-        long idx = limb + k;
-        if (idx <= n + 1) r->d[idx] |= (uint32_t)(v >> (32 * k));
-    }
+    bf_put_shifted(r, M, limb, off, n);
     if (bf_iszero(r)) r->neg = 0;
 }
 static void bc_pow_int(bc *r, const bc *z, int d) {

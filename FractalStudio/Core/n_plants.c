@@ -407,7 +407,7 @@ static void sc_tree(tree_t *t, const fc_nctx *c, float bx, float groundY, float 
     for (int r = 0; r < roots; r++) {
         float x = bx + (roots > 1 ? rng_range(&t->rng, -1, 1) * trunkW * 2 : 0), y = groundY, z = roots > 1 ? rng_range(&t->rng, -1, 1) * trunkW * 2 : 0;
         float hx = roots > 1 ? rng_range(&t->rng, -0.5f, 0.5f) : rng_range(&t->rng, -0.04f, 0.04f) * (0.5f + t->rnd), hz = roots > 1 ? rng_range(&t->rng, -0.5f, 0.5f) : 0;
-        nd[nn] = (scnode){x, y, z, -1, -1, 0, 0};
+        { const scnode s = {x, y, z, -1, -1, 0, 0}; nd[nn] = s; }
         int prev = nn++;
         for (int k = 0; k < 2000 && nn < cap; k++) {
             float best = 1e30f;
@@ -420,7 +420,7 @@ static void sc_tree(tree_t *t, const fc_nctx *c, float bx, float groundY, float 
             float wob = noise3(&nz, y * 0.01f, (float)r, 1.f) * 0.15f * t->rnd;
             float len = sqrtf(hx * hx + 1 + hz * hz);
             x += (hx + wob) / len * D; y += 1.f / len * D; z += hz / len * D;
-            nd[nn] = (scnode){x, y, z, prev, -1, 0, 0};
+            { const scnode s = {x, y, z, prev, -1, 0, 0}; nd[nn] = s; }
             nd[prev].lastChild = nn;
             prev = nn++;
         }
@@ -468,7 +468,7 @@ static void sc_tree(tree_t *t, const fc_nctx *c, float bx, float groundY, float 
                 float qx = nd[lc].x - x, qy = nd[lc].y - y, qz = nd[lc].z - z;
                 if (qx * qx + qy * qy + qz * qz < D * D * 0.15f) continue;
             }
-            nd[nn] = (scnode){x, y, z, j, -1, 0, 0};
+            { const scnode s = {x, y, z, j, -1, 0, 0}; nd[nn] = s; }
             nd[j].lastChild = nn;
             nn++; added++;
         }
