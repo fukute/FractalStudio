@@ -14,26 +14,34 @@
 #include <cmath>
 #include <random>
 
+#include "BusyDialog.h"
 #include "DrawerLayout.h"
 #include "GradientBar.h"
+#include "TouchUI.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
 
 // ======================================================================
 //  描画スレッド
 // ======================================================================
+QImage NatureWorker::render(const Request &r, int w, int h) const {
+    std::vector<uint32_t> px = fsx::renderNature(r.preset, r.values, r.palette, w, h,
+                                                 r.token ? &r.token->flag : nullptr);
+    if (px.empty() || (r.token && r.token->cancelled())) return QImage();
+    return QImage(reinterpret_cast<const uchar *>(px.data()), w, h, w * 4, QImage::Format_RGBX8888).copy();
+}
+
 void NatureWorker::run(const Request &r) {
     if (r.token && r.token->cancelled()) return;
+    if (r.draft) {
+        QImage d = render(r, std::max(64, r.width / 4), std::max(64, r.height / 4));
+        if (d.isNull()) return;
+        emit produced(r.serial, d, QString::fromUtf8(fsx::T("計算中…")));
+    }
     QElapsedTimer t;
     t.start();
-    std::vector<uint32_t> px = fsx::renderNature(r.preset, r.values, r.palette,
-                                                 r.width, r.height,
-                                                 r.token ? &r.token->flag : nullptr);
-    if (px.empty()) return;
-    if (r.token && r.token->cancelled()) return;
-    QImage img(reinterpret_cast<const uchar *>(px.data()), r.width, r.height, r.width * 4,
-               QImage::Format_RGBX8888);
-    img = img.copy();
+    QImage img = render(r, r.width, r.height);
+    if (img.isNull()) return;
     double sec = double(t.elapsed()) / 1000.0;
     std::string s = fsx::TF("プレビュー %d×%d  %.2f秒", r.width, r.height, sec);
     emit produced(r.serial, img, QString::fromUtf8(s.c_str()));
@@ -44,6 +52,7 @@ void NatureWorker::run(const Request &r) {
 // ======================================================================
 NaturePane::NaturePane(QWidget *parent) : QWidget(parent) {
     view_ = new ImageView(this);
+    view_->setLocalZoom(true);   // 下見は計算し直さず、絵を拡大して細かい所を見る
 
     auto *left = new QWidget(this);
     auto *lv = new QVBoxLayout(left);
@@ -60,7 +69,8 @@ NaturePane::NaturePane(QWidget *parent) : QWidget(parent) {
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     }
     row->addWidget(nameLabel_, 1);
-    row->addWidget(statusLabel_);
+    row->addWidget(statusLabel_, 1);
+    statusLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     lv->addLayout(row);
 
     // 設定は左。広い窓では並べて置き、狭い窓では絵の上に引き出す
@@ -88,9 +98,9 @@ NaturePane::NaturePane(QWidget *parent) : QWidget(parent) {
 }
 
 NaturePane::~NaturePane() {
-    if (token_) token_->cancel();
+    stop();
     thread_->quit();
-    thread_->wait(3000);
+    thread_->wait();   // 走ったまま消すと落ちるので、止まるまで待つ（打ち切り済みなのですぐ終わる）
 }
 
 QWidget *NaturePane::buildPanel() {
@@ -121,7 +131,8 @@ QWidget *NaturePane::buildPanel() {
         bv->addWidget(searchEdit_);
 
         list_ = new QListWidget(box);
-        list_->setMinimumHeight(170);
+        list_->setMinimumHeight(isTouchUI() ? 220 : 170);
+        enableFingerScroll(list_);
         connect(list_, &QListWidget::currentRowChanged, this, [this](int r) {
             if (r < 0 || loading_) return;
             QVariant d = list_->item(r)->data(Qt::UserRole);
@@ -273,6 +284,7 @@ QWidget *NaturePane::buildPanel() {
     scroll->setWidget(inner);
     scroll->setWidgetResizable(true);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    enableFingerScroll(scroll);
     return scroll;
 }
 
@@ -320,6 +332,7 @@ void NaturePane::selectPreset(const std::string &id) {
     preset_ = p;
     values_ = fsx::NatureCatalog::defaults(*p);
     palette_ = p->paletteRGB();
+    view_->resetLocalZoom();
     trWatch(nameLabel_, [this] {
         if (!preset_) return;
         nameLabel_->setText(TQ(preset_->category) + " / " + TQ(preset_->name));
@@ -371,9 +384,8 @@ void NaturePane::rebuildPalette() {
                 if (QWidget *w2 = k->widget()) w2->deleteLater();
                 delete k;
             }
-            delete l;
         }
-        delete it;
+        delete it;   // 行（QHBoxLayout）はそれ自身が it なので、消すのは 1 回だけ
     }
     if (!preset_) return;
 
@@ -410,14 +422,29 @@ void NaturePane::rebuildPalette() {
 }
 
 // ------------------------------------------------------------------ 描画
+/// 見えていない間は描かない（起動した直後に、裏で重い計算が走って
+/// 数式の絵が遅くなるのを防ぐ）。見えたときに描く
 void NaturePane::scheduleRender() {
     if (loading_) return;
+    if (!isVisible()) {
+        pending_ = true;
+        return;
+    }
     debounce_->start();
+}
+
+void NaturePane::showEvent(QShowEvent *e) {
+    QWidget::showEvent(e);
+    if (!pending_) return;
+    pending_ = false;
+    scheduleRender();
 }
 
 void NaturePane::pushToWorker() {
     if (!preset_) return;
-    int vw = std::max(64, view_->width()), vh = std::max(64, view_->height());
+    // 指で使う画面は 1 点が細かいので、実際の画素数で考える
+    const double dpr = isTouchUI() ? devicePixelRatioF() : 1.0;
+    int vw = std::max(64, int(view_->width() * dpr)), vh = std::max(64, int(view_->height() * dpr));
     // 書き出しの縦横比に合わせ、画面に収まる大きさで作る
     double ar = double(outWidthSpin_->value()) / std::max(1, outHeightSpin_->value());
     int w = vw, h = int(vw / ar);
@@ -445,6 +472,7 @@ void NaturePane::pushToWorker() {
     r.palette = palette_;
     r.width = w;
     r.height = h;
+    r.draft = isTouchUI();
     r.serial = ++serial_;
     r.token = token_;
 
@@ -469,24 +497,30 @@ void NaturePane::saveHighRes() {
     QString path = QFileDialog::getSaveFileName(this, TQ("PNG で保存"), suggest, "PNG (*.png)");
     if (path.isEmpty()) return;
 
-    std::string s = fsx::TF("高解像度で生成中… %d×%d", w, h);
-    statusLabel_->setText(QString::fromUtf8(s.c_str()));
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QApplication::processEvents();
-    std::vector<uint32_t> px = fsx::renderNature(*preset_, values_, palette_, w, h, nullptr);
-    QApplication::restoreOverrideCursor();
-
-    if (px.empty()) {
-        statusLabel_->setText(TQ("保存に失敗しました"));
+    if (token_) token_->cancel();
+    const QString text = QString::fromUtf8(fsx::TF("高解像度で生成中… %d×%d", w, h).c_str());
+    statusLabel_->setText(text);
+    const fsx::NaturePreset preset = *preset_;
+    const auto values = values_;
+    const auto palette = palette_;
+    QImage out;
+    bool done = runBusy(this, text, [&](fsx::CancelToken *token) {
+        std::vector<uint32_t> px = fsx::renderNature(preset, values, palette, w, h, &token->flag);
+        if (px.empty()) return;
+        out = QImage(reinterpret_cast<const uchar *>(px.data()), w, h, w * 4, QImage::Format_RGBX8888).copy();
+    });
+    if (!done) {
+        statusLabel_->setText(TQ("中止しました"));
+        scheduleRender();
         return;
     }
-    QImage img(reinterpret_cast<const uchar *>(px.data()), w, h, w * 4, QImage::Format_RGBX8888);
-    if (!img.save(path, "PNG")) {
+    if (!writePNG(out, path)) {
         statusLabel_->setText(TQ("保存に失敗しました"));
         return;
     }
     std::string ok = fsx::TF("保存しました: %s", QFileInfo(path).fileName().toUtf8().constData());
     statusLabel_->setText(QString::fromUtf8(ok.c_str()));
+    emit notice(QString::fromUtf8(ok.c_str()));
 }
 
 // ------------------------------------------------------------------ ライブラリ

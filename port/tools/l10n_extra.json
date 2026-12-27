@@ -58,6 +58,12 @@
   "書き出す": "Export",
   "削除しますか": "Delete this item?",
   "名前": "Name",
+  "やめる": "Cancel",
+  "決定": "OK",
+  "中止しました": "Cancelled",
+  "色相": "Hue",
+  "鮮やかさ": "Saturation",
+  "もう一度押すと終了します": "Press back again to quit",
   "ライブラリに保存": "Save to library",
   "保存しました": "Saved",
 

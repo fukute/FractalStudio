@@ -15,6 +15,7 @@
 #include "ImageView.h"
 #include "fsx_library.h"
 
+class DrawerLayout;
 class GradientBar;
 
 class FractalPane : public QWidget {
@@ -31,6 +32,9 @@ public:
 public:
     /// 細い画面向けに、パネルを下に回す
     void setCompact(bool on);
+    DrawerLayout *drawer() const { return drawer_; }
+    /// 計算を打ち切る（終わるとき）
+    void stop() { debounce_->stop(); if (token_) token_->cancel(); }
 
 public slots:
     void savePNG();
@@ -42,12 +46,13 @@ public slots:
 
 signals:
     void statusChanged(const QString &text);
+    /// 使う人に必ず伝えたいこと（保存できた、など）
+    void notice(const QString &text);
 
 private slots:
     void onProduced(quint64 serial, QImage image, QString status, int method, int digits);
     void onFailed(quint64 serial, QString message);
-    void onPanned(double dx, double dy);
-    void onZoomed(double factor, double u, double v);
+    void onMoved(QPointF from, QPointF to, double factor);
     void onPicked(double u, double v, Qt::KeyboardModifiers mods);
 
 private:
@@ -58,7 +63,9 @@ private:
     QWidget *buildMethodGroup();
     QWidget *buildToneGroup();
 
-    void pushToWorker(int w, int h);
+    void pushToWorker();
+    /// 計算する絵の大きさ（画素）
+    QSize renderSize() const;
     void syncUIFromState();
     void updateRegionLabels();
     void setStatus(const QString &s);
@@ -140,6 +147,7 @@ private:
     QTimer *debounce_ = nullptr;
     quint64 serial_ = 0;
     quint64 shown_ = 0;
+    quint64 wanted_ = 0;   // これより前の注文の絵は、もう古い（表示を動かしたので）
     std::shared_ptr<fsx::CancelToken> token_;
     bool loading_ = false;
 };

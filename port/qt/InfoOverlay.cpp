@@ -5,6 +5,7 @@
 #include <QSettings>
 #include <QToolButton>
 
+#include "TouchUI.h"
 #include "Tr.h"
 
 static const char *kKey = "showsCanvasInfo";
@@ -24,7 +25,10 @@ InfoOverlay::InfoOverlay(QWidget *host) : QObject(host), host_(host) {
 
     button_ = new QToolButton(host);
     button_->setCursor(Qt::PointingHandCursor);
-    button_->setFixedSize(30, 30);
+    button_->setFixedSize(isTouchUI() ? QSize(42, 42) : QSize(30, 30));
+    // 親（絵を出している部品）は指の動きを自分で受け取る。ここで止めないと、
+    // ボタンを押したつもりの指も親に取られて、押せなくなる
+    button_->setAttribute(Qt::WA_NoMousePropagation, true);
     button_->setStyleSheet(
         "QToolButton { background: rgba(0,0,0,150); color: white; border: none;"
         " border-radius: 7px; font-size: 13px; }"

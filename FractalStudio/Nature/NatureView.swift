@@ -168,7 +168,7 @@ private struct NatureParamPanel: View {
                         let labels = NatureCatalog.paletteLabels(p.engine)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], spacing: 4) {
                             ForEach(0..<model.palette.count, id: \.self) { i in
-                                ColorPicker(i < labels.count ? labels[i] : String(format: T("追加色%d"), i + 1 - labels.count),
+                                ColorPicker(i < labels.count ? T(labels[i]) : String(format: T("追加色%d"), i + 1 - labels.count),
                                             selection: model.paletteBinding(i), supportsOpacity: false)
                                     .font(.caption)
                             }

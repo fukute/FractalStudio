@@ -7,15 +7,18 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QMessageBox>
+#include <QScreen>
 #include <QScrollArea>
 #include <QSplitter>
 #include <QVBoxLayout>
 #include <cmath>
 #include <cstdio>
 
+#include "BusyDialog.h"
 #include "DrawerLayout.h"
 #include "GradientBar.h"
 #include "InfoOverlay.h"
+#include "TouchUI.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
 
@@ -58,10 +61,9 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
     debounce_ = new QTimer(this);
     debounce_->setSingleShot(true);
     debounce_->setInterval(120);
-    connect(debounce_, &QTimer::timeout, this, [this] { pushToWorker(view_->width(), view_->height()); });
+    connect(debounce_, &QTimer::timeout, this, [this] { pushToWorker(); });
 
-    connect(view_, &ImageView::panned, this, &FractalPane::onPanned);
-    connect(view_, &ImageView::zoomed, this, &FractalPane::onZoomed);
+    connect(view_, &ImageView::moved, this, &FractalPane::onMoved);
     connect(view_, &ImageView::picked, this, &FractalPane::onPicked);
     connect(view_, &ImageView::sizeChanged, this, [this](int, int) { scheduleRender(); });
 
@@ -71,9 +73,9 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
 }
 
 FractalPane::~FractalPane() {
-    if (token_) token_->cancel();
+    stop();
     thread_->quit();
-    thread_->wait(3000);
+    thread_->wait();   // 走ったまま消すと落ちるので、止まるまで待つ（打ち切り済みなのですぐ終わる）
 }
 
 // ======================================================================
@@ -96,6 +98,7 @@ QWidget *FractalPane::buildPanel() {
     scroll->setWidgetResizable(true);
     // 細い画面（スマートフォンなど）では横にもずらせるようにする
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    enableFingerScroll(scroll);
     return scroll;
 }
 
@@ -298,10 +301,17 @@ QWidget *FractalPane::buildQualityGroup() {
         outHeightSpin_->setRange(64, 20000);
         outHeightSpin_->setValue(1600);
         outHeightSpin_->setSingleStep(160);
-        row->addWidget(outWidthSpin_);
-        auto *x = new QLabel("×", box);
-        row->addWidget(x);
-        row->addWidget(outHeightSpin_);
+        if (isTouchUI()) {
+            // 初めは画面の大きさ（そのまま壁紙にできる）
+            if (QScreen *sc = QGuiApplication::primaryScreen()) {
+                QSizeF px = QSizeF(sc->size()) * sc->devicePixelRatio();
+                outWidthSpin_->setValue(int(std::lround(px.width())));
+                outHeightSpin_->setValue(int(std::lround(px.height())));
+            }
+        }
+        row->addWidget(outWidthSpin_, 1);
+        row->addWidget(new QLabel("×", box));
+        row->addWidget(outHeightSpin_, 1);
         v->addLayout(row);
 
         auto *row2 = new QHBoxLayout;
@@ -700,11 +710,30 @@ std::vector<uint32_t> FractalPane::currentLut() const { return gradient_.packedL
 // ======================================================================
 void FractalPane::scheduleRender() {
     if (loading_) return;
+    if (isTouchUI()) {
+        // 指でスライダを動かしている間も絵が付いてくるように、待たずに短い間隔で頼む
+        if (!debounce_->isActive()) debounce_->start(40);
+        return;
+    }
     debounce_->start();
 }
 
-void FractalPane::pushToWorker(int w, int h) {
-    if (w <= 0 || h <= 0) return;
+/// 指で使う画面は 1 点が細かい（Pixel 4 は 2.75 倍）ので、実際の画素数で計算する。
+/// ただし多すぎると待たされるので、iPhone 版と同じく上限を決めておく
+QSize FractalPane::renderSize() const {
+    double w = view_->width(), h = view_->height();
+    if (isTouchUI() && w > 0 && h > 0) {
+        double k = std::min(devicePixelRatioF(), std::sqrt(1.7e6 / (w * h)));
+        k = std::max(1.0, k);
+        w *= k;
+        h *= k;
+    }
+    return QSize(int(w + 0.5), int(h + 0.5));
+}
+
+void FractalPane::pushToWorker() {
+    const QSize size = renderSize();
+    if (size.width() <= 0 || size.height() <= 0) return;
     if (token_) token_->cancel();
     token_ = std::make_shared<fsx::CancelToken>();
 
@@ -714,8 +743,15 @@ void FractalPane::pushToWorker(int w, int h) {
     r.baseScale = baseRegion_.scale;
     r.colors = colors_;
     r.lut = currentLut();
-    r.width = w;
-    r.height = h;
+    r.width = size.width();
+    r.height = size.height();
+    if (isTouchUI()) {
+        r.draft = true;
+        // なめらかさの点の数にも上限を設ける（書き出すときは指定どおりに計算する）
+        double n = double(size.width()) * size.height();
+        while (r.settings.supersample > 1 && n * r.settings.supersample * r.settings.supersample > 7e6)
+            r.settings.supersample--;
+    }
     r.serial = ++serial_;
     r.token = token_;
 
@@ -725,7 +761,7 @@ void FractalPane::pushToWorker(int w, int h) {
 }
 
 void FractalPane::onProduced(quint64 serial, QImage image, QString status, int method, int digits) {
-    if (serial < shown_) return;
+    if (serial < shown_ || serial < wanted_) return;
     shown_ = serial;
     view_->setImage(image);
     std::string m = fsx::TF("%s / %d桁", fsx::T(fsx::methodName(method)), digits);
@@ -755,29 +791,18 @@ std::string FractalPane::offsetCoord(const std::string &v, double delta, int dig
     return d;
 }
 
-void FractalPane::onPanned(double dxFrac, double dyFrac) {
+/// 絵の上の from にあった点が to へ動き、factor 倍になった。
+/// 「from の点の座標」が、新しい範囲でも to に来るように中心を決める
+void FractalPane::onMoved(QPointF from, QPointF to, double factor) {
+    if (!(factor > 0)) return;
     int w = std::max(1, view_->width()), h = std::max(1, view_->height());
     double sx = region_.scale;
     double sy = region_.scale * double(h) / double(w);
     int dg = region_.digits();
-    // 絵を右へ引いたら、見ている場所は左へ動く
-    region_.cx = offsetCoord(region_.cx, -dxFrac * sx, dg);
-    region_.cy = offsetCoord(region_.cy, dyFrac * sy, dg);
-    updateRegionLabels();
-    scheduleRender();
-}
-
-void FractalPane::onZoomed(double factor, double u, double v) {
-    if (factor <= 0) return;
-    int w = std::max(1, view_->width()), h = std::max(1, view_->height());
-    double sx = region_.scale;
-    double sy = region_.scale * double(h) / double(w);
-    double k = 1.0 - 1.0 / factor;
-    int dg = region_.digits();
-    region_.cx = offsetCoord(region_.cx, (u - 0.5) * sx * k, dg);
-    region_.cy = offsetCoord(region_.cy, (0.5 - v) * sy * k, dg);
-    region_.scale = sx / factor;
-    if (region_.scale < 1e-300) region_.scale = 1e-300;
+    region_.cx = offsetCoord(region_.cx, (from.x() - 0.5) * sx - (to.x() - 0.5) * sx / factor, dg);
+    region_.cy = offsetCoord(region_.cy, (0.5 - from.y()) * sy - (0.5 - to.y()) * sy / factor, dg);
+    region_.scale = std::max(1e-300, sx / factor);
+    wanted_ = serial_ + 1;   // 動かす前に頼んだ絵が後から届いても、もう使わない
     updateRegionLabels();
     scheduleRender();
 }
@@ -809,7 +834,7 @@ void FractalPane::savePNG() {
     if (img.isNull()) return;
     QString path = QFileDialog::getSaveFileName(this, TQ("PNG で保存"), "fractal.png", "PNG (*.png)");
     if (path.isEmpty()) return;
-    if (!img.save(path, "PNG"))
+    if (!writePNG(img, path))
         QMessageBox::warning(this, TQ("保存に失敗しました"), TQ("保存に失敗しました"));
 }
 
@@ -818,35 +843,39 @@ void FractalPane::saveHighRes() {
     QString path = QFileDialog::getSaveFileName(this, TQ("PNG で保存"), "fractal.png", "PNG (*.png)");
     if (path.isEmpty()) return;
 
-    std::string s = fsx::TF("高解像度で生成中… %d×%d", w, h);
-    setStatus(QString::fromUtf8(s.c_str()));
-    QApplication::setOverrideCursor(Qt::WaitCursor);
-    QApplication::processEvents();
+    // 画面側の計算を止めて、書き出しに全部の力を回す
+    if (token_) token_->cancel();
 
-    std::string err;
-    std::unique_ptr<fsx::CompiledFormula> f(
-        fsx::CompiledFormula::compile(settings_.formula, settings_.z0, err));
+    const QString text = QString::fromUtf8(fsx::TF("高解像度で生成中… %d×%d", w, h).c_str());
+    setStatus(text);
+    const fsx::Settings2D settings = settings_;
+    const fsx::Region2D region = region_;
+    const fsx::ColorSettings colors = colors_;
+    const double baseScale = baseRegion_.scale;
+    const std::vector<uint32_t> lut = currentLut();
     QImage out;
-    if (f) {
+    bool done = runBusy(this, text, [&](fsx::CancelToken *token) {
+        std::string err;
+        std::unique_ptr<fsx::CompiledFormula> f(fsx::CompiledFormula::compile(settings.formula, settings.z0, err));
         fsx::IterationMap m;
-        if (fsx::computeAA(*f, settings_, region_, baseRegion_.scale, w, h, nullptr, &colors_, m)) {
-            int ow = 0, oh = 0;
-            std::vector<uint32_t> px = fsx::colorize(m, colors_, currentLut(), 0.0, ow, oh);
-            if (!px.empty()) {
-                QImage img(reinterpret_cast<const uchar *>(px.data()), ow, oh, ow * 4,
-                           QImage::Format_RGBX8888);
-                out = img.copy();
-            }
-        }
+        if (!f || !fsx::computeAA(*f, settings, region, baseScale, w, h, token, &colors, m)) return;
+        int ow = 0, oh = 0;
+        std::vector<uint32_t> px = fsx::colorize(m, colors, lut, 0.0, ow, oh);
+        if (px.empty()) return;
+        out = QImage(reinterpret_cast<const uchar *>(px.data()), ow, oh, ow * 4, QImage::Format_RGBX8888).copy();
+    });
+    if (!done) {
+        setStatus(TQ("中止しました"));
+        scheduleRender();
+        return;
     }
-    QApplication::restoreOverrideCursor();
-
-    if (out.isNull() || !out.save(path, "PNG")) {
+    if (!writePNG(out, path)) {
         setStatus(TQ("保存に失敗しました"));
         return;
     }
     std::string ok = fsx::TF("保存しました: %s", QFileInfo(path).fileName().toUtf8().constData());
     setStatus(QString::fromUtf8(ok.c_str()));
+    emit notice(QString::fromUtf8(ok.c_str()));
 }
 
 // ======================================================================

@@ -16,6 +16,8 @@
 #include "fsx_nature.h"
 #include "fsx_render.h"
 
+class DrawerLayout;
+
 /// 別スレッドで自然物を描く
 class NatureWorker : public QObject {
     Q_OBJECT
@@ -26,10 +28,15 @@ public:
         std::vector<fsx::RGB> palette;
         int width = 640;
         int height = 480;
+        /// 時間がかかりそうなときは、先に小さく描いて見せる
+        bool draft = false;
         quint64 serial = 0;
         std::shared_ptr<fsx::CancelToken> token;
     };
     void run(const Request &r);
+
+private:
+    QImage render(const Request &r, int w, int h) const;
 
 signals:
     void produced(quint64 serial, QImage image, QString status);
@@ -48,6 +55,9 @@ public:
 public:
     /// 細い画面向けに、パネルを下に回す
     void setCompact(bool on);
+    DrawerLayout *drawer() const { return drawer_; }
+    /// 計算を打ち切る（終わるとき）
+    void stop() { debounce_->stop(); if (token_) token_->cancel(); }
 
 public slots:
     void saveHighRes();
@@ -55,6 +65,11 @@ public slots:
 
 signals:
     void statusChanged(const QString &text);
+    /// 使う人に必ず伝えたいこと（保存できた、など）
+    void notice(const QString &text);
+
+protected:
+    void showEvent(QShowEvent *e) override;
 
 private slots:
     void onProduced(quint64 serial, QImage image, QString status);
@@ -92,4 +107,5 @@ private:
     std::shared_ptr<fsx::CancelToken> token_;
     uint64_t colorSeed_ = 777;
     bool loading_ = false;
+    bool pending_ = false;   // 見えていない間に頼まれた描画がある
 };

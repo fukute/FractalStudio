@@ -2,22 +2,28 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QVBoxLayout>
 #include <cmath>
 
+#include "TouchUI.h"
 #include "Tr.h"
 
 static const int kSteps = 1000;
 
 ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value, int decimals, QWidget *parent)
     : QWidget(parent), lo_(lo), hi_(hi) {
-    auto *row = new QHBoxLayout(this);
-    row->setContentsMargins(0, 1, 0, 1);
+    // 指で使う画面では、1 段目に名前と数値、2 段目に幅いっぱいのスライダを置く
+    const bool touch = isTouchUI();
+    auto *row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(6);
 
     auto *name = new QLabel(this);
     // 幅をそろえると読みやすい。ただし細い画面でも収まる大きさにしておく
-    name->setMinimumWidth(116);
-    name->setMaximumWidth(116);
+    if (!touch) {
+        name->setMinimumWidth(116);
+        name->setMaximumWidth(116);
+    }
     name->setWordWrap(false);
     name->setTextInteractionFlags(Qt::NoTextInteraction);
     trWatch(name, [name, jaLabel] {
@@ -25,12 +31,12 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
         name->setText(t);
         name->setToolTip(t);   // 長い名前は切れるので、全文はツールチップで
     });
-    row->addWidget(name);
+    row->addWidget(name, touch ? 1 : 0);
 
     slider_ = new QSlider(Qt::Horizontal, this);
     slider_->setRange(0, kSteps);
     slider_->setMinimumWidth(56);
-    row->addWidget(slider_, 1);
+    if (!touch) row->addWidget(slider_, 1);
 
     spin_ = new QDoubleSpinBox(this);
     spin_->setDecimals(decimals);
@@ -46,7 +52,17 @@ ParamSlider::ParamSlider(const char *jaLabel, double lo, double hi, double value
     }
     spin_->setMinimumWidth(72);
     spin_->setMaximumWidth(96);
+    if (touch) {
+        spin_->setAlignment(Qt::AlignRight);
+        spin_->setFixedHeight(30);
+    }
     row->addWidget(spin_);
+
+    auto *all = new QVBoxLayout(this);
+    all->setContentsMargins(0, 1, 0, touch ? 5 : 1);
+    all->setSpacing(0);
+    all->addLayout(row);
+    if (touch) all->addWidget(slider_);
 
     setValueQuiet(value);
 
@@ -100,7 +116,15 @@ void ParamSlider::syncFromSlider() {
 }
 
 // --------------------------------------------------------------- ChoiceBox
-ChoiceBox::ChoiceBox(QWidget *parent) : QComboBox(parent) {}
+ChoiceBox::ChoiceBox(QWidget *parent) : QComboBox(parent) {
+    if (isTouchUI()) {
+        enableFingerScroll(this);
+        // 長い選択肢があっても、引き出しの幅からはみ出さないようにする
+        setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        setMinimumContentsLength(4);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    }
+}
 
 void ChoiceBox::setChoices(const std::vector<const char *> &jaItems) {
     ja_ = jaItems;

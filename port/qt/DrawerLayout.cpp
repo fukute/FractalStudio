@@ -6,6 +6,7 @@
 #include <QSplitter>
 #include <QTimer>
 
+#include "TouchUI.h"
 #include "Tr.h"
 
 // ------------------------------------------------------------------ 幕
@@ -54,7 +55,7 @@ DrawerLayout::DrawerLayout(QWidget *panel, QWidget *content,
     button_ = new QToolButton(this);
     button_->setText(QString::fromUtf8("\xe2\x98\xb0"));   // ☰
     button_->setCursor(Qt::PointingHandCursor);
-    button_->setFixedSize(30, 30);
+    button_->setFixedSize(isTouchUI() ? QSize(42, 42) : QSize(30, 30));
     button_->setStyleSheet(
         "QToolButton { background: rgba(0,0,0,150); color: white; border: none;"
         " border-radius: 7px; font-size: 16px; }"
@@ -126,7 +127,7 @@ void DrawerLayout::positionButton() {
 void DrawerLayout::placeOverlay() {
     if (!compact_ || !open_) return;
     // 絵が少しだけ見えるように、右に余白を残す
-    int w = qMin(panelWidth_, qMax(240, width() - 48));
+    int w = qMin(panelWidth_, qMax(240, width() - (isTouchUI() ? 58 : 48)));
     scrim_->setGeometry(0, 0, width(), height());
     panel_->setGeometry(0, 0, w, height());
 }

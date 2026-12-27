@@ -3,13 +3,20 @@
 #include <QClipboard>
 #include <QActionGroup>
 #include <QApplication>
+#include <QHBoxLayout>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPainter>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTimer>
+#include <QToolButton>
 
+#include "DrawerLayout.h"
+#include "TouchUI.h"
 #include "Tr.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -39,7 +46,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(nature_, &NaturePane::statusChanged, this,
             [this](const QString &s) { if (tabs_->currentIndex() == 1) statusLabel_->setText(s); });
     connect(library_, &LibraryPane::statusChanged, this,
-            [this](const QString &s) { statusLabel_->setText(s); });
+            [this](const QString &s) {
+                statusLabel_->setText(s);
+                if (isTouchUI()) toast(s);
+            });
+    if (isTouchUI()) {
+        connect(fractal_, &FractalPane::notice, this, &MainWindow::toast);
+        connect(nature_, &NaturePane::notice, this, &MainWindow::toast);
+    }
 
     connect(library_, &LibraryPane::requestLoad, this, [this](const fsx::Snapshot &s) {
         if (s.isNature()) {
@@ -52,9 +66,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     });
 
     buildMenus();
+    if (isTouchUI()) buildTouchMenu();
 
     trWatch(this, [this] { setWindowTitle(TQ("フラクタル スタジオ")); });
     resize(1360, 900);
+}
+
+MainWindow::~MainWindow() {
+    // 先に両方を打ち切っておく（片方の終わりを待つ間、もう片方が走り続けないように）
+    fractal_->stop();
+    nature_->stop();
 }
 
 /// 窓の幅で、横に並べるか上下に積むかを決める。
@@ -62,7 +83,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 /// （そうしないと、隠れているタブの最小幅が窓を縮められなくする）
 void MainWindow::resizeEvent(QResizeEvent *e) {
     QMainWindow::resizeEvent(e);
-    bool compact = width() < 820;
+    // 電話は横向きにすると幅が 820 を超えるが、高さが無いので引き出しのままにする
+    bool compact = width() < 820 || (isTouchUI() && qMin(width(), height()) < 600);
     fractal_->setCompact(compact);
     nature_->setCompact(compact);
 }
@@ -114,6 +136,7 @@ void MainWindow::buildMenus() {
         a->setCheckable(true);
         group->addAction(a);
     }
+    touchActions_ = {save, lib, nullptr, reset, copy, nullptr, langJA_, langEN_, nullptr};
     (fsx::language() == fsx::Lang::EN ? langEN_ : langJA_)->setChecked(true);
     connect(langJA_, &QAction::triggered, this, [this] { setLanguage(fsx::Lang::JA); });
     connect(langEN_, &QAction::triggered, this, [this] { setLanguage(fsx::Lang::EN); });
@@ -129,6 +152,94 @@ void MainWindow::buildMenus() {
                                TQ("計算部分は macOS 版と同じ C のコードを使っています。") + "\n" +
                                "https://github.com/fukute/FractalStudio");
     });
+    touchActions_.push_back(about);
+}
+
+/// 縦に並んだ 3 つの点（文字の ⋮ は書体によって位置がずれるので、自分で描く）
+static QIcon dotsIcon(const QColor &c) {
+    QPixmap px(96, 96);
+    px.fill(Qt::transparent);
+    QPainter p(&px);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    p.setBrush(c);
+    for (int y : {22, 48, 74}) p.drawEllipse(QPointF(48, y), 8, 8);
+    return QIcon(px);
+}
+
+void MainWindow::buildTouchMenu() {
+    // Android では帯が OS 側のメニューに回され、開く手段が無くなる。
+    // 帯は消して、同じ項目をタブの並びの右端から出す
+    menuBar()->setNativeMenuBar(false);
+    menuBar()->hide();
+    statusBar()->hide();   // 状態は絵の上の情報（▼）に出る
+
+    auto *menu = new QMenu(this);
+    menu->setMinimumWidth(230);
+    for (QAction *a : touchActions_) {
+        if (!a) { menu->addSeparator(); continue; }
+        a->setShortcut(QKeySequence());
+        menu->addAction(a);
+    }
+    // QTabWidget は sizeHint で置き場所を決めるので、余白の無い入れ物に入れて大きさをそろえる
+    auto *corner = new QWidget(tabs_);
+    auto *cl = new QHBoxLayout(corner);
+    cl->setContentsMargins(0, 0, 0, 0);
+    auto *b = new QToolButton(corner);
+    b->setObjectName("touchMenu");
+    cl->addWidget(b);
+    b->setIcon(dotsIcon(palette().color(QPalette::WindowText)));
+    b->setIconSize(QSize(24, 24));
+    b->setFixedSize(48, 40);
+    b->setAutoRaise(true);
+    b->setStyleSheet("QToolButton { border: none; } QToolButton::menu-indicator { image: none; }");
+    b->setPopupMode(QToolButton::InstantPopup);
+    b->setMenu(menu);
+    tabs_->setCornerWidget(corner, Qt::TopRightCorner);
+    tabs_->setDocumentMode(true);
+}
+
+void MainWindow::toast(const QString &text) {
+    if (!toast_) {
+        toast_ = new QLabel(this);
+        toast_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        toast_->setAlignment(Qt::AlignCenter);
+        toast_->setWordWrap(true);
+        toast_->setStyleSheet("QLabel { background: rgba(0,0,0,200); color: white; border-radius: 14px; padding: 8px 14px; }");
+        toastTimer_ = new QTimer(this);
+        toastTimer_->setSingleShot(true);
+        connect(toastTimer_, &QTimer::timeout, toast_, &QLabel::hide);
+    }
+    toast_->setText(text);
+    int w = qMin(width() - 40, qMax(160, toast_->fontMetrics().horizontalAdvance(text) + 40));
+    toast_->resize(w, toast_->heightForWidth(w));
+    toast_->move((width() - w) / 2, height() - toast_->height() - 28);
+    toast_->show();
+    toast_->raise();
+    toastTimer_->start(2500);
+}
+
+/// Android の「戻る」。開いているものを閉じ、最初の画面で続けて 2 回押したら終わる
+void MainWindow::keyPressEvent(QKeyEvent *e) {
+    if (e->key() != Qt::Key_Back) {
+        QMainWindow::keyPressEvent(e);
+        return;
+    }
+    const int i = tabs_->currentIndex();
+    DrawerLayout *d = i == 0 ? fractal_->drawer() : i == 1 ? nature_->drawer() : nullptr;
+    if (d && d->isCompact() && d->isOpen()) {
+        d->setOpen(false);
+        e->accept();
+    } else if (i != 0) {
+        tabs_->setCurrentIndex(0);
+        e->accept();
+    } else if (!backTime_.isValid() || backTime_.elapsed() > 2500) {
+        backTime_.start();
+        toast(TQ("もう一度押すと終了します"));
+        e->accept();
+    } else {
+        e->ignore();   // Qt に任せる（窓が閉じて終わる）
+    }
 }
 
 void MainWindow::setLanguage(fsx::Lang l) {

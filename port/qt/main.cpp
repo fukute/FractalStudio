@@ -1,4 +1,4 @@
-// Windows / Linux 版の入口
+// Windows / Linux / Android 版の入口
 //
 // 計算部分（FractalStudio/Core の C）と、その上の共有レイヤ（shared/）は
 // macOS 版とまったく同じものを使う。この下の Qt のコードが画面だけを作る。
@@ -14,6 +14,7 @@
 #include "fsx_library.h"
 
 #include "MainWindow.h"
+#include "TouchUI.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
 #include "fsx_nature.h"
@@ -27,6 +28,8 @@ int main(int argc, char **argv) {
     Q_INIT_RESOURCE(resources);
 
     QApplication app(argc, argv);
+    // 指で使う画面では、部品を指で押しやすい大きさにする
+    if (isTouchUI()) QApplication::setStyle(new TouchStyle);
     QApplication::setOrganizationName("FractalStudio");
     QApplication::setApplicationName("FractalStudio");
     QApplication::setApplicationDisplayName("Fractal Studio");

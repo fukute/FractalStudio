@@ -76,6 +76,8 @@ set(UI_SOURCES
     ${QTDIR_SRC}/Controls.cpp
     ${QTDIR_SRC}/DrawerLayout.cpp
     ${QTDIR_SRC}/InfoOverlay.cpp
+    ${QTDIR_SRC}/BusyDialog.cpp
+    ${QTDIR_SRC}/TouchUI.cpp
     ${QTDIR_SRC}/Tr.cpp
     ${QTDIR_SRC}/MainWindow.h
     ${QTDIR_SRC}/FractalPane.h
@@ -87,6 +89,8 @@ set(UI_SOURCES
     ${QTDIR_SRC}/Controls.h
     ${QTDIR_SRC}/DrawerLayout.h
     ${QTDIR_SRC}/InfoOverlay.h
+    ${QTDIR_SRC}/BusyDialog.h
+    ${QTDIR_SRC}/TouchUI.h
     ${QTDIR_SRC}/Tr.h
     ${QTDIR_SRC}/resources.qrc
 )
@@ -155,6 +159,13 @@ if(FSX_BUILD_TESTS)
     # 画面の見た目を PNG に落とす（画面の無い環境でも動く）
     add_executable(fsx_shot ${CMAKE_CURRENT_SOURCE_DIR}/tests/shot.cpp)
     target_link_libraries(fsx_shot PRIVATE fsxqt)
+
+    # 指の操作（FSX_TOUCH=1 を付けて実行する）
+    find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Test)
+    if(TARGET Qt6::Test)
+        add_executable(fsx_touch ${CMAKE_CURRENT_SOURCE_DIR}/tests/touch.cpp)
+        target_link_libraries(fsx_touch PRIVATE fsxqt Qt6::Test)
+    endif()
 endif()
 
 # ---------------------------------------------------------------- 配布

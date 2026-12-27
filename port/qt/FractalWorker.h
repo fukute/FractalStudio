@@ -22,6 +22,8 @@ public:
         std::vector<uint32_t> lut;
         int width = 640;
         int height = 480;
+        /// 時間がかかりそうなときは、先に粗い絵を出してから仕上げる
+        bool draft = false;
         quint64 serial = 0;
         std::shared_ptr<fsx::CancelToken> token;
     };
@@ -37,9 +39,16 @@ signals:
 
 private:
     std::string mapKey(const Request &r) const;
+    /// 粗い絵を 1 枚出す
+    void runDraft(const Request &r);
 
     fsx::IterationMap map_;
     std::string mapKey_;
     std::unique_ptr<fsx::CompiledFormula> formula_;
     std::string formulaKey_;
+    double secPerSample_ = 0;        // 前回、1 点の計算にかかった時間
+    double secColorPerSample_ = 0;   // 前回、1 点の着色にかかった時間
+    double secDraft_ = 0;            // 前回、粗い絵にかかった時間
+    fsx::IterationMap draft_;        // 粗い絵の計算結果（色だけ変えるときに使い回す）
+    std::string draftKey_;
 };

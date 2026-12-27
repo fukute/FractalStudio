@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "fsx_json.h"
+#include "fsx_render.h"
 
 extern "C" {
 #include "fcore.h"
@@ -157,6 +158,7 @@ std::vector<uint32_t> renderNature(const NaturePreset &preset,
                                    int width, int height,
                                    const volatile int *cancel) {
     if (width <= 0 || height <= 0) return {};
+    clearVectorState();
 
     std::map<std::string, double> values = valuesIn;
 

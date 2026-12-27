@@ -11,12 +11,14 @@
 
 #include "DrawerLayout.h"
 #include "MainWindow.h"
+#include "TouchUI.h"
 #include "fsx_l10n.h"
 #include "fsx_nature.h"
 
 int main(int argc, char **argv) {
     Q_INIT_RESOURCE(resources);
     QApplication app(argc, argv);
+    if (isTouchUI()) QApplication::setStyle(new TouchStyle);   // FSX_TOUCH=1 で Android の見た目
     QApplication::setOrganizationName("FractalStudio");
     QApplication::setApplicationName("FractalStudioShot");
 

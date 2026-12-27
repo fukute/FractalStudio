@@ -4,9 +4,11 @@
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QStandardPaths>
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "TouchUI.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
 
@@ -37,8 +39,9 @@ LibraryPane::LibraryPane(QWidget *parent)
 
     list_ = new QListWidget(this);
     list_->setViewMode(QListView::IconMode);
-    list_->setIconSize(QSize(180, 120));
-    list_->setGridSize(QSize(196, 164));
+    // 電話の画面では 2 列に並ぶ大きさにする
+    list_->setIconSize(isTouchUI() ? QSize(156, 104) : QSize(180, 120));
+    list_->setGridSize(isTouchUI() ? QSize(174, 150) : QSize(196, 164));
     list_->setResizeMode(QListView::Adjust);
     list_->setMovement(QListView::Static);
     list_->setWordWrap(true);
@@ -55,6 +58,7 @@ LibraryPane::LibraryPane(QWidget *parent)
                                 it->snapshot.magnitude(), it->created.c_str());
         infoLabel_->setText(QString::fromUtf8(s.c_str()));
     });
+    enableFingerScroll(list_);
     v->addWidget(list_, 1);
 
     infoLabel_ = new QLabel(this);
@@ -114,7 +118,14 @@ LibraryPane::LibraryPane(QWidget *parent)
             QString path = QFileDialog::getSaveFileName(this, TQ("書き出す"), "FractalStudioLibrary.json",
                                                         "JSON (*.json)");
             if (path.isEmpty()) return;
-            store_.exportAll(path.toUtf8().constData());
+            // Android で選んだ場所（content://…）には C++ の標準の方法では書けないので、
+            // いったん手元に書いてから、Qt に写してもらう
+            const QString tmp = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/fsx_export.json";
+            const bool viaTemp = path.startsWith("content:");
+            const QString dst = viaTemp ? tmp : path;
+            bool ok = store_.exportAll(dst.toUtf8().constData());
+            if (ok && viaTemp) ok = copyFileBytes(tmp, path);
+            emit statusChanged(ok ? TQ("保存しました") : TQ("保存に失敗しました"));
         });
 
         auto *imp = new QPushButton(this);
@@ -122,7 +133,12 @@ LibraryPane::LibraryPane(QWidget *parent)
         connect(imp, &QPushButton::clicked, this, [this] {
             QString path = QFileDialog::getOpenFileName(this, TQ("取り込む"), QString(), "JSON (*.json)");
             if (path.isEmpty()) return;
-            int n = store_.importFile(path.toUtf8().constData());
+            QString src = path;
+            if (path.startsWith("content:")) {
+                src = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/fsx_import.json";
+                copyFileBytes(path, src);
+            }
+            int n = store_.importFile(src.toUtf8().constData());
             if (n < 0) {
                 QMessageBox::warning(this, TQ("取り込む"),
                                      QString::fromUtf8(store_.lastError().c_str()));

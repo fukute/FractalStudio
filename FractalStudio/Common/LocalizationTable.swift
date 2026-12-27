@@ -7,7 +7,7 @@ enum LocalizationTable {
 
     static let en: [String: String] = {
         var d = [String: String](minimumCapacity: 800)
-        for part in [a1, a2, a3, a4, a5, a6, a7] {
+        for part in [a1, a2, a3, a4, a5, a6, a7, a8] {
             for (k, v) in part { d[k] = v }
         }
         return d
@@ -884,6 +884,83 @@ enum LocalizationTable {
         ("軌道の曲がり具合の平均（Damien M. Jones）。", "The average curvature of the orbit (Damien M. Jones)."),
         ("軌道の総移動距離", "Total orbit path length"),
         ("逆順", "Reverse order"),
+    ]
+
+    // MARK: - 自然物の色の名前と共通のパラメータ
+
+    private static let a8: [(String, String)] = [
+        ("1/f ゆらぎ（1=オン 0=オフ）", "1/f fluctuation (1 = on, 0 = off)"),
+        ("ゆらぎの強さ", "Fluctuation strength"),
+        ("乱数シード", "Random seed"),
+        ("色の豊かさ（色数・色のむら）", "Colour richness (number of hues, unevenness)"),
+        ("色相シフト(°)", "Hue shift (°)"),
+        ("鮮やかさ（コントラストと彩度）", "Vividness (contrast and saturation)"),
+        ("太陽光", "Sunlight"),
+        ("岩肌", "Rock face"),
+        ("森林", "Forest"),
+        ("浅い水", "Shallow water"),
+        ("深い水", "Deep water"),
+        ("空(上)", "Sky (top)"),
+        ("空(下)", "Sky (bottom)"),
+        ("空(地平線)", "Sky (horizon)"),
+        ("草地", "Grassland"),
+        ("雪", "Snow"),
+        ("太陽/月", "Sun / moon"),
+        ("近景の山", "Near mountains"),
+        ("遠景の山", "Far mountains"),
+        ("低地", "Lowland"),
+        ("高地", "Highland"),
+        ("岩", "Rock"),
+        ("浅瀬", "Shallows"),
+        ("砂浜", "Beach"),
+        ("等高線", "Contours"),
+        ("地平線", "Horizon"),
+        ("地面", "Ground"),
+        ("補助色", "Secondary colour"),
+        ("雲の影", "Cloud shadow"),
+        ("雲の明部", "Cloud highlight"),
+        ("幹(明)", "Trunk (light)"),
+        ("幹(暗)", "Trunk (dark)"),
+        ("花・実", "Flowers / fruit"),
+        ("葉1", "Leaf 1"),
+        ("葉2", "Leaf 2"),
+        ("葉3", "Leaf 3"),
+        ("花", "Flower"),
+        ("茎", "Stem"),
+        ("アクセント", "Accent"),
+        ("明部", "Light part"),
+        ("暗部", "Dark part"),
+        ("中心(明)", "Centre (light)"),
+        ("中心(暗)", "Centre (dark)"),
+        ("背景(明)", "Background (light)"),
+        ("背景(暗)", "Background (dark)"),
+        ("花弁(先端)", "Petal (tip)"),
+        ("花弁(根元)", "Petal (base)"),
+        ("ハイライト", "Highlight"),
+        ("主色", "Main colour"),
+        ("背景1", "Background 1"),
+        ("背景2", "Background 2"),
+        ("結晶", "Crystal"),
+        ("背景(中心)", "Background (centre)"),
+        ("背景(外)", "Background (outer)"),
+        ("色1", "Colour 1"),
+        ("色2", "Colour 2"),
+        ("色3", "Colour 3"),
+        ("色4", "Colour 4"),
+        ("色5", "Colour 5"),
+        ("色6", "Colour 6"),
+        ("主色1", "Main colour 1"),
+        ("主色2", "Main colour 2"),
+        ("境界", "Border"),
+        ("補助色1", "Secondary colour 1"),
+        ("補助色2", "Secondary colour 2"),
+        ("背景", "Background"),
+        ("Hα（赤い水素）", "Hα (red hydrogen)"),
+        ("OIII（青緑の酸素）", "OIII (teal oxygen)"),
+        ("SII（金色の硫黄）", "SII (golden sulphur)"),
+        ("星の色", "Star colour"),
+        ("照らされた縁", "Lit edges"),
+        ("背景（宇宙）", "Background (space)"),
     ]
 
 }

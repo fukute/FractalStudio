@@ -3,6 +3,7 @@
 #include <QColorDialog>
 #include <QPainter>
 
+#include "TouchUI.h"
 #include "Tr.h"
 
 GradientBar::GradientBar(QWidget *parent) : QWidget(parent) {
@@ -34,7 +35,7 @@ void GradientBar::paintEvent(QPaintEvent *) {
 
 // --------------------------------------------------------------- ColorSwatch
 ColorSwatch::ColorSwatch(QWidget *parent) : QPushButton(parent) {
-    setFixedSize(30, 20);
+    setFixedSize(isTouchUI() ? QSize(46, 34) : QSize(30, 20));
     setCursor(Qt::PointingHandCursor);
     restyle();
     connect(this, &QPushButton::clicked, this, &ColorSwatch::choose);
@@ -53,8 +54,16 @@ void ColorSwatch::restyle() {
 }
 
 void ColorSwatch::choose() {
-    QColor c = QColorDialog::getColor(toQColor(rgb_), this, TQ("色を選ぶ"));
-    if (!c.isValid()) return;
+    // 親を自分にすると、色見本の見た目の指定（背景色）が窓のボタンにまで及んでしまう
+    QColor c;
+    if (isTouchUI()) {
+        SmallColorDialog d(toQColor(rgb_), window());
+        if (d.exec() != QDialog::Accepted) return;
+        c = d.color();
+    } else {
+        c = QColorDialog::getColor(toQColor(rgb_), window(), TQ("色を選ぶ"));
+        if (!c.isValid()) return;
+    }
     rgb_ = fromQColor(c);
     restyle();
     emit colorChanged(rgb_);

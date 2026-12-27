@@ -12,7 +12,34 @@ extern "C" {
 #include "fcore.h"
 }
 
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
+#define FSX_X86 1
+#endif
+
 namespace fsx {
+
+#if defined(FSX_X86) && defined(_MSC_VER)
+void clearVectorState() {
+    static const bool avx = [] {
+        int r[4];
+        __cpuid(r, 1);
+        return (r[2] & (1 << 28)) && (r[2] & (1 << 27));   // AVX があり、OS も対応している
+    }();
+    if (avx) _mm256_zeroupper();
+}
+#elif defined(FSX_X86)
+__attribute__((target("avx"))) static void zeroUpper() { _mm256_zeroupper(); }
+void clearVectorState() {
+    static const bool avx = __builtin_cpu_supports("avx");
+    if (avx) zeroUpper();
+}
+#else
+void clearVectorState() {}
+#endif
 
 // ------------------------------------------------------------ 並列処理
 int hardwareThreads() {
@@ -115,6 +142,7 @@ CompiledFormula::~CompiledFormula() {
 bool compute(const CompiledFormula &f, const Settings2D &s, const Region2D &region, double baseScale,
              int w, int h, CancelToken *token, const ColorSettings *colors, IterationMap &out) {
     if (w <= 0 || h <= 0) return false;
+    clearVectorState();
 
     fc_params p;
     std::memset(&p, 0, sizeof p);
@@ -613,6 +641,7 @@ void finish(std::vector<uint32_t> &px, int width, int height, const ColorSetting
 std::vector<uint32_t> colorize(const IterationMap &map, const ColorSettings &c,
                                const std::vector<uint32_t> &packedLut, double phase,
                                int &outW, int &outH) {
+    clearVectorState();
     outW = outH = 0;
     if (!map.valid()) return {};
     std::vector<uint32_t> px = colorizePacked(map, c, packedLut, phase);

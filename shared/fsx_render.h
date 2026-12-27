@@ -12,6 +12,12 @@ namespace fsx {
 
 /// 行や画素を並列に処理する（macOS 版の DispatchQueue.concurrentPerform に相当）
 void parallelFor(int n, const std::function<void(int)> &body);
+
+/// 計算を始める前に呼ぶ（x86 の CPU だけで意味がある。ほかでは何もしない）。
+/// Qt の中の AVX の命令がレジスタの上半分を使ったまま戻ってくることがあり、その状態で
+/// ふつうの（SSE の）計算をすると CPU の都合で 2〜10 倍遅くなる。新しく作るスレッドにも
+/// 引き継がれるので、計算の入口で片付けておく
+void clearVectorState();
 int  hardwareThreads();
 
 /// 反復回数マップ（着色前）。値 < 0 は集合の内部。aux は収束判定時の偏角 (0..1)
