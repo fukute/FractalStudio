@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 993 項目（macOS 版から 885、移植版で足したもの 108）
+// 994 項目（macOS 版から 885、移植版で足したもの 109）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -84,6 +84,7 @@ const Entry kEntries[] = {
     {"おすすめのスタイルを適用", "Apply suggested style"},
     {"おまかせ", "Automatic"},
     {"お気に入りの保存と呼び出し（⌘L）", "Save and recall favourites (⌘L)"},
+    {"この Windows には動画の部品（Media Foundation）がありません。名前の終わりを .mov にすると書き出せます", "This Windows has no Media Foundation. Give the file a name ending in .mov to export anyway"},
     {"このアプリについて", "About"},
     {"この大きさ・画質に対応した変換器がありません", "No encoder supports this size and quality"},
     {"この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）", "The GPU could not be used here, so this was computed on the CPU (the GPU applies only to perturbation, z^p + c formulas, and colouring without orbit statistics)"},
@@ -1005,7 +1006,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 993;
+const int kCount = 994;
 
 }  // namespace l10n_table
 }  // namespace fsx

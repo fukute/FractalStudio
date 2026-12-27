@@ -135,6 +135,12 @@ target_link_libraries(fsxqt PUBLIC fsx Qt${QT_VERSION_MAJOR}::Widgets)
 # 動画の書き出しに使う、OS に付いている部品
 if(WIN32)
     target_link_libraries(fsxqt PUBLIC mfplat mfreadwrite mfuuid ole32)
+    if(MSVC)
+        # Windows の「N」版には無い部品なので、動画を書き出すときに初めて読み込む
+        # （ふつうにつなぐと、無いパソコンではアプリが起動しなくなる）
+        target_link_libraries(fsxqt PUBLIC delayimp)
+        target_link_options(fsxqt INTERFACE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+    endif()
 elseif(ANDROID)
     target_link_libraries(fsxqt PUBLIC mediandk)
 endif()

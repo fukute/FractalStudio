@@ -173,7 +173,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb libgl-dev libegl-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
-            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 fonts-noto-cjk
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-util1 \
+            fonts-noto-cjk patchelf
           pipx install "$AQT"
           aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O "$RUNNER_TEMP/Qt"
 
@@ -184,8 +185,22 @@ jobs:
           cmake --build build --parallel
           cmake --install build --prefix dist/FractalStudio
 
+      - name: 入っていないことの多い部品も一緒に入れる
+        run: |
+          # Qt の画面の部品（xcb）が使うもの。Ubuntu などでは初めから入っていないことがあり、
+          # 1 つでも欠けると、何も出ずに終わってしまう
+          for n in libxcb-cursor.so.0 libxcb-icccm.so.4 libxcb-image.so.0 libxcb-keysyms.so.1 libxcb-render-util.so.0 libxcb-util.so.1; do
+            cp -L "/usr/lib/x86_64-linux-gnu/$n" dist/FractalStudio/lib/
+            patchelf --set-rpath '$ORIGIN' "dist/FractalStudio/lib/$n"
+          done
+          for p in libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-util1; do
+            cp "/usr/share/doc/$p/copyright" "dist/FractalStudio/licenses/$p.txt"
+          done
+
       - name: 起動するか確かめる
         run: |
+          ldd dist/FractalStudio/plugins/platforms/libqxcb.so | grep "FractalStudio/lib/libxcb-cursor"
+          ! ldd dist/FractalStudio/plugins/platforms/libqxcb.so | grep "not found"
           ldd dist/FractalStudio/bin/FractalStudio | grep -E "Qt6|not found"
           ! ldd dist/FractalStudio/bin/FractalStudio | grep "not found"
           code=0; xvfb-run -a timeout 10 dist/FractalStudio/bin/FractalStudio || code=$?

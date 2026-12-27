@@ -38,6 +38,11 @@ class MediaFoundationWriter : public VideoWriter {
 public:
     bool start(const Options &o) {
         o_ = o;
+        // 「N」版の Windows などには入っていない。あるかどうかを先に確かめる
+        if (!LoadLibraryW(L"mfplat.dll") || !LoadLibraryW(L"mfreadwrite.dll")) {
+            error_ = "この Windows には動画の部品（Media Foundation）がありません。名前の終わりを .mov にすると書き出せます";
+            return false;
+        }
         com_ = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
         if (!ok(MFStartup(MF_VERSION, MFSTARTUP_LITE), "MFStartup")) return false;
         mf_ = true;

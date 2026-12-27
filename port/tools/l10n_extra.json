@@ -112,6 +112,7 @@
   "ffmpeg を始められません": "ffmpeg could not be started",
   "ffmpeg が途中で止まりました": "ffmpeg stopped unexpectedly",
   "JPEG にできません": "JPEG encoding failed",
+  "この Windows には動画の部品（Media Foundation）がありません。名前の終わりを .mov にすると書き出せます": "This Windows has no Media Foundation. Give the file a name ending in .mov to export anyway",
   "MP4 にするには ffmpeg が要ります。無いときは、名前の終わりを .mov にしてください": "MP4 needs ffmpeg. Without it, give the file a name ending in .mov",
   "この大きさ・画質に対応した変換器がありません": "No encoder supports this size and quality",
   "変換器が応答しません": "The encoder is not responding",

@@ -103,13 +103,15 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
+      <!-- Windows の「N」版には無い部品。動画を書き出すときに初めて読み込む -->
+      <DelayLoadDLLs>mfplat.dll;mfreadwrite.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
       <AdditionalLibraryDirectories>$(QtLib);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>
         Qt$(QtMajor)Core$(QtLibSuffix).lib;
         Qt$(QtMajor)Gui$(QtLibSuffix).lib;
         Qt$(QtMajor)Widgets$(QtLibSuffix).lib;
         Qt$(QtMajor)EntryPoint$(QtLibSuffix).lib;
-        Shell32.lib;User32.lib;Gdi32.lib;Ole32.lib;Mfplat.lib;Mfreadwrite.lib;Mfuuid.lib;%(AdditionalDependencies)
+        Shell32.lib;User32.lib;Gdi32.lib;Ole32.lib;Mfplat.lib;Mfreadwrite.lib;Mfuuid.lib;delayimp.lib;%(AdditionalDependencies)
       </AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>

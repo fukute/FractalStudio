@@ -399,6 +399,16 @@ int main(int argc, char **argv) {
         s.keyframes2D.clear();
         pane->applySnapshot(s);
         QTest::qWait(500);
+
+        // 自動生成：式・配色・拡大先が決まり、全体の表示から始まる
+        check(press("自動生成"), "「自動生成」を押せる");
+        const fsx::Snapshot g = pane->snapshot();
+        std::printf("      %s  キーフレーム %d 個  ×%.3g  長さ %.1f 秒\n", g.settings.formula.c_str(), int(g.keyframes2D.size()),
+                    g.keyframes2D.empty() ? 0 : g.baseRegion.scale / g.keyframes2D.back().scale, g.anim.duration);
+        check(g.keyframes2D.size() >= 2 && g.region.scale == g.baseRegion.scale && g.baseRegion.scale / g.keyframes2D.back().scale > 50,
+              "自動生成で、全体から始まる拡大の経路ができる");     // 次の核が見つからず、浅い所で止まることもある（macOS 版と同じ）
+        pane->applySnapshot(s);
+        QTest::qWait(500);
     }
 
     // ---- 途中で消しても落ちないか：計算の途中で表示方式を次々に変える
