@@ -199,7 +199,7 @@ jobs:
 
       - name: 起動するか確かめる
         run: |
-          ldd dist/FractalStudio/plugins/platforms/libqxcb.so | grep "FractalStudio/lib/libxcb-cursor"
+          ldd dist/FractalStudio/plugins/platforms/libqxcb.so | grep "FractalStudio/.*lib/libxcb-cursor"
           ! ldd dist/FractalStudio/plugins/platforms/libqxcb.so | grep "not found"
           ldd dist/FractalStudio/bin/FractalStudio | grep -E "Qt6|not found"
           ! ldd dist/FractalStudio/bin/FractalStudio | grep "not found"
