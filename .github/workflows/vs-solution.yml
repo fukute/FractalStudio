@@ -46,6 +46,7 @@ jobs:
           Write-Output $out
           if ($LASTEXITCODE -eq 0 -or $out -notmatch 'FSX0001' -or $out -match 'MSB8066') { Write-Output "::error::Qt が無いときの案内が出ない"; exit 1 }
           foreach ($c in 'Debug', 'Release') {
+            if ($c -eq 'Release') { $env:QTDIR += '\bin' }   # 末尾に \bin まで書いてあっても通ること
             $t = & $msbuild port\vs\FractalStudio.vcxproj -getProperty:PlatformToolset -p:Configuration=$c -p:Platform=x64
             Write-Output "${c}: ツールセット $t"
             if ("$t".Trim() -ne '${{ matrix.toolset }}') { Write-Output "::error::ツールセットが ${{ matrix.toolset }} ではない"; exit 1 }
