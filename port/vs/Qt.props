@@ -3,14 +3,15 @@
   Qt の場所をここ 1 か所で決める。
 
   いちばん簡単なのは、Windows の環境変数 QTDIR に Qt を入れた場所を設定すること。
-      例）QTDIR = C:\Qt\6.8.1\msvc2022_64
+      例）QTDIR = C:\Qt\6.12.1\msvc2022_64
   環境変数が無い場合は、下の既定値が使われる。入れた場所に合わせて書き換えること。
 
   Qt VS Tools（拡張機能）は必要ない。moc と rcc はこのプロジェクトが直接呼ぶ。
 -->
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup Label="UserMacros">
-    <QTDIR Condition="'$(QTDIR)' == ''">C:\Qt\6.8.1\msvc2022_64</QTDIR>
+    <QTDIR Condition="'$(QTDIR)' == '' and Exists('C:\Qt\6.8.1\msvc2022_64')">C:\Qt\6.8.1\msvc2022_64</QTDIR>
+    <QTDIR Condition="'$(QTDIR)' == ''">C:\Qt\6.12.1\msvc2022_64</QTDIR>
     <QtBin>$(QTDIR)\bin</QtBin>
     <QtInclude>$(QTDIR)\include</QtInclude>
     <QtLib>$(QTDIR)\lib</QtLib>

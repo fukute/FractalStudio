@@ -41,6 +41,10 @@ jobs:
           $env:QTDIR = "$env:RUNNER_TEMP\Qt\$env:QT_VERSION\msvc2022_64"
           $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
           Write-Output $msbuild
+          # Qt が無いときは、分かる言葉のエラーで止まること
+          $out = & $msbuild port\vs\FractalStudio.sln -v:m -p:Configuration=Debug -p:Platform=x64 -p:QTDIR=C:\no-such-qt | Out-String
+          Write-Output $out
+          if ($LASTEXITCODE -eq 0 -or $out -notmatch 'FSX0001' -or $out -match 'MSB8066') { Write-Output "::error::Qt が無いときの案内が出ない"; exit 1 }
           foreach ($c in 'Debug', 'Release') {
             $t = & $msbuild port\vs\FractalStudio.vcxproj -getProperty:PlatformToolset -p:Configuration=$c -p:Platform=x64
             Write-Output "${c}: ツールセット $t"

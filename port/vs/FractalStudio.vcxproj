@@ -347,6 +347,11 @@
 
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 
+  <!-- ============ Qt が見つからないときは、moc で止まる前に理由を日本語で出す -->
+  <Target Name="CheckQt" BeforeTargets="PrepareForBuild" Condition="!Exists('$(QtBin)\moc.exe')">
+    <Error Code="FSX0001" Text="Qt が見つかりません：$(QtBin)\moc.exe がありません。Qt 6 の「MSVC 2022 64-bit」を入れ、環境変数 QTDIR にその場所（例 C:\Qt\6.12.1\msvc2022_64）を設定して、Visual Studio を開き直してください。詳しくは port\README.md の「Windows でのビルド」にあります。" />
+  </Target>
+
   <!-- ======================================== C コアだけに効く設定（上書き） -->
   <Target Name="FcCoreOptions" BeforeTargets="ClCompile">
     <ItemGroup>

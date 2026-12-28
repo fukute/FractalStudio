@@ -53,7 +53,7 @@ port/tests/           計算の一致を確かめるプログラム
 
 - **Visual Studio 2022 か 2026**（ワークロード「C++ によるデスクトップ開発」）
 - **Qt 6**（[Qt Online Installer](https://www.qt.io/download-qt-installer)）
-  - 選ぶもの: `Qt 6.8.x` → `MSVC 2022 64-bit`
+  - 選ぶもの: `Qt 6.12.x` → `MSVC 2022 64-bit`（6.8 以上。Visual Studio 2026 でも「MSVC 2022」を選びます）
   - 個人利用・オープンソースなら **LGPLv3** で無償です
 
 ### 2. Qt の場所を教える
@@ -61,10 +61,11 @@ port/tests/           計算の一致を確かめるプログラム
 環境変数 `QTDIR` に Qt を入れた場所を設定します。
 
 ```
-QTDIR = C:\Qt\6.8.1\msvc2022_64
+QTDIR = C:\Qt\6.12.1\msvc2022_64
 ```
 
-設定しない場合は `port\vs\Qt.props` の既定値を書き換えてください。
+設定したら Visual Studio を開き直してください。
+設定しない場合は `port\vs\Qt.props` の既定値（`C:\Qt\6.12.1\msvc2022_64`）が使われます。
 
 ### 3. 開いてビルド
 
