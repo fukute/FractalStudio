@@ -8,7 +8,7 @@ macOS 版と**同じ計算核**を使い、画面だけを Qt で作り直した
 |---|---|
 | 画面 | Qt 6 Widgets（Qt 5.15 でもビルドできます） |
 | 言語 | C++17 ／ 計算核は C を C++ としてビルド |
-| ビルド | Visual Studio 2022 のソリューション、CMake、Android Studio のプロジェクト |
+| ビルド | Visual Studio 2022 / 2026 のソリューション、CMake、Android Studio のプロジェクト |
 | 対応 | Windows 10/11 (x64)、Linux (X11 / Wayland)、Android 9 以上 (arm64。Qt 6.8 以上が必要) |
 
 ---
@@ -51,7 +51,7 @@ port/tests/           計算の一致を確かめるプログラム
 
 ### 1. 必要なものを入れる
 
-- **Visual Studio 2022**（ワークロード「C++ によるデスクトップ開発」）
+- **Visual Studio 2022 か 2026**（ワークロード「C++ によるデスクトップ開発」）
 - **Qt 6**（[Qt Online Installer](https://www.qt.io/download-qt-installer)）
   - 選ぶもの: `Qt 6.8.x` → `MSVC 2022 64-bit`
   - 個人利用・オープンソースなら **LGPLv3** で無償です

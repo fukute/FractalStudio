@@ -350,7 +350,7 @@ FractalStudio/
 shared/     画面に依存しない共通部分（C++）。macOS 版の Swift を写したもの。移植版が使う
 port/
   qt/       Windows / Linux / Android 版の画面（Qt 6 Widgets）
-  vs/       Visual Studio 2022 のソリューション
+  vs/       Visual Studio 2022 / 2026 のソリューション
   android-studio/  Android Studio で開くプロジェクト
   tools/    対訳表を macOS 版から生成するスクリプト
   tests/    C ビルドと C++ ビルドで計算が一致するかを確かめるプログラム

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Fractal Studio ― Windows 版（Visual Studio 2022 / MSVC v143 / Qt 6）
+  Fractal Studio ― Windows 版（Visual Studio 2022 か 2026 / Qt 6）
 
   必要なもの
-    ・Visual Studio 2022（「C++ によるデスクトップ開発」）
+    ・Visual Studio 2022 か 2026（「C++ によるデスクトップ開発」）
     ・Qt 6（MSVC 2022 64-bit）。場所は Qt.props か環境変数 QTDIR で指定する
 
   Qt VS Tools は不要。moc と rcc はこのプロジェクトが直接呼び出す。
@@ -36,16 +36,20 @@
 
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
 
+  <!--
+    PlatformToolset は決め打ちせず、開いた Visual Studio に付いているものを使う
+    （2022 なら v143、2026 なら v145）
+  -->
   <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
