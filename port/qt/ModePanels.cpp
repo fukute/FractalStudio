@@ -223,6 +223,7 @@ MoviePanel::MoviePanel(State st, QWidget *parent) : QGroupBox(parent), st_(std::
         showBtn_->setEnabled(i >= 0);
         removeBtn_->setEnabled(i >= 0);
     });
+    if (!isTouchUI()) f.check("範囲選択するたびにキーフレームを追加", st_.autoKey);
     f.slider("クイックズーム倍率 10^n", 1.0, 13.0, &a->quickZoomExponent, 1);
     f.buttons({{"今の表示で終わる経路にする", [this] { emit pathToCurrent(); }},
                {"現在の中心へさらに深く", [this] { emit quickZoom(); }}});

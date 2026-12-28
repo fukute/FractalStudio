@@ -5,11 +5,16 @@
 // 実際の座標計算は多倍長で持っている側（FractalPane）が行う。新しい絵が届くまでは、
 // 動かした位置のまま見せておく。
 //
-//   マウス   ドラッグで移動、ホイールで拡大縮小、ダブルクリックで 2 倍（macOS 版と同じ）
+//   マウス   macOS 版と同じ（⌘ は Ctrl）。
+//            平面・ブッダブロ  ドラッグで囲んで拡大、右ドラッグ・Ctrl + ドラッグで移動、
+//                              右クリック・Shift + クリックで縮小
+//            高低差            ドラッグで囲んで拡大、Shift + ドラッグで回転、右ドラッグで移動、右クリックで縮小
+//            立体              ドラッグで回転、Shift + ドラッグで囲んで近づく、右ドラッグで移動、右クリックで離れる
+//            共通              ホイールで拡大縮小、ダブルクリックで 2 倍（立体を除く）、esc で取り消し
 //   指       1 本・2 本でなぞって移動、つまんで拡大縮小（指の間の点を中心に）、
 //            ダブルタップで 2 倍、2 本指タップで 1/2、長押しで点を拾う
 //
-// 高低差・立体では、1 本指（マウスは左ドラッグ）が「向きを変える」になる。
+// 高低差・立体では、1 本指が「向きを変える」になる。
 //   高低差   2 本指・右ドラッグ・ホイールは平面と同じく絵を動かして見せ、離したときに計算する
 //   立体     2 本指でも絵は動かさず、その都度「何割動いた・何倍になった」を伝えて描き直してもらう
 #pragma once
@@ -29,7 +34,7 @@ public:
     const QImage &image() const { return img_; }
 
     /// 手元だけで拡大する（自然物の下見用）。計算はやり直さず、絵を拡大して細かい所を見る
-    void setLocalZoom(bool on) { local_ = on; }
+    void setLocalZoom(bool on);
     void resetLocalZoom();
 
     /// 操作のしかた
@@ -42,6 +47,10 @@ signals:
     /// 位置は絵の幅・高さに対する割合（0〜1、左上が原点）。
     /// onImage は、いま出ている絵の中での from の位置（前の操作の絵がまだ届いていないと from と違う）
     void moved(QPointF from, QPointF to, double factor, QPointF onImage);
+    /// 範囲を囲んだ。from を画面の中央（to）へ、factor 倍に。値の意味は moved と同じ
+    void areaSelected(QPointF from, QPointF to, double factor, QPointF onImage);
+    /// esc でドラッグを取り消した
+    void dragCancelled();
     /// 向きを変える（動いた点の数）
     void orbit(double dx, double dy);
     /// 立体：つかんだ点（離すまで基準にする）
@@ -64,6 +73,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *e) override;
     void mouseDoubleClickEvent(QMouseEvent *e) override;
     void wheelEvent(QWheelEvent *e) override;
+    void keyPressEvent(QKeyEvent *e) override;
     void resizeEvent(QResizeEvent *e) override;
 
 private:
@@ -71,8 +81,12 @@ private:
     QPointF toUV(const QPointF &p) const;
     static QTransform scaling(double k, const QPointF &about);
 
-    /// 動かした分を確定して、外に伝える。grip は手元の点（この点を基準にする）
-    void commit(const QPointF &grip);
+    /// 動かした分を確定して、外に伝える。grip は手元の点（この点を基準にする）。area なら囲んで拡大した
+    void commit(const QPointF &grip, bool area = false);
+    /// 囲んだ範囲。表示の縦横比を保つ
+    QRectF selection() const;
+    void zoomToSelection();
+    void updateCursor();
     void zoomAt(const QPointF &p, double factor);
     void clampLocal();
 
@@ -88,11 +102,12 @@ private:
     Kind kind_ = Kind::Plane;
 
     // マウス
-    bool dragging_ = false;
+    enum class Drag { None, Select, Pan, Orbit };
+    Drag drag_ = Drag::None;
+    Qt::MouseButton button_ = Qt::NoButton;   // ドラッグを始めたボタン
     bool moved_ = false;
     QPointF pressPos_;
     QPointF lastPos_;
-    bool panDrag_ = false;  // 右ドラッグ・Shift を押しながらのドラッグ
     int wheelAcc_ = 0;
 
     // 指

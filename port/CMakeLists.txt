@@ -220,6 +220,9 @@ if(FSX_BUILD_TESTS)
     if(TARGET Qt6::Test)
         add_executable(fsx_touch ${CMAKE_CURRENT_SOURCE_DIR}/tests/touch.cpp)
         target_link_libraries(fsx_touch PRIVATE fsxqt Qt6::Test)
+        # マウスの操作
+        add_executable(fsx_mouse ${CMAKE_CURRENT_SOURCE_DIR}/tests/mouse.cpp)
+        target_link_libraries(fsx_mouse PRIVATE fsxqt Qt6::Test)
     endif()
 endif()
 

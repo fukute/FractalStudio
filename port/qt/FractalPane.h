@@ -56,6 +56,7 @@ private slots:
     void onProduced(const RenderResult &r);
     void onFailed(quint64 serial, QString message);
     void onMoved(QPointF from, QPointF to, double factor, QPointF onImage);
+    void onAreaSelected(QPointF from, QPointF to, double factor, QPointF onImage);
     void onPicked(double u, double v, Qt::KeyboardModifiers mods);
 
 private:
@@ -191,6 +192,7 @@ private:
     fsx::AutoZoomSettings autoZoom_;
     std::vector<fsx::Region2D> keys2D_, history2D_;
     std::vector<fsx::Camera3D> keys3D_, history3D_;
+    bool autoKey_ = false;       // 範囲を囲むたびにキーフレームを追加する
 
     // いま出ている絵の奥行き（どの点を触ったかを調べる）
     std::shared_ptr<const fsx::ReliefData> reliefData_;

@@ -68,6 +68,8 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
     connect(debounce_, &QTimer::timeout, this, [this] { pushToWorker(); });
 
     connect(view_, &ImageView::moved, this, &FractalPane::onMoved);
+    connect(view_, &ImageView::areaSelected, this, &FractalPane::onAreaSelected);
+    connect(view_, &ImageView::dragCancelled, this, [this] { setStatus(TQ("選択を取り消しました（esc）")); });
     connect(view_, &ImageView::picked, this, &FractalPane::onPicked);
     connect(view_, &ImageView::orbit, this, &FractalPane::onOrbit);
     connect(view_, &ImageView::grabbed, this, &FractalPane::onGrab);
@@ -156,6 +158,7 @@ QWidget *FractalPane::buildPanel() {
     ms.zoom = &autoZoom_;
     ms.keys2D = &keys2D_;
     ms.keys3D = &keys3D_;
+    ms.autoKey = &autoKey_;
     ms.mode = [this] { return mode_; };
     ms.baseScale = [this] { return baseRegion_.scale; };
     ms.pathDiffers = [this] {
@@ -1078,6 +1081,34 @@ void FractalPane::onMoved(QPointF from, QPointF to, double factor, QPointF onIma
     wanted_ = serial_ + 1;   // 動かす前に頼んだ絵が後から届いても、もう使わない
     updateRegionLabels();
     scheduleRender();
+}
+
+/// 範囲を囲んで拡大した（macOS 版と同じ）
+void FractalPane::onAreaSelected(QPointF from, QPointF to, double factor, QPointF onImage) {
+    if (!(factor > 0)) return;
+    const bool space = mode_ == fsx::Mode::Space;
+    auto addKey = [&] {
+        if (space) keys3D_.push_back(camera_);
+        else keys2D_.push_back(region_);
+    };
+    // 最初の 1 回は、拡大する前の表示も入れておく（そこから始まる動画になる）
+    if (autoKey_ && (space ? keys3D_.empty() : keys2D_.empty())) addKey();
+    if (space) {
+        pushHistory();
+        fsx::Vec3 hit;
+        if (depth_ && fsx::pickSpace(depth_->depth, depth_->width, depth_->height, depth_->camera, from.x(), from.y(), hit))
+            camera_.retarget(hit);
+        camera_.distance = std::max(1e-6, camera_.distance / factor);
+        spacePanel_->sync();
+        updateRegionLabels();
+        scheduleRender();
+    } else {
+        onMoved(from, to, factor, onImage);
+    }
+    if (autoKey_) {
+        addKey();
+        moviePanel_->refreshKeys();
+    }
 }
 
 /// 高低差で絵を動かしたあとの表示範囲。

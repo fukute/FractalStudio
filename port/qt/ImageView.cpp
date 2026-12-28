@@ -1,5 +1,6 @@
 #include "ImageView.h"
 
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
@@ -11,7 +12,7 @@
 
 ImageView::ImageView(QWidget *parent) : QWidget(parent) {
     setMinimumSize(240, 180);
-    setCursor(Qt::OpenHandCursor);
+    updateCursor();
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_OpaquePaintEvent, true);
     // 指の動きを自分で受け取る（受け取らないと、マウスに直されて 1 本分しか届かない）
@@ -38,8 +39,15 @@ void ImageView::setImage(const QImage &img) {
 void ImageView::setKind(Kind k) {
     if (kind_ == k) return;
     kind_ = k;
+    drag_ = Drag::None;
     live_ = held_ = QTransform();
+    updateCursor();
     update();
+}
+
+void ImageView::setLocalZoom(bool on) {
+    local_ = on;
+    updateCursor();
 }
 
 void ImageView::resetLocalZoom() {
@@ -70,6 +78,24 @@ void ImageView::paintEvent(QPaintEvent *) {
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
     p.setTransform(localView_ * held_ * live_, true);
     p.drawImage(drawRect(), img_);
+
+    if (drag_ != Drag::Select || !moved_) return;
+    // 囲んでいる範囲：点線の枠と、中心の十字
+    p.resetTransform();
+    const QRectF r = selection();
+    const QPointF c = r.center();
+    p.fillRect(r, QColor(255, 255, 255, 31));
+    p.setBrush(Qt::NoBrush);
+    // 明るい絵の上でも見えるように、下に暗い線を敷く
+    p.setPen(QPen(QColor(0, 0, 0, 150), 1.5));
+    p.drawRect(r);
+    QPen dash(Qt::white, 1.5);
+    dash.setDashPattern({4, 2.7});
+    p.setPen(dash);
+    p.drawRect(r);
+    p.setPen(QPen(Qt::white, 1));
+    p.drawLine(c - QPointF(6, 0), c + QPointF(6, 0));
+    p.drawLine(c - QPointF(0, 6), c + QPointF(0, 6));
 }
 
 void ImageView::resizeEvent(QResizeEvent *e) {
@@ -83,7 +109,7 @@ QTransform ImageView::scaling(double k, const QPointF &c) {
     return QTransform(k, 0, 0, k, c.x() * (1 - k), c.y() * (1 - k));
 }
 
-void ImageView::commit(const QPointF &grip) {
+void ImageView::commit(const QPointF &grip, bool area) {
     if (live_.isIdentity() || img_.isNull()) { live_ = QTransform(); return; }
     const double factor = live_.m11();
     const QPointF from = toUV(live_.inverted().map(grip)), to = toUV(grip);
@@ -98,7 +124,8 @@ void ImageView::commit(const QPointF &grip) {
     held_ = held_ * live_;
     live_ = QTransform();
     update();
-    emit moved(from, to, factor, onImage);
+    if (area) emit areaSelected(from, to, factor, onImage);
+    else emit moved(from, to, factor, onImage);
 }
 
 void ImageView::zoomAt(const QPointF &p, double factor) {
@@ -124,14 +151,51 @@ void ImageView::clampLocal() {
 }
 
 // ------------------------------------------------------------------ マウス
+void ImageView::updateCursor() {
+    const bool select = !local_ && kind_ != Kind::Space;
+    setCursor(select ? Qt::CrossCursor : Qt::OpenHandCursor);
+}
+
+/// 囲んだ範囲。短いほうの辺を伸ばして、表示と同じ縦横比にする
+QRectF ImageView::selection() const {
+    const double aspect = double(height()) / std::max(1, width());
+    double w = std::fabs(lastPos_.x() - pressPos_.x()), h = std::fabs(lastPos_.y() - pressPos_.y());
+    if (h < w * aspect) h = w * aspect; else w = h / aspect;
+    return QRectF(lastPos_.x() >= pressPos_.x() ? pressPos_.x() : pressPos_.x() - w,
+                  lastPos_.y() >= pressPos_.y() ? pressPos_.y() : pressPos_.y() - h, w, h);
+}
+
+void ImageView::zoomToSelection() {
+    const QRectF r = selection();
+    const double part = r.width() / std::max(1, width());
+    if (img_.isNull() || part < 0.0005) { update(); return; }
+    if (kind_ == Kind::Space) {
+        // 絵は動かさず、カメラを近づけて描き直してもらう
+        const QPointF c = toUV(r.center());
+        update();
+        emit areaSelected(c, QPointF(0.5, 0.5), 1 / part, c);
+        return;
+    }
+    // 高低差は奥行きがあるので、囲んだ範囲より少し広めに（macOS 版と同じ 1.5 倍）
+    const double k = std::max(1.0, 1 / (kind_ == Kind::Relief ? part * 1.5 : part));
+    const QPointF mid(width() / 2.0, height() / 2.0);
+    live_ = QTransform::fromTranslate(mid.x() - r.center().x(), mid.y() - r.center().y()) * scaling(k, mid);
+    commit(mid, true);
+}
+
 void ImageView::mousePressEvent(QMouseEvent *e) {
-    const bool threeD = kind_ != Kind::Plane;
-    if (e->button() != Qt::LeftButton && !(threeD && e->button() == Qt::RightButton)) return;
-    dragging_ = true;
+    if (drag_ != Drag::None) return;
+    const bool left = e->button() == Qt::LeftButton;
+    if (!left && (local_ || e->button() != Qt::RightButton)) return;
+    const bool shift = e->modifiers() & Qt::ShiftModifier, ctrl = e->modifiers() & Qt::ControlModifier;
+    if (local_ || !left) drag_ = Drag::Pan;
+    else if (kind_ == Kind::Plane) drag_ = ctrl ? Drag::Pan : Drag::Select;
+    else drag_ = ((kind_ == Kind::Relief) != shift) ? Drag::Select : Drag::Orbit;
+    button_ = e->button();
     moved_ = false;
     pressPos_ = lastPos_ = e->pos();
-    panDrag_ = threeD && (e->button() == Qt::RightButton || (e->modifiers() & Qt::ShiftModifier));
-    setCursor(Qt::ClosedHandCursor);
+    if (drag_ == Drag::Select) setCursor(Qt::CrossCursor);
+    else setCursor(Qt::ClosedHandCursor);
 }
 
 /// 立体：絵を動かすのではなく、動いた割合を伝える
@@ -140,40 +204,65 @@ void ImageView::shiftBy(const QPointF &d) {
 }
 
 void ImageView::mouseMoveEvent(QMouseEvent *e) {
-    if (!dragging_) return;
-    QPointF d = QPointF(e->pos()) - pressPos_;
-    if (!moved_ && (std::fabs(d.x()) > 2 || std::fabs(d.y()) > 2)) {
+    if (drag_ == Drag::None) return;
+    const QPointF d = QPointF(e->pos()) - pressPos_;
+    if (!moved_ && std::hypot(d.x(), d.y()) >= 4) {
         moved_ = true;
-        if (panDrag_ && kind_ == Kind::Space) {
+        if (drag_ == Drag::Pan && kind_ == Kind::Space) {
             QPointF uv = toUV(pressPos_);
             emit grabbed(uv.x(), uv.y());
         }
     }
     if (!moved_) return;
-    if (kind_ != Kind::Plane && !(panDrag_ && kind_ == Kind::Relief)) {
-        QPointF s = QPointF(e->pos()) - lastPos_;
-        lastPos_ = e->pos();
-        if (panDrag_) shiftBy(s);
-        else emit orbit(s.x(), s.y());
-        return;
+    const QPointF s = QPointF(e->pos()) - lastPos_;
+    lastPos_ = e->pos();
+    if (drag_ == Drag::Orbit) { emit orbit(s.x(), s.y()); return; }
+    if (drag_ == Drag::Pan) {
+        if (kind_ == Kind::Space) { shiftBy(s); return; }
+        live_ = QTransform::fromTranslate(d.x(), d.y());
     }
-    live_ = QTransform::fromTranslate(d.x(), d.y());
     update();
 }
 
 void ImageView::mouseReleaseEvent(QMouseEvent *e) {
-    if (!dragging_) return;
-    dragging_ = false;
-    setCursor(Qt::OpenHandCursor);
-    if (moved_) { commit(e->pos()); return; }
+    if (drag_ == Drag::None || e->button() != button_) return;
+    const Drag was = drag_;
+    drag_ = Drag::None;
+    updateCursor();
+    if (moved_) {
+        lastPos_ = e->pos();
+        if (was == Drag::Select) zoomToSelection();
+        else commit(e->pos());
+        return;
+    }
     if (img_.isNull()) return;
-    if (e->button() == Qt::RightButton) { emit zoomedOut(); return; }
+    if (kind_ == Kind::Plane && !local_ &&
+        (button_ == Qt::RightButton || (e->modifiers() & Qt::ShiftModifier))) {
+        zoomAt(e->pos(), 0.5);
+        return;
+    }
+    if (button_ == Qt::RightButton) { emit zoomedOut(); return; }
     QPointF uv = toUV(e->pos());
     emit picked(uv.x(), uv.y(), e->modifiers());
 }
 
+/// esc：いまのドラッグ（範囲選択・移動・回転）を取り消す
+void ImageView::keyPressEvent(QKeyEvent *e) {
+    if (e->key() != Qt::Key_Escape || drag_ == Drag::None) { QWidget::keyPressEvent(e); return; }
+    drag_ = Drag::None;
+    live_ = QTransform();
+    updateCursor();
+    update();
+    emit dragCancelled();
+}
+
 void ImageView::mouseDoubleClickEvent(QMouseEvent *e) {
-    if (e->button() != Qt::LeftButton || (e->modifiers() & Qt::AltModifier) || kind_ == Kind::Space) return;
+    if (e->button() != Qt::LeftButton) {
+        mousePressEvent(e);      // 右の速い連続クリックは、1 回ずつのクリックとして扱う
+        return;
+    }
+    if (kind_ == Kind::Plane && !local_ && (e->modifiers() & Qt::ShiftModifier)) { zoomAt(e->pos(), 0.5); return; }
+    if ((e->modifiers() & Qt::AltModifier) || kind_ == Kind::Space) return;
     if (local_ && localView_.m11() > 1.01) resetLocalZoom();
     else zoomAt(e->pos(), 2.0);
 }

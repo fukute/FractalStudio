@@ -70,6 +70,7 @@ public:
         fsx::AutoZoomSettings *zoom;
         std::vector<fsx::Region2D> *keys2D;
         std::vector<fsx::Camera3D> *keys3D;
+        bool *autoKey;                       // 範囲を囲むたびに追加する
         std::function<fsx::Mode()> mode;
         std::function<double()> baseScale;
         std::function<bool()> pathDiffers;   // 画面に出ている場所と、書き出す経路が離れているか

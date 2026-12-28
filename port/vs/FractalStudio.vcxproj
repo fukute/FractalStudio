@@ -361,6 +361,18 @@
         <AdditionalIncludeDirectories>$(ProjectDir)..\msvc_stubs;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
         <ConformanceMode>false</ConformanceMode>
       </ClCompile>
+      <!--
+        計算部分（Core の .c と shared の fsx_*.cpp）は、Debug でも最適化する。
+        最適化しないと計算がとても遅い。画面側（port/qt）はふつうの Debug のまま追える。
+        計算部分を 1 行ずつ追いたいときは、下の MaxSpeed を Disabled にする
+      -->
+      <ClCompile Condition="'$(Configuration)' == 'Debug' and ('%(Extension)' == '.c' or $([System.String]::Copy('%(Filename)').StartsWith('fsx_')))">
+        <Optimization>MaxSpeed</Optimization>
+        <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+        <IntrinsicFunctions>true</IntrinsicFunctions>
+        <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+        <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      </ClCompile>
     </ItemGroup>
   </Target>
 

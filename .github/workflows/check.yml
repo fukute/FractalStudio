@@ -67,6 +67,10 @@ jobs:
           for m in 0 1 2 3; do build/Release/fsx_shot.exe out/win$m.png ja 0 9000 1300 820 - $m 0 | grep saved; done
           build/Release/fsx_shot.exe out/win_en.png en 0 4000 1300 820 - 0 -1 9000 | grep saved
           python .github/check/media.py images 700 out/win*.png
+      - name: マウスの操作
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
+          mkdir -p out; QT_QPA_PLATFORM=offscreen timeout 300 build/Release/fsx_mouse.exe out/mouse.png
       - name: 指の操作（同じ試験を Windows でも）
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
