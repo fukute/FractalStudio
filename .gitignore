@@ -21,3 +21,6 @@ out/
 # 署名の鍵（公開してはいけない）
 *.keystore
 *.jks
+
+# 自分の Team ID など
+Config/*.local.xcconfig

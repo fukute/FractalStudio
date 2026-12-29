@@ -9,6 +9,7 @@
 /* Begin PBXFileReference section */
 		7A0000000000000000000001 /* FractalStudio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FractalStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A0000000000000000000010 /* FractalStudio-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "FractalStudio-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A0000000000000000000018 /* FractalStudio-iOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "FractalStudio-iOS.xcconfig"; path = "Config/FractalStudio-iOS.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -40,6 +41,7 @@
 		7A0000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
+				7A0000000000000000000018 /* FractalStudio-iOS.xcconfig */,
 				7A0000000000000000000002 /* FractalStudio */,
 				7A0000000000000000000005 /* Products */,
 			);
@@ -276,10 +278,10 @@
 		};
 		7A0000000000000000000015 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7A0000000000000000000018 /* FractalStudio-iOS.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Fractal Studio";
@@ -295,9 +297,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
 				OTHER_CFLAGS = "-ffp-contract=off";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.example.FractalStudio-iOS";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -313,10 +313,10 @@
 		};
 		7A0000000000000000000016 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7A0000000000000000000018 /* FractalStudio-iOS.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Fractal Studio";
@@ -332,9 +332,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
 				OTHER_CFLAGS = "-ffp-contract=off";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.example.FractalStudio-iOS";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

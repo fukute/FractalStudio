@@ -1,0 +1,19 @@
+// iPhone / iPad 版（FractalStudio-iOS）の、配布にかかわる設定
+//
+// 自分の Team ID は、ここではなく Config/FractalStudio.local.xcconfig に書く（Git に入らない）
+//     FRACTAL_IOS_TEAM = ABCDE12345
+FRACTAL_IOS_TEAM =
+FRACTAL_IOS_BUNDLE_ID = io.github.fukute.FractalStudio
+
+// 版とビルド番号。App Store Connect に送るたびに、ビルド番号を前より大きくする
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "FractalStudio.local.xcconfig"
+
+DEVELOPMENT_TEAM = $(FRACTAL_IOS_TEAM)
+PRODUCT_BUNDLE_IDENTIFIER = $(FRACTAL_IOS_BUNDLE_ID)
+
+// 独自の暗号も通信も使っていない（送るたびに暗号の質問が出ないようにする）
+INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.graphics-design

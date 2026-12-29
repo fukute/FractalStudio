@@ -326,6 +326,19 @@ macOS・Windows・Linux・Android も同じ作りです。
 > 実機での動作は確認中です。表示の速さは Xcode の Debug ビルドでも確かめられるように、
 > 最適化を有効（`-O`）にしてあります。
 
+#### TestFlight に送る
+
+Xcode 26 以降の入った Mac で行います（Apple Developer Program への登録が必要）。
+
+1. `Config/FractalStudio.local.xcconfig` に自分の Team ID を書く（1 回だけ。Git には入りません）
+   ```bash
+   echo 'FRACTAL_IOS_TEAM = ABCDE12345' > Config/FractalStudio.local.xcconfig
+   ```
+   自分のアプリとして送るときは、`FRACTAL_IOS_BUNDLE_ID = …` の行も足します
+2. 2 回目からは `Config/FractalStudio-iOS.xcconfig` の `CURRENT_PROJECT_VERSION` を 1 つ増やす
+3. スキームを「FractalStudio-iOS」、実行先を「Any iOS Device (arm64)」にして Product → Archive
+4. Organizer で Distribute App → App Store Connect
+
 Windows / Linux 版も同じ C のソースを使います。MSVC でも通るように、複素数の書き方など
 表記だけを直しました（`Core/fc_cplx.h`）。計算の手順は変えていません。
 C と C++ の両方でビルドして、数式 8 種・自然物 15 エンジン・レイトレーサの結果が

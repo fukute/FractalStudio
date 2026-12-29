@@ -1,0 +1,44 @@
+# iPhone / iPad 版がビルドできるかを、署名なしで確かめる（送るのは手元の Xcode から。README の「TestFlight に送る」）
+name: iPhone・iPad 版を確かめる
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['FractalStudio/**', 'FractalStudio.xcodeproj/**', 'Config/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    name: iPhone・iPad（署名なし）
+    runs-on: macos-26            # App Store Connect は Xcode 26 以降で作ったものだけを受け付ける
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Archive
+        run: |
+          xcodebuild -version
+          set -o pipefail
+          xcodebuild -project FractalStudio.xcodeproj -scheme FractalStudio-iOS -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/a.xcarchive" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO archive 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|\*\*" || {
+              grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -20 | while IFS= read -r l; do echo "::error::$l"; done
+              exit 1
+            }
+      - name: 送るときに見られるところを確かめる
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/a.xcarchive/Products/Applications/*.app); ls "$APP"
+          P="$APP/Info.plist"; get() { /usr/libexec/PlistBuddy -c "Print :$1" "$P"; }
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion CFBundleDisplayName MinimumOSVersion DTXcode \
+                   ITSAppUsesNonExemptEncryption CFBundleIconName LSApplicationCategoryType; do echo "$k = $(get $k)"; done
+          get UISupportedInterfaceOrientations~ipad; get UIDeviceFamily
+          [ "$(get CFBundleIdentifier)" = io.github.fukute.FractalStudio ]
+          [ "$(get ITSAppUsesNonExemptEncryption)" = false ]
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          lipo -archs "$APP/$(get CFBundleExecutable)"
