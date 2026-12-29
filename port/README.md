@@ -202,12 +202,10 @@ cmake --build build-android --target apk -j
 
 ## 実行ファイルを公開する（GitHub Releases）
 
-`.github/workflows/release.yml` が、GitHub のビルド用マシンで 4 種類を作り、macOS・Windows・Linux の
-3 つを **Releases に下書き**として置きます。手元に各 OS のパソコンは要りません。
+`.github/workflows/release.yml` が、GitHub のビルド用マシンで macOS・Windows・Linux・Android の
+4 種類を作り、**Releases に下書き**として置きます。手元に各 OS のパソコンは要りません。
 
-Android 版はいまは公開しない方針なので、下書きには入れません。できた APK は、動かした結果のページの
-下にある **Artifacts → android** から取り出せます。公開することにしたら、Run workflow の
-「Android 版も下書きに入れる」に印を付けます。
+Android 版を入れたくないときは、Run workflow の「Android 版も下書きに入れる」の印を外します。
 
 1. GitHub の **Actions** → 「実行ファイルを作る」 → **Run workflow** で版の名前（`v1.0-beta2` など）を入れる。
    `v` で始まるタグを push しても同じ
@@ -221,7 +219,7 @@ Android 版はいまは公開しない方針なので、下書きには入れま
 | macOS | `.app`（Apple シリコン・Intel 両対応） | 公証を受けていないので、初回だけ「システム設定 → プライバシーとセキュリティ → このまま開く」 |
 | Windows | Qt の DLL ごと入った zip | 展開して `bin\FractalStudio.exe`。初回だけ「詳細情報 → 実行」 |
 | Linux | Qt ごと入った tar.gz（Ubuntu 22.04 以降など） | 展開して `bin/FractalStudio` |
-| Android | APK（arm64）。印を付けたときだけ入る | 「提供元不明のアプリ」を許可 |
+| Android | APK（arm64） | 「提供元不明のアプリ」を許可 |
 | iPhone / iPad | なし | ファイルでは配れない仕組み。App Store か TestFlight を使う |
 
 macOS の警告をなくすには、Apple Developer Program（有料）に入って署名と公証を受けます。

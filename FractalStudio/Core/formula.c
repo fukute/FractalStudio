@@ -1424,6 +1424,9 @@ static inline double bb_gauss(bbrng *r) {
     return sqrt(-2 * log(u1)) * cos(2 * M_PI * u2);
 }
 
+/// 画面に入った軌道点：何番目の点か、どの画素か
+typedef struct { int i; uint32_t px; } bbhit;
+
 typedef struct {
     bbrng rng;
     int hasState;
@@ -1432,6 +1435,8 @@ typedef struct {
     dcplx *orb, *orb2;
     int n, n2;              // 軌道長
     int esc, esc2;          // 脱出した反復回数（-1 = 脱出せず）
+    bbhit *hit, *hit2;      // 軌道のうち画面に入った点（hit が現在の状態、hit2 が次の候補）
+    int nh, nh2;
 } bbchain;
 
 struct fc_bb {
@@ -1477,12 +1482,21 @@ static int bb_orbit(const fc_bb *bb, double cr, double ci, dcplx *orb, int *len)
     }
     if (f->fast == 2) {
         double zr = creal(z), zi = cimag(z), cr2 = creal(c), ci2 = cimag(c);
+        // 前と 1 ビットも違わない値に戻ったら、あとは同じ所を回り続けるだけで発散しない。
+        // 残りの反復を省いても結果は変わらない（軌道そのものを描くアンチブッダブロでは省けない）
+        const int cyc = !bb->p.anti;
+        double kr = zr, ki = zi;
+        int next = 32;
         for (int it = 0; it < maxIt; it++) {
             double nzr = zr * zr - zi * zi + cr2;
             zi = 2 * zr * zi + ci2;
             zr = nzr;
             orb[it] = zr + I * zi;
             if (zr * zr + zi * zi > B2) { *len = it + 1; return it + 1; }
+            if (cyc) {
+                if (zr == kr && zi == ki) { *len = it + 1; return -1; }
+                if (it == next) { kr = zr; ki = zi; next *= 2; }
+            }
         }
         *len = maxIt;
         return -1;
@@ -1518,17 +1532,33 @@ static inline int bb_pix(const fc_bb *bb, dcplx z, int *px, int *py) {
     return 1;
 }
 
-/// 画面内に入る軌道点の数（寄与）
-static double bb_contrib(const fc_bb *bb, int esc, const dcplx *orb, int len) {
+/// 画面に入る軌道点を hit に書き出し、その数（寄与）を返す
+static int bb_collect(const fc_bb *bb, int esc, const dcplx *orb, int len, bbhit *hit) {
     int best = 0;
     for (int L = 0; L < bb->p.layers; L++) {
         int n = bb_layer_len(bb, L, esc, len);
-        if (n <= best) continue;
-        best = n;
+        if (n > best) best = n;
     }
+    // ほとんどの点は画面の外なので、割り算をする前に、少し広めの枠でふるい落とす
+    const double hw = bb->p.scale * 0.5000001, hh = hw * bb->H / bb->W, cx = bb->p.cx, cy = bb->p.cy;
     int cnt = 0, px, py;
-    for (int i = 0; i < best; i++) if (bb_pix(bb, orb[i], &px, &py)) cnt++;
+    for (int i = 0; i < best; i++) {
+        if (fabs(creal(orb[i]) - cx) > hw || fabs(cimag(orb[i]) - cy) > hh) continue;
+        if (!bb_pix(bb, orb[i], &px, &py)) continue;
+        hit[cnt].i = i;
+        hit[cnt].px = (uint32_t)py * (uint32_t)bb->W + (uint32_t)px;
+        cnt++;
+    }
     return cnt;
+}
+
+/// 書き出しておいた点だけを足す（同じ軌道を何度も足すときに、軌道をたどり直さずに済む）
+static void bb_splat_hits(fc_bb *bb, int esc, int len, const bbhit *hit, int nh, float w) {
+    for (int L = 0; L < bb->p.layers; L++) {
+        int n = bb_layer_len(bb, L, esc, len);
+        float *a = bb->acc + (size_t)L * bb->W * bb->H;
+        for (int k = 0; k < nh && hit[k].i < n; k++) bb_atomic_add(&a[hit[k].px], w);
+    }
 }
 
 static void bb_splat(fc_bb *bb, int esc, const dcplx *orb, int len, float w) {
@@ -1570,13 +1600,17 @@ static void bb_task(void *ctx, int t) {
         return;
     }
     // ---- メトロポリス・ヘイスティングス ----
+    if (!ch->hit) {
+        ch->hit = (bbhit *)malloc(sizeof(bbhit) * (size_t)bb->maxAll);
+        ch->hit2 = (bbhit *)malloc(sizeof(bbhit) * (size_t)bb->maxAll);
+    }
     if (!ch->hasState) {
         for (int tries = 0; tries < 400000; tries++) {
             if (bb->cancel && *bb->cancel) return;
             double cr, ci;
             bb_random_point(bb, &ch->rng, &cr, &ci);
             int len, esc = bb_orbit(bb, cr, ci, ch->orb, &len);
-            double F = bb_contrib(bb, esc, ch->orb, len);
+            double F = ch->nh = bb_collect(bb, esc, ch->orb, len, ch->hit);
             if (F > 0) { ch->cr = cr; ch->ci = ci; ch->F = F; ch->n = len; ch->esc = esc; ch->hasState = 1; break; }
         }
         if (!ch->hasState) return;
@@ -1592,12 +1626,14 @@ static void bb_task(void *ctx, int t) {
             ci = ch->ci + bb_gauss(&ch->rng) * s;
         }
         int len, esc = bb_orbit(bb, cr, ci, ch->orb2, &len);
-        double F = bb_contrib(bb, esc, ch->orb2, len);
+        double F = ch->nh2 = bb_collect(bb, esc, ch->orb2, len, ch->hit2);
         if (F > 0 && bb_u(&ch->rng) < F / ch->F) {
             dcplx *tmp = ch->orb; ch->orb = ch->orb2; ch->orb2 = tmp;
+            bbhit *th = ch->hit; ch->hit = ch->hit2; ch->hit2 = th;
+            ch->nh = ch->nh2;
             ch->cr = cr; ch->ci = ci; ch->F = F; ch->n = len; ch->esc = esc;
         }
-        bb_splat(bb, ch->esc, ch->orb, ch->n, (float)(1.0 / ch->F));
+        bb_splat_hits(bb, ch->esc, ch->n, ch->hit, ch->nh, (float)(1.0 / ch->F));
     }
 }
 
@@ -1690,7 +1726,7 @@ void fc_bb_render(const fc_bb *bb, const fc_bb_look *lk, uint32_t *out) {
 
 void fc_bb_free(fc_bb *bb) {
     if (!bb) return;
-    for (int t = 0; t < BB_TASKS; t++) { free(bb->ch[t].orb); free(bb->ch[t].orb2); }
+    for (int t = 0; t < BB_TASKS; t++) { free(bb->ch[t].orb); free(bb->ch[t].orb2); free(bb->ch[t].hit); free(bb->ch[t].hit2); }
     free(bb->acc);
     free(bb);
 }

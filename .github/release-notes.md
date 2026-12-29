@@ -20,6 +20,8 @@ Formula fractals (2D, relief 3D, solid 3D, Buddhabrot), 149 natural objects, aut
 - **Linux**：展開して `bin/FractalStudio` を実行します。動画を MP4 で書き出すには `ffmpeg` を入れてください
   （無いときは MOV になります）。
 @ANDROID@- **Android**：ファイルを開き、「提供元不明のアプリ」を許可すると入ります。
+@ANDROID@  試験版のため、次の版は上書きで入れられないことがあります。そのときは一度消してから入れてください
+@ANDROID@  （アプリの中のライブラリも消えます）。
 
 iPhone / iPad 版は、ソースから Xcode でビルドしてください。
 
@@ -28,7 +30,8 @@ iPhone / iPad 版は、ソースから Xcode でビルドしてください。
 - **macOS**: the app is not notarised. Open it once, then go to System Settings → Privacy & Security and choose “Open Anyway”.
 - **Windows**: extract everything, run `bin\FractalStudio.exe`; if SmartScreen appears choose “More info” → “Run anyway”.
 - **Linux**: extract and run `bin/FractalStudio`. Install `ffmpeg` to export MP4 (without it, videos are saved as MOV).
-@ANDROID@- **Android**: open the APK and allow installing from this source.
+@ANDROID@- **Android**: open the APK and allow installing from this source. This is a test build: a later version
+@ANDROID@  may require uninstalling this one first, which also deletes the library saved in the app.
 
 For iPhone / iPad, build from source with Xcode.
 
