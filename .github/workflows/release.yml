@@ -213,7 +213,7 @@ jobs:
   # ------------------------------------------------------------------ macOS
   macos:
     name: macOS (Apple シリコン / Intel)
-    runs-on: macos-15
+    runs-on: macos-26                             # macos-15 は空きが無く、始まらないことが続いた
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
