@@ -145,19 +145,25 @@ jobs:
       - name: 保存画面を通して保存する
         run: |
           mkdir -p out "$HOME/Documents"; BAD=0
+          press() {   # 保存画面の「保存」は Return で押せる
+            osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "FractalStudio") to true' -e 'delay 1' -e 'tell application "System Events" to key code 36' || echo "::warning::キー操作ができない"
+          }
+          saved() { find "$HOME/Documents" -maxdepth 1 \( -name "*.png" -o -name "*.mp4" \) | wc -l; }
           for what in still nature movie relief; do
             # 同じ名前があると「置き換えますか」で止まるので、先の絵をどけておく
-            [ $what = relief ] && mv "$HOME/Documents/fractal.png" "$HOME/Documents/still.png"
+            if [ $what = relief ]; then mv "$HOME/Documents/fractal.png" "$HOME/Documents/still.png" || BAD=1; fi
+            n=$(saved)
             FSX_SAVETEST=$what build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/$what.log 2>&1 & pid=$!
             sleep 16; [ $what = relief ] && sleep 12; screencapture -x "out/mac-$what-a.png"
-            # 「保存」は Return で押せる
-            osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "FractalStudio") to true' -e 'delay 1' -e 'tell application "System Events" to key code 36' || echo "::warning::キー操作ができない"
-            sleep 20; screencapture -x "out/mac-$what-b.png"
+            press; sleep 8
+            # 起動が遅く、保存画面が出る前に押してしまったときは、もう一度
+            if [ "$(saved)" = "$n" ]; then echo "$what：もう一度押す"; press; fi
+            sleep 12; screencapture -x "out/mac-$what-b.png"
             kill -0 $pid || { echo "::error::$what：落ちた"; cat out/$what.log; BAD=1; }
             kill $pid || true
           done
           # いちばん大きい絵：進み具合が出て、最後まで終わるか
-          mv "$HOME/Documents/fractal.png" "$HOME/Documents/relief.png"
+          mv "$HOME/Documents/fractal.png" "$HOME/Documents/relief.png" || BAD=1
           FSX_SAVETEST=large build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/large.log 2>&1 & pid=$!
           sleep 24; osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "FractalStudio") to true' -e 'delay 1' -e 'tell application "System Events" to key code 36'
           for i in $(seq 100); do sleep 3; [ $i = 4 ] && screencapture -x out/mac-large-a.png; [ -s "$HOME/Documents/fractal.png" ] && { echo "大きい絵：約 $((i * 3)) 秒"; break; }; done
