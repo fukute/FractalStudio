@@ -250,6 +250,13 @@ final class SaveCenter: ObservableObject {
             return
         }
         message = failure
+#if os(macOS)
+        // 下の小さな文字だけでは気づきにくいので、失敗したときは窓で知らせる
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = failure
+        a.runModal()
+#endif
         let mine = ticket
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             if self?.ticket == mine { self?.message = nil }

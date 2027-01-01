@@ -66,7 +66,12 @@ private:
 };
 
 /// ファイル全体を読む / 書く（UTF-8）
+// 場所の名前はどの OS でも UTF-8 で渡す（日本語の入ったフォルダでも動くように、Windows では中で変換する）
 bool readFile(const std::string &path, std::string &out);
 bool writeFile(const std::string &path, const std::string &text);
+void removeFile(const std::string &path);
+void makeDir(const std::string &path);
+/// 環境変数を UTF-8 で返す（無ければ空）
+std::string envUTF8(const char *name);
 
 }  // namespace fsx

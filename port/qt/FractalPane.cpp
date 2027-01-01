@@ -1259,7 +1259,7 @@ void FractalPane::resetView() {
 void FractalPane::savePNG() {
     QImage img = view_->image();
     if (img.isNull()) return;
-    QString path = QFileDialog::getSaveFileName(this, TQ("PNG で保存"), "fractal.png", "PNG (*.png)");
+    QString path = withSuffix(QFileDialog::getSaveFileName(this, TQ("PNG で保存"), "fractal.png", "PNG (*.png)"), "png");
     if (path.isEmpty()) return;
     if (!writePNG(img, path))
         QMessageBox::warning(this, TQ("保存に失敗しました"), TQ("保存に失敗しました"));

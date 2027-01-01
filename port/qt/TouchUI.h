@@ -48,6 +48,10 @@ void enableFingerScroll(QComboBox *box);
 
 /// PNG で書き出す。Android の「名前を付けて保存」で選んだ場所（content://…）にも書ける
 bool writePNG(const QImage &img, const QString &path);
+/// 保存の途中でやめた・失敗したとき、Android が先に作った中身の無いファイルを片づける
+void discardEmpty(const QString &path);
+/// 名前に拡張子が無ければ付ける（Linux の保存画面は自動では付けない）。content://… はそのまま
+QString withSuffix(const QString &path, const QString &ext);
 /// ファイルの中身をそのまま写す（content://… も可）
 bool copyFileBytes(const QString &from, const QString &to);
 

@@ -6,10 +6,13 @@
 #pragma once
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QString>
+#include <QTabWidget>
 #include <QThread>
 #include <QTimer>
 #include <cmath>
@@ -98,9 +101,47 @@ inline bool movie(const QString &path, int mode, int w, int h, double sec, bool 
     return true;
 }
 
+/// 合図（cache/go に書かれた言葉）を待って、本物の保存ボタンを押す。保存画面は外（emulator.sh）から操作する
+inline void waitForSave(QWidget *window) {
+    auto *t = new QTimer(window);
+    QObject::connect(t, &QTimer::timeout, window, [window, t] {
+        const QString go = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/go";
+        QFile f(go);
+        if (!f.open(QIODevice::ReadOnly)) return;
+        const QString what = QString::fromUtf8(f.readAll()).trimmed();
+        f.close();
+        f.remove();
+        t->stop();
+        auto *tabs = window->findChild<QTabWidget *>();
+        const int page = what == "nature" ? 1 : what == "library" ? 2 : 0;
+        tabs->setCurrentIndex(page);
+        if (what == "movie") {
+            auto *pane = window->findChild<FractalPane *>();
+            fsx::Snapshot s = pane->snapshot();
+            s.mode = fsx::Mode::Plane;
+            s.keyframes2D = {fsx::Region2D(-0.7436, 0.1318, 3.6), fsx::Region2D(-0.7436, 0.1318, 0.5)};
+            s.anim.width = 320;
+            s.anim.height = 240;
+            s.anim.duration = 1;
+            s.anim.direction = fsx::ZoomDirection::Both;
+            pane->applySnapshot(s);
+        }
+        const QString text = what == "movie" ? "MP4 動画を書き出す" : what == "library" ? "書き出す" : "PNG で保存";
+        QPushButton *hit = nullptr;
+        for (QPushButton *b : tabs->widget(page)->findChildren<QPushButton *>())
+            if (!hit && b->text() == text) hit = b;
+        say("save begin " + what + (hit ? "" : " ボタンが無い"));
+        if (hit) hit->click();
+        say("save end " + what);
+        t->start(500);
+    });
+    t->start(500);
+}
+
 /// アプリの中で走らせる（Android の確認用）。部品を試してから、表示方式を順に切り替えて見せる
 inline void runInApp(QWidget *window) {
     auto *pane = window->findChild<FractalPane *>();
+    waitForSave(window);
     SpaceGL::shared().setForced(true);       // エミュレータの GPU（SwiftShader）でも試す
     QTimer::singleShot(6000, window, [pane] {
         glprobe::run();

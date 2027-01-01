@@ -15,15 +15,12 @@
 #  ifndef NOMINMAX
 #    define NOMINMAX
 #  endif
-#  include <direct.h>
 #  include <windows.h>
 #  undef RGB   // windows.h の色のマクロ。こちらの fsx::RGB とぶつかる
-#  define FSX_MKDIR(p) _mkdir(p)
 #else
 #  include <sys/stat.h>
 #  include <sys/types.h>
 #  include <unistd.h>
-#  define FSX_MKDIR(p) mkdir(p, 0755)
 #endif
 
 namespace fsx {
@@ -110,12 +107,12 @@ void makeDirs(const std::string &path) {
     std::string cur;
     for (size_t i = 0; i <= path.size(); i++) {
         if (i == path.size() || path[i] == '/' || path[i] == '\\') {
-            if (cur.size() > 1) FSX_MKDIR(cur.c_str());
+            if (cur.size() > 1) makeDir(cur);
             if (i == path.size()) break;
         }
         cur.push_back(path[i]);
     }
-    FSX_MKDIR(path.c_str());
+    makeDir(path);
 }
 
 }  // namespace
@@ -305,8 +302,8 @@ void Library::setDefaultFolder(const std::string &path) { folderOverride() = pat
 std::string Library::defaultFolder() {
     if (!folderOverride().empty()) return folderOverride();
 #if defined(_WIN32)
-    const char *appdata = std::getenv("APPDATA");
-    std::string base = appdata && *appdata ? appdata : ".";
+    std::string base = envUTF8("APPDATA");
+    if (base.empty()) base = ".";
     return joinPath(joinPath(base, "FractalStudio"), "Library");
 #elif defined(__APPLE__)
     const char *home = std::getenv("HOME");
@@ -448,7 +445,7 @@ std::string Library::add(const std::string &name, const Snapshot &s) {
 bool Library::remove(const std::string &id) {
     int i = indexOf(id);
     if (i < 0) return false;
-    std::remove(thumbnailPath(id).c_str());
+    removeFile(thumbnailPath(id));
     items_.erase(items_.begin() + i);
     return save();
 }

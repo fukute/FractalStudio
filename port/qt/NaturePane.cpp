@@ -15,6 +15,7 @@
 #include <random>
 
 #include "BusyDialog.h"
+#include "KeepAwake.h"
 #include "DrawerLayout.h"
 #include "GradientBar.h"
 #include "TouchUI.h"
@@ -484,7 +485,7 @@ void NaturePane::saveHighRes() {
     if (!preset_) return;
     int w = outWidthSpin_->value(), h = outHeightSpin_->value();
     QString suggest = QString::fromUtf8(preset_->name.c_str()) + ".png";
-    QString path = QFileDialog::getSaveFileName(this, TQ("PNG で保存"), suggest, "PNG (*.png)");
+    QString path = withSuffix(QFileDialog::getSaveFileName(this, TQ("PNG で保存"), suggest, "PNG (*.png)"), "png");
     if (path.isEmpty()) return;
 
     if (token_) token_->cancel();
@@ -494,18 +495,28 @@ void NaturePane::saveHighRes() {
     const auto values = values_;
     const auto palette = palette_;
     QImage out;
+    QString why;
+    KeepAwake awake;
     bool done = runBusy(this, text, [&](fsx::CancelToken *token) {
-        std::vector<uint32_t> px = fsx::renderNature(preset, values, palette, w, h, &token->flag);
-        if (px.empty()) return;
-        out = QImage(reinterpret_cast<const uchar *>(px.data()), w, h, w * 4, QImage::Format_RGBX8888).copy();
+        try {
+            std::vector<uint32_t> px = fsx::renderNature(preset, values, palette, w, h, &token->flag);
+            if (px.empty()) return;
+            out = QImage(reinterpret_cast<const uchar *>(px.data()), w, h, w * 4, QImage::Format_RGBX8888).copy();
+        } catch (const std::bad_alloc &) {
+            why = TQ("メモリが足りません。大きさや細かさを下げてください");
+        }
     });
     if (!done) {
+        discardEmpty(path);
         statusLabel_->setText(TQ("中止しました"));
         scheduleRender();
         return;
     }
     if (!writePNG(out, path)) {
-        statusLabel_->setText(TQ("保存に失敗しました"));
+        discardEmpty(path);
+        if (why.isEmpty()) why = TQ("保存に失敗しました");
+        statusLabel_->setText(why);
+        QMessageBox::warning(this, TQ("保存に失敗しました"), why);
         return;
     }
     std::string ok = fsx::TF("保存しました: %s", QFileInfo(path).fileName().toUtf8().constData());

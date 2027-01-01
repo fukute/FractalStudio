@@ -32,7 +32,7 @@ static QImage toImage(const std::vector<uint32_t> &px, int w, int h) {
 // ======================================================================
 void FractalPane::saveHighRes() {
     const int w = outWidthSpin_->value(), h = outHeightSpin_->value();
-    const QString path = QFileDialog::getSaveFileName(this, TQ("PNG で保存"), "fractal.png", "PNG (*.png)");
+    const QString path = withSuffix(QFileDialog::getSaveFileName(this, TQ("PNG で保存"), "fractal.png", "PNG (*.png)"), "png");
     if (path.isEmpty()) return;
 
     // 画面側の計算を止めて、書き出しに全部の力を回す
@@ -65,11 +65,13 @@ void FractalPane::saveHighRes() {
         }
     });
     if (!done) {
+        discardEmpty(path);
         setStatus(TQ("中止しました"));
         scheduleRender();
         return;
     }
     if (out.isNull() || !writePNG(out, path)) {
+        discardEmpty(path);
         setStatus(why.isEmpty() ? TQ("保存に失敗しました") : why);
         QMessageBox::warning(this, TQ("保存に失敗しました"), why.isEmpty() ? TQ("保存に失敗しました") : why);
         return;
@@ -151,7 +153,10 @@ void FractalPane::exportMovie(bool draft) {
     if (pair && isTouchUI()) {
         for (const char *n : {"fractal_zoom-in", "fractal_zoom-out"}) {
             const QString p = ask(QString(n) + "." + ext);
-            if (p.isEmpty()) return;
+            if (p.isEmpty()) {
+                for (const QString &q : paths) discardEmpty(q);
+                return;
+            }
             paths.push_back(p);
         }
     } else {
@@ -228,6 +233,7 @@ void FractalPane::exportMovie(bool draft) {
             why = TQ("メモリが足りません。大きさや細かさを下げてください");
         }
     });
+    for (const QString &p : paths) discardEmpty(p);      // できたものは中身があるので残る
     if (!done) {
         setStatus(TQ("書き出しを中断しました"));
     } else if (!why.isEmpty()) {

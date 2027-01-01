@@ -44,8 +44,8 @@ struct FractalStudioApp: App {
 }
 
 struct ContentView: View {
-#if DEBUG && !os(macOS)
-    /// 保存の動きをシミュレーターで確かめる（.github/workflows/ios.yml が使う）
+#if DEBUG
+    /// 保存の動きを確かめる（.github/workflows の ios.yml と check.yml が使う）
     private func saveTest() async {
         guard let what = ProcessInfo.processInfo.environment["FSX_SAVETEST"] else { return }
         try? await Task.sleep(nanoseconds: 6_000_000_000)
@@ -53,6 +53,14 @@ struct ContentView: View {
             ui.tab = .nature
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             nature.save()
+        } else if what == "movie" {
+            fractal.anim.width = 320
+            fractal.anim.height = 240
+            fractal.anim.duration = 1
+            var deep = fractal.region
+            deep.scale /= 4
+            fractal.keyframes2D = [fractal.region, deep]
+            fractal.exportAnimation()
         } else {
             fractal.saveStillImage()
         }
@@ -79,7 +87,7 @@ struct ContentView: View {
             LibraryView(model: fractal, nature: nature)
         }
         .overlay(alignment: .top) { SaveBanner() }
-#if DEBUG && !os(macOS)
+#if DEBUG
         .task { await saveTest() }
 #endif
     }

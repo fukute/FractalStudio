@@ -4,6 +4,21 @@
 #include <cstdio>
 #include <cstdlib>
 
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <direct.h>
+#  include <windows.h>
+#  undef RGB
+#else
+#  include <sys/stat.h>
+#  include <sys/types.h>
+#endif
+
 namespace fsx {
 
 static const Json kNull;
@@ -292,8 +307,40 @@ std::string Json::dump(int indent) const {
 }
 
 // ------------------------------------------------------------------ ファイル
+// Windows の fopen などは、渡した文字列を「その PC の古い文字コード」として読む。
+// UTF-8 のまま渡すと、日本語の入った場所で失敗するか、化けた名前のファイルができてしまう
+#if defined(_WIN32)
+static std::wstring widePath(const std::string &s) {
+    if (s.empty()) return std::wstring();
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0);
+    std::wstring w(size_t(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), &w[0], n);
+    return w;
+}
+static FILE *openFile(const std::string &path, bool write) { return _wfopen(widePath(path).c_str(), write ? L"wb" : L"rb"); }
+void removeFile(const std::string &path) { _wremove(widePath(path).c_str()); }
+void makeDir(const std::string &path) { _wmkdir(widePath(path).c_str()); }
+std::string envUTF8(const char *name) {
+    const wchar_t *v = _wgetenv(widePath(name).c_str());
+    if (!v || !*v) return std::string();
+    const int n = WideCharToMultiByte(CP_UTF8, 0, v, -1, nullptr, 0, nullptr, nullptr);
+    std::string s(size_t(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, v, -1, &s[0], n, nullptr, nullptr);
+    s.resize(size_t(n) - 1);
+    return s;
+}
+#else
+static FILE *openFile(const std::string &path, bool write) { return std::fopen(path.c_str(), write ? "wb" : "rb"); }
+void removeFile(const std::string &path) { std::remove(path.c_str()); }
+void makeDir(const std::string &path) { mkdir(path.c_str(), 0755); }
+std::string envUTF8(const char *name) {
+    const char *v = std::getenv(name);
+    return v ? v : "";
+}
+#endif
+
 bool readFile(const std::string &path, std::string &out) {
-    FILE *f = std::fopen(path.c_str(), "rb");
+    FILE *f = openFile(path, false);
     if (!f) return false;
     out.clear();
     char buf[8192];
@@ -304,11 +351,11 @@ bool readFile(const std::string &path, std::string &out) {
 }
 
 bool writeFile(const std::string &path, const std::string &text) {
-    FILE *f = std::fopen(path.c_str(), "wb");
+    FILE *f = openFile(path, true);
     if (!f) return false;
     size_t n = text.empty() ? 0 : std::fwrite(text.data(), 1, text.size(), f);
     bool ok = (n == text.size());
-    std::fclose(f);
+    if (std::fclose(f) != 0) ok = false;      // 空きが足りないと、閉じるときに初めて分かることがある
     return ok;
 }
 

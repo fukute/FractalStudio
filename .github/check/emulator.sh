@@ -25,3 +25,46 @@ wait_for "mode 0" 60; sleep 6; alive plane
 adb shell input tap 83 261; sleep 3; shot drawer
 for _ in 1 2 3 4 5 6 7; do adb shell input swipe 400 1900 400 400 250; done; sleep 3; alive movie_panel; shot movie_panel
 logs 25
+
+
+# ---- 保存：アプリの保存ボタン → Android の「名前を付けて保存」の画面 → できたファイル
+count() { adb logcat -d | grep -c "SELFTEST $1"; }
+press_save() {          # 保存画面の「保存」ボタンを探して押す
+  for _ in $(seq 1 20); do
+    adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1
+    XY=$(adb shell cat /sdcard/u.xml | python3 -c '
+import re,sys
+for n in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    if "android:id/button1" in n and "documentsui" in n:
+        a=list(map(int,re.findall(r"\d+",re.search(r"bounds=\"([^\"]*)\"",n).group(1)))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break')
+    [ -n "$XY" ] && { adb shell input tap $XY; return 0; }
+    sleep 2
+  done
+  echo "::error::保存の画面が出ない"; return 1
+}
+BADSAVE=0
+for what in still nature movie library; do
+  adb shell "run-as $P sh -c 'echo $what > cache/go'"
+  sleep 5; shot "save_$what"
+  press_save || { BADSAVE=1; logs 40; break; }
+  if [ $what = movie ]; then sleep 4; press_save || BADSAVE=1; fi
+  for _ in $(seq 1 60); do [ "$(count "save end $what")" -ge 1 ] && break; sleep 2; done
+  sleep 1; alive "save_$what"; shot "saved_$what"
+  [ "$(count "save end $what")" -ge 1 ] || { echo "::error::$what：保存が終わらない"; BADSAVE=1; }
+done
+adb logcat -d | grep -o "SELFTEST save.*"
+mkdir -p out/saved; adb shell 'ls -lR /sdcard/Download /sdcard/Documents'
+adb pull /sdcard/Download/. out/saved/ > /dev/null; ls -l out/saved
+v/bin/python - <<'PY' || BADSAVE=1
+import glob, json, sys
+from PIL import Image
+import av
+png, mp4, js = (glob.glob("out/saved/*." + e) for e in ("png", "mp4", "json"))
+for p in png:
+    im = Image.open(p); im.load(); print("OK", p, im.size)
+for p in mp4:
+    with av.open(p) as c: print("OK", p, len(list(c.decode(video=0))), "コマ")
+for p in js: json.load(open(p, encoding="utf-8")); print("OK", p)
+if (len(png), len(mp4), len(js)) != (2, 2, 1): sys.exit(f"::error::保存したファイルの数が違う: {png} {mp4} {js}")
+PY
+exit $BADSAVE

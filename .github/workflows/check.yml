@@ -7,8 +7,8 @@ name: 動作を確かめる
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['.github/workflows/check.yml', '.github/check/**']
+    branches: [main, 'fix/**']
+    paths: ['.github/workflows/check.yml', '.github/check/**', 'port/tests/save.cpp']
 
 permissions:
   contents: read
@@ -71,6 +71,12 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
           mkdir -p out; QT_QPA_PLATFORM=offscreen timeout 300 build/Release/fsx_mouse.exe out/mouse.png
+      - name: 保存（ボタンからファイルまで。日本語の入った場所）
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"; code=0
+          QT_QPA_PLATFORM=offscreen timeout 400 build/Release/fsx_save.exe || code=1
+          echo "== Windows 本来の保存画面"; FSX_NATIVE=1 timeout 120 build/Release/fsx_save.exe || code=1
+          exit $code
       - name: 指の操作（同じ試験を Windows でも）
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
@@ -122,3 +128,36 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: android-check, path: out/* }
+
+  # ------------------------------------------------------------------ macOS
+  mac:
+    name: Mac（保存）
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: ビルド
+        run: |
+          set -o pipefail
+          xcodebuild -project FractalStudio.xcodeproj -target FractalStudio -configuration Debug SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" \
+            ARCHS=arm64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            PRODUCT_BUNDLE_IDENTIFIER=io.github.fukute.FractalStudio build 2>&1 | grep -E "error:|\*\*"
+      - name: 保存画面を通して保存する
+        run: |
+          mkdir -p out "$HOME/Documents"; BAD=0
+          for what in still nature movie; do
+            FSX_SAVETEST=$what build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/$what.log 2>&1 & pid=$!
+            sleep 16; screencapture -x "out/mac-$what-a.png"
+            # 「保存」は Return で押せる
+            osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "FractalStudio") to true' -e 'delay 1' -e 'tell application "System Events" to key code 36' || echo "::warning::キー操作ができない"
+            sleep 20; screencapture -x "out/mac-$what-b.png"
+            kill -0 $pid || { echo "::error::$what：落ちた"; cat out/$what.log; BAD=1; }
+            kill $pid || true
+          done
+          FILES=$(find "$HOME" -maxdepth 2 \( -name "*.png" -o -name "*.mp4" \) -newer FractalStudio.xcodeproj/project.pbxproj 2>/dev/null); echo "$FILES" | while read -r f; do ls -l "$f"; file "$f"; done
+          [ "$(echo "$FILES" | grep -c png)" = 2 ] && [ "$(echo "$FILES" | grep -c mp4)" = 1 ] || { echo "::error::保存したファイルがそろわない"; BAD=1; }
+          for f in out/*.png; do sips -Z 800 -s format jpeg -s formatOptions 45 "$f" --out "${f%.png}.jpg" > /dev/null; echo "IMG $(basename "${f%.png}") $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done
+          exit $BAD
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mac-check, path: out/* }

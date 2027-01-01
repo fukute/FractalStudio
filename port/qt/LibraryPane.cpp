@@ -126,8 +126,8 @@ LibraryPane::LibraryPane(QWidget *parent)
         auto *exp = new QPushButton(this);
         trSet(exp, "書き出す");
         connect(exp, &QPushButton::clicked, this, [this] {
-            QString path = QFileDialog::getSaveFileName(this, TQ("書き出す"), "FractalStudioLibrary.json",
-                                                        "JSON (*.json)");
+            const QString path = withSuffix(QFileDialog::getSaveFileName(this, TQ("書き出す"), "FractalStudioLibrary.json",
+                                                                         "JSON (*.json)"), "json");
             if (path.isEmpty()) return;
             // Android で選んだ場所（content://…）には C++ の標準の方法では書けないので、
             // いったん手元に書いてから、Qt に写してもらう
@@ -137,6 +137,10 @@ LibraryPane::LibraryPane(QWidget *parent)
             bool ok = store_.exportAll(dst.toUtf8().constData());
             if (ok && viaTemp) ok = copyFileBytes(tmp, path);
             emit statusChanged(ok ? TQ("保存しました") : TQ("保存に失敗しました"));
+            if (viaTemp) QFile::remove(tmp);
+            if (ok) return;
+            discardEmpty(path);
+            QMessageBox::warning(this, TQ("書き出す"), TQ("保存に失敗しました"));
         });
 
         auto *imp = new QPushButton(this);

@@ -195,11 +195,19 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - 書き出し・取り込み（他の Mac と受け渡しする用）
 
-    func exportAll(to url: URL) {
+    @discardableResult
+    func exportAll(to url: URL) -> Bool {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         enc.dateEncodingStrategy = .iso8601
-        if let data = try? enc.encode(items) { try? data.write(to: url, options: .atomic) }
+        do {
+            try enc.encode(items).write(to: url, options: .atomic)
+            lastError = nil
+            return true
+        } catch {
+            lastError = T("保存に失敗しました")
+            return false
+        }
     }
 
     func importFile(_ url: URL) {

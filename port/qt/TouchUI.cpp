@@ -213,7 +213,20 @@ bool writePNG(const QImage &img, const QString &path) {
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
     f.resize(0);   // Android では、前の中身より短いときに後ろが残ることがある
-    return img.save(&f, "PNG");
+    if (!img.save(&f, "PNG") || !f.flush()) return false;
+    f.close();
+    return f.error() == QFileDevice::NoError;     // 空きが足りないときは、ここまで来て分かることがある
+}
+
+void discardEmpty(const QString &path) {
+    if (!path.contains("://")) return;
+    QFile f(path);
+    if (f.size() == 0) f.remove();
+}
+
+QString withSuffix(const QString &path, const QString &ext) {
+    if (path.isEmpty() || path.contains("://") || path.endsWith("." + ext, Qt::CaseInsensitive)) return path;
+    return path + "." + ext;
 }
 
 bool copyFileBytes(const QString &from, const QString &to) {
@@ -222,7 +235,9 @@ bool copyFileBytes(const QString &from, const QString &to) {
     const QByteArray data = a.readAll();
     if (!b.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
     b.resize(0);
-    return b.write(data) == data.size();
+    if (b.write(data) != data.size() || !b.flush()) return false;
+    b.close();
+    return b.error() == QFileDevice::NoError;
 }
 
 // ------------------------------------------------------------------ 色えらび

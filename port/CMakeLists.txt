@@ -223,6 +223,9 @@ if(FSX_BUILD_TESTS)
         # マウスの操作
         add_executable(fsx_mouse ${CMAKE_CURRENT_SOURCE_DIR}/tests/mouse.cpp)
         target_link_libraries(fsx_mouse PRIVATE fsxqt Qt6::Test)
+        # 保存ボタンから実際のファイルまで
+        add_executable(fsx_save ${CMAKE_CURRENT_SOURCE_DIR}/tests/save.cpp)
+        target_link_libraries(fsx_save PRIVATE fsxqt Qt6::Test)
     endif()
 endif()
 
