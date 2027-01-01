@@ -56,6 +56,9 @@ bool FrameRenderer::render(const Scene &s, const FrameOptions &o, CancelToken *t
     if (!compute(*formula_, s.settings, s.region, s.baseScale, gw, gh, token, &s.colors, map)) return false;
     std::shared_ptr<ReliefData> d = buildRelief(map, s.colors, lut, gradientTintRange(s.gradient), s.relief, s.region, w, token);
     if (!d) return false;
+    // 大きく書き出すときもメモリが増えすぎないように、まわりの地形は点の数を抑える
+    if (!addReliefOuter(*d, *formula_, s.settings, s.baseScale, s.colors, lut, gradientTintRange(s.gradient), s.relief, w,
+                        std::min(o.reliefCells, 3e6), token)) return false;
     std::shared_ptr<const ReliefData> win;
     if (token) token->stage(0.35, 0.5);
     if (!o.reliefDraft)

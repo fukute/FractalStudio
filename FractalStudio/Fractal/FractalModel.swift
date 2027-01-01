@@ -106,6 +106,8 @@ final class FractalModel: ObservableObject {
     private var planeMapDone = false
     private var reliefMap: IterationMap?
     private var reliefMapVersion = 0
+    /// まわりの地形の反復計算の結果（版は mapVersion）
+    private var reliefOuterMaps: (version: Int, maps: [IterationMap])?
     private var reliefData: ReliefData?
     /// 見えている所だけの細かい地形と、その元にした全体の地形
     private var reliefWindow: (base: ReliefData, data: ReliefData)?
@@ -585,7 +587,9 @@ final class FractalModel: ObservableObject {
         let scale = region.scale * g.fraction
         let W = max(1, viewPixelSize.width), H = max(1, viewPixelSize.height)
         guard let d = reliefData else { return shifted(region, dx: 0, dy: 0, scale: scale) }
-        let cam = reliefCamera, eye = cam.position, half = Double(d.gw) / Double(d.gh)
+        let cam = reliefCamera, eye = cam.position
+        let wide = d.outer.isEmpty ? 1.0 : 6.0       // まわりも描いているときは、そこもつかめる
+        let half = Double(d.gw) / Double(d.gh) * wide
         /// 画面の点の先にある、高さ y の水平面の点。地形の外は縁に寄せる
         func onLevel(_ p: CGPoint, _ y: Double) -> SIMD3<Double>? {
             let v = cam.rayDirection(u: Double(p.x), v: Double(p.y), aspect: Double(W / H))
@@ -593,7 +597,7 @@ final class FractalModel: ObservableObject {
             let t = (y - eye.y) / v.y
             guard t > 0 else { return nil }
             let q = eye + v * t
-            return SIMD3(max(-half, min(half, q.x)), y, max(-1, min(1, q.z)))
+            return SIMD3(max(-half, min(half, q.x)), y, max(-wide, min(wide, q.z)))
         }
         // 前の操作の絵がまだ届いていないときは、いま出ている絵（＝前の地形）の上の位置で探す
         let seen = d.region == region ? g.from : g.onImage
@@ -929,6 +933,7 @@ final class FractalModel: ObservableObject {
             break
         }
         r.setClassic(relief.isClassic)
+        r.extend = relief.extend
         colors = col
         relief = r
         reliefCamera = cam
@@ -1140,6 +1145,7 @@ final class FractalModel: ObservableObject {
         let near = map ?? (planeMapVersion == ver ? planeMap : nil)
         let dragging = interacting
         let oldWindow = reliefWindow
+        let oldOuter = reliefOuterMaps?.version == ver ? reliefOuterMaps?.maps ?? [] : []
         let (qw, qh) = RenderBudget.fit(w, h, limit: RenderBudget.quickPixels)
         renderQueue.async { [weak self] in
             // ---- 下絵：地形がまだ無ければ粗い地形を作って、小さく描いてすぐに出す
@@ -1149,7 +1155,9 @@ final class FractalModel: ObservableObject {
                 let m = near?.thinned(to: RenderBudget.quickPixels / 2)
                     ?? FormulaEngine.compute(f, settings: s, region: r, baseScale: base, width: cw, height: ch, token: tk, colors: c, quick: true)
                 if let m, let d = Self.buildRelief(map: m, colors: c, lut: lut, settings: rs, region: r,
-                                                   tintRange: tr, grid: m.width, outWidth: w, token: tk) {
+                                                   tintRange: tr, grid: m.width, outWidth: w, token: tk),
+                   Self.addOuter(to: d, formula: f, settings2D: s, baseScale: base, colors: c, lut: lut, settings: rs, tintRange: tr,
+                                 outWidth: w, token: tk, quick: true) != nil {
                     d.version = tver
                     d.coarse = true
                     data = d
@@ -1175,7 +1183,9 @@ final class FractalModel: ObservableObject {
                 }
                 guard let m = full,
                       let built = Self.buildRelief(map: m, colors: c, lut: lut, settings: rs, region: r,
-                                                   tintRange: tr, grid: gw, outWidth: w, token: tk) else { return }
+                                                   tintRange: tr, grid: gw, outWidth: w, token: tk),
+                      let around = Self.addOuter(to: built, formula: f, settings2D: s, baseScale: base, colors: c, lut: lut, settings: rs, tintRange: tr,
+                                                 outWidth: w, token: tk, maps: oldOuter) else { return }
                 built.version = tver
                 data = built
                 let mid = ReliefRenderer.render(built, settings: rs, camera: cam, width: max(16, w / 2), height: max(16, h / 2), token: tk, draft: true)
@@ -1183,6 +1193,7 @@ final class FractalModel: ObservableObject {
                     guard let self, self.isCurrent(tk) else { return }
                     self.reliefMap = m
                     self.reliefMapVersion = ver
+                    if !around.isEmpty { self.reliefOuterMaps = (ver, around) }
                     self.reliefData = built
                     if let mid { self.image = mid }
                 }
@@ -1419,7 +1430,9 @@ final class FractalModel: ObservableObject {
                 tk.stage(0, 0.3)
                 if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: c),
                    let d = Self.buildRelief(map: map, colors: c, lut: lut, settings: rs, region: r,
-                                            tintRange: tr, grid: gw, outWidth: w, token: tk) {
+                                            tintRange: tr, grid: gw, outWidth: w, token: tk),
+                   Self.addOuter(to: d, formula: f, settings2D: s2, baseScale: base, colors: c, lut: lut, settings: rs, tintRange: tr,
+                                 outWidth: w, token: tk) != nil {
                     tk.stage(0.35, 0.5)
                     var rs2 = rs
                     rs2.supersample = true
@@ -1557,7 +1570,9 @@ final class FractalModel: ObservableObject {
                     if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base,
                                                               width: gw, height: gh, token: tk, colors: c),
                        let d = Self.buildRelief(map: map, colors: c, lut: lut, settings: rs, region: r,
-                                                tintRange: tr, grid: gw, outWidth: w) {
+                                                tintRange: tr, grid: gw, outWidth: w),
+                       Self.addOuter(to: d, formula: f, settings2D: s2, baseScale: base, colors: c, lut: lut, settings: rs, tintRange: tr,
+                                     outWidth: w, token: tk) != nil {
                         let win = Self.window(for: d, formula: f, settings2D: s2, baseScale: base, colors: c, lut: lut,
                                               settings: rs, camera: rcam, tintRange: tr, width: w, height: h, token: tk)
                         _ = ReliefRenderer.render(d, settings: rs, camera: rcam, width: w, height: h, token: tk, window: win)
@@ -1864,7 +1879,9 @@ final class FractalModel: ObservableObject {
                             let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
                             if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: cc),
                                let d = Self.buildRelief(map: map, colors: cc, lut: lut, settings: rs, region: r,
-                                                        tintRange: tr, grid: gw, outWidth: w) {
+                                                        tintRange: tr, grid: gw, outWidth: w),
+                               Self.addOuter(to: d, formula: f, settings2D: s2, baseScale: base, colors: cc, lut: lut, settings: rs, tintRange: tr,
+                                             outWidth: w, token: tk) != nil {
                                 let win = a.draft ? nil
                                     : Self.window(for: d, formula: f, settings2D: s2, baseScale: base, colors: cc, lut: lut,
                                                   settings: rs, camera: rcam, tintRange: tr, width: w, height: h, token: tk)
@@ -1990,6 +2007,52 @@ final class FractalModel: ObservableObject {
         return ReliefRenderer.build(map: map, packedColors: packed, settings: rs, region: r, lut: lut, tintRange: tr,
                                     contours: c.contours, contourStrength: c.contourStrength,
                                     lineScale: line, token: token, norm: norm, base: base)
+    }
+
+    /// まわりの地形を作って d に付ける。使った反復計算の結果を返す（画面いっぱいに描かない設定なら空、止めたら nil）。
+    /// maps に同じ範囲・同じ大きさのものがあれば計算を省く
+    static func addOuter(to d: ReliefData, formula f: CompiledFormula, settings2D: Settings2D, baseScale: Double,
+                         colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings, tintRange tr: Float,
+                         outWidth w: Int, token: CancelToken?, maps: [IterationMap] = [], quick: Bool = false) -> [IterationMap]? {
+        d.outer = []
+        guard rs.fillsView else { return [] }
+        // 反復の上限は全体と同じ（内側と外側の境目を変えないため）
+        var s = settings2D
+        s.autoIter = false
+        s.maxIter = settings2D.effectiveIter(scale: d.region.scale, baseScale: baseScale)
+        let aspect = Double(d.gw) / Double(d.gh), cs = 2 / Float(d.gh)
+        var used: [IterationMap] = [], layers: [ReliefLayer] = []
+        for k in 0..<3 {
+            var l = fc_hf_layer()
+            fc_hf_outer_layout(Int32(d.gw), Int32(d.gh), Double(RenderBudget.outerCells), Int32(k), &l)
+            let gw = Int(l.gw), gh = Int(l.gh)
+            var r = d.region
+            r.scale = d.region.scale * (Double(l.cell) * Double(gw) / 2) / aspect
+            let made: IterationMap?
+            if k < maps.count, maps[k].width == gw, maps[k].height == gh { made = maps[k] } else {
+                made = FormulaEngine.compute(f, settings: s, region: r, baseScale: baseScale, width: gw, height: gh,
+                                             token: token, colors: c, quick: quick)
+            }
+            guard var map = made else { return nil }
+            let fine = cs / l.cell          // 全体の地形の 1 マスが、こちらの何マスか
+            map.gradK = fine
+            map.lineScale = max(1.01, Float(1.5 * max(1, rs.detail)) * fine)
+            used.append(map)
+            // 柱・ぼかし・格子線は、実際の大きさを全体の地形とそろえる
+            var q = rs
+            q.columnSize = max(1, Int(Float(rs.columnSize) * fine + 0.5))
+            q.smoothing = Int(Float(rs.smoothing) * fine + 0.5)
+            if rs.wireframe > 0 {
+                let step = Int(Float(max(2, d.gw / rs.wireframe)) * fine + 0.5)
+                q.wireframe = step >= 2 ? gw / step : 0
+            }
+            guard let o = buildRelief(map: map, colors: c, lut: lut, settings: q, region: r, tintRange: tr, grid: gw,
+                                      outWidth: w, token: token, base: d) else { return nil }
+            layers.append(ReliefLayer(o, layout: l))
+        }
+        d.outer = layers
+        ReliefRenderer.finishOuter(d, settings: rs)
+        return token?.isCancelled == true ? nil : used
     }
 
     /// カメラが近いときに、見えている所だけを細かく計算し直した地形を作る。要らなければ nil

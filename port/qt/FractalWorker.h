@@ -90,6 +90,7 @@ private:
     // 高低差
     fsx::IterationMap reliefMap_;
     std::string reliefMapKey_;
+    std::vector<fsx::IterationMap> outerMaps_;          // まわりの地形の反復計算（reliefMap_ と同じ設定のもの）
     std::shared_ptr<const fsx::ReliefData> terrain_;
     std::string terrainKey_;
     std::shared_ptr<const fsx::ReliefData> window_;     // 見えている所だけの細かい地形（terrain_ から作ったもの）

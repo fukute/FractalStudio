@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 997 項目（macOS 版から 888、移植版で足したもの 109）
+// 998 項目（macOS 版から 889、移植版で足したもの 109）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -111,6 +111,7 @@ const Entry kEntries[] = {
     {"ねじれ", "Twist"},
     {"べき指数", "Exponent"},
     {"まだ保存がありません。気に入った絵が出たら「現在の状態を保存」で追加してください。", "Nothing saved yet. When you get an image you like, add it with “Save current state”."},
+    {"まわりも描いて画面いっぱいにする", "Extend terrain to fill the view"},
     {"もう一度押すと終了します", "Press back again to quit"},
     {"もやを消す強さ", "Haze removal"},
     {"やめる", "Cancel"},
@@ -1009,7 +1010,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 997;
+const int kCount = 998;
 
 }  // namespace l10n_table
 }  // namespace fsx

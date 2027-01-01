@@ -164,6 +164,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
     default: break;
     }
     setReliefClassic(r, out.classic);
+    r.extend = out.extend;
     out = r;
     camOut = cam;
 }
@@ -273,7 +274,7 @@ template <class V> void each(ReliefSettings &s, V &v) {
     v("ao", s.ao); v("specular", s.specular); v("shininess", s.shininess); v("fog", s.fog);
     v("water", s.water); v("waterLevel", s.waterLevel); v("supersample", s.supersample);
     v("bgTop", s.bgTop); v("bgBottom", s.bgBottom); v("columnGap", s.columnGap);
-    v("classic", s.classic);
+    v("classic", s.classic); v("extend", s.extend);
 }
 
 template <class V> void each(Settings3D &s, V &v) {

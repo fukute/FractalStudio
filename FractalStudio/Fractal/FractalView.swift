@@ -325,6 +325,7 @@ private struct ReliefSection: View {
                     Text("beta1").tag(true)
                 }
                 .pickerStyle(.segmented)
+                Toggle(T("まわりも描いて画面いっぱいにする"), isOn: $model.relief.fillsView)
                 ParamRow(label: T("高さ"), value: $model.relief.heightScale, range: 0.01...1.5)
                 Picker(T("高さの対応"), selection: $model.relief.mapping) {
                     ForEach(HeightMapping.allCases) { Text(T($0.rawValue)).tag($0) }

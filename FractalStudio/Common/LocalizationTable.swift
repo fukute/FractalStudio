@@ -775,6 +775,7 @@ enum LocalizationTable {
         ("高さの対応", "Height mapping"),
         ("高低を反転", "Invert height"),
         ("描き方", "Rendering"),
+        ("まわりも描いて画面いっぱいにする", "Extend terrain to fill the view"),
         ("いまの版", "Current"),
         ("beta1 の描き方と見比べます", "Compare with the beta1 rendering"),
         ("高低差", "Relief"),

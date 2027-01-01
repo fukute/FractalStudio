@@ -30,6 +30,7 @@ ReliefPanel::ReliefPanel(fsx::ReliefSettings *s, fsx::Camera3D *cam, QWidget *pa
         fsx::setReliefClassic(*s, i == 1);
         form_->sync();
     });
+    f.check("まわりも描いて画面いっぱいにする", &s->extend);
     f.slider("高さ", 0.01, 1.5, &s->heightScale);
     f.choice("高さの対応", fsx::heightMappingNames(), [s] { return int(s->mapping); }, [s](int i) { s->mapping = HeightMapping(i); });
     f.showWhen(f.slider("立ち上がりの急さ", 0.3, 8.0, &s->steepness), [s] {

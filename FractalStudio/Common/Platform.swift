@@ -31,6 +31,8 @@ enum RenderBudget {
     static let aaSamples = 40_000_000
     /// 高低差の地形の点数
     static let reliefCells = 24_000_000
+    /// 高低差のまわりの地形 1 枚の点の数の上限
+    static let outerCells = 3_000_000
     /// すぐに出す下絵の画素数
     static let quickPixels = 500_000
     /// 静止画の書き出しの、地形の点数と、平面の標本数
@@ -44,6 +46,7 @@ enum RenderBudget {
     static let displayPixels = small ? 1_000_000 : 1_600_000
     static let aaSamples = small ? 4_000_000 : 7_000_000
     static let reliefCells = small ? 1_000_000 : 2_500_000
+    static let outerCells = small ? 700_000 : 1_500_000
     static let quickPixels = small ? 100_000 : 200_000
     private static let roomy = ProcessInfo.processInfo.physicalMemory > 5_000_000_000
     static let exportCells = small ? 2_500_000 : (roomy ? 12_000_000 : 6_000_000)

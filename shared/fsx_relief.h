@@ -25,6 +25,8 @@ struct ReliefData {
     // 全体の一部だけを細かくした地形のときの、置き場所（ワールド座標）
     float x0 = 0, z0 = 0, cell = 0;
     float core[4] = {0, 0, 0, 0};
+    // まわりの地形（内側から順。画面いっぱいに描かないときは空）
+    std::vector<std::shared_ptr<ReliefData>> outer;
 };
 
 /// 地形の点の数：出力の画素数 × 細かさ（maxCells を超えないように縮める）
@@ -39,6 +41,12 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
                                         const std::vector<uint32_t> &lut, float tintRange,
                                         const ReliefSettings &r, const Region2D &region,
                                         int outWidth, CancelToken *token, const ReliefData *base = nullptr);
+
+/// まわりの地形を作って d.outer に入れる（r.extend がオフなら何もしない）。maps は反復計算の結果の使い回し用：
+/// 同じ範囲・同じ大きさのものが入っていれば計算を省き、無ければ計算して入れる。止めたら false
+bool addReliefOuter(ReliefData &d, const CompiledFormula &f, const Settings2D &s2, double baseScale, const ColorSettings &c,
+                    const std::vector<uint32_t> &lut, float tintRange, const ReliefSettings &r, int outWidth,
+                    double maxCells, CancelToken *token, std::vector<IterationMap> *maps = nullptr);
 
 /// いまのカメラで細かい地形が要るか。0：要らない、1：old がそのまま使える、2：作る必要がある
 int reliefWindowNeed(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,

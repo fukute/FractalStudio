@@ -79,6 +79,14 @@ int fc_nucleus_find(const char *cx, const char *cy, double radius, int power, in
 
 // ============ 高低差（ハイトフィールド）3D ============
 
+/// 地形のまわりに置く、粗くて広い地形 1 枚（画面いっぱいまで描くため）
+typedef struct {
+    const float *height, *color, *ao, *blockMax;
+    int gw, gh;
+    float x0, z0, cell;         // 左上の角と 1 セルの大きさ（ワールド座標）
+} fc_hf_layer;
+#define FC_HF_OUTER 3
+
 typedef void (*fc_sky_fn)(void *ctx, const float rd[3], float out[3]);
 
 typedef struct {
@@ -121,6 +129,9 @@ typedef struct {
     const float *winHeight, *winColor, *winAo, *winBlockMax;
     int winGw, winGh;
     float winX0, winZ0, winCell;
+    // まわりの地形。内側から順に、前の 1 枚をすっぽり含む（0 枚なら地形の外は背景）
+    int nOuter;
+    fc_hf_layer outer[FC_HF_OUTER];
 } fc_hf_params;
 
 /// 細かい地形を置く範囲（ワールド座標。x は -gw/gh〜gw/gh、z は -1〜1）
@@ -145,6 +156,11 @@ float fc_hf_pick(const fc_hf_params *p, int W, int H, float u, float v);
 int fc_hf_plan_window(const fc_hf_params *p, int W, int H, float detail, double maxCells, int maxSide, fc_hf_window *out);
 /// 細かい地形の縁を全体の地形になじませ、谷の暗さを求める
 void fc_hf_finish_window(const fc_hf_params *p, const fc_hf_window *w, float aoStrength, float *height, float *color, float *ao);
+
+/// まわりの地形 k 枚目（0 が内側）の大きさと置き場所。全体の地形の点の数から決める
+void fc_hf_outer_layout(int gw, int gh, double maxCells, int k, fc_hf_layer *out);
+/// まわりの地形 k 枚目の縁を、内と外の地形になじませ、谷の暗さを求める。外側の 1 枚から順に呼ぶ
+void fc_hf_finish_outer(const fc_hf_params *p, int k, float aoStrength, float *height, float *color, float *ao);
 
 // ============ 自然物フラクタル ============
 

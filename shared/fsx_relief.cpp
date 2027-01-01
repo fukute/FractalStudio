@@ -346,6 +346,14 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
 }
 
 // ------------------------------------------------------------------ 描く
+static void setOuter(fc_hf_params &p, const ReliefData &d) {
+    p.nOuter = int(d.outer.size());
+    for (int k = 0; k < p.nOuter; k++) {
+        const ReliefData &o = *d.outer[size_t(k)];
+        p.outer[k] = {o.height.data(), o.color.data(), o.ao.data(), o.blockMax.data(), o.gw, o.gh, o.x0, o.z0, o.cell};
+    }
+}
+
 static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, const Camera3D &cam) {
     fc_hf_params p = {};
     p.gw = d.gw;
@@ -360,6 +368,7 @@ static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, con
     auto put = [](float *o, double x, double y, double z) { o[0] = float(x); o[1] = float(y); o[2] = float(z); };
     Camera3D::Basis b = cam.basis();
     put(p.camPos, b.pos.x, b.pos.y, b.pos.z);
+    setOuter(p, d);
     fc_hf_lift_camera(&p, p.height);
     put(p.camFwd, b.fwd.x, b.fwd.y, b.fwd.z);
     put(p.camRight, b.right.x, b.right.y, b.right.z);
@@ -448,6 +457,65 @@ std::shared_ptr<const ReliefData> buildReliefWindow(const ReliefData &base, cons
     fc_hf_build_blocks(d->gw, d->gh, d->height.data(), d->blockSize, d->blockMax.data());
     if (token && token->cancelled()) return nullptr;
     return d;
+}
+
+bool addReliefOuter(ReliefData &d, const CompiledFormula &f, const Settings2D &s2, double baseScale, const ColorSettings &c,
+                    const std::vector<uint32_t> &lut, float tintRange, const ReliefSettings &r, int outWidth,
+                    double maxCells, CancelToken *token, std::vector<IterationMap> *maps) {
+    d.outer.clear();
+    if (!r.extend) return true;
+    const float cs = 2.f / float(d.gh);
+    Settings2D s = s2;
+    s.autoIter = false;                 // 反復の上限は全体と同じ（内側と外側の境目を変えないため）
+    s.maxIter = s2.effectiveIter(d.region.scale, baseScale);
+    std::vector<std::shared_ptr<ReliefData>> out;
+    for (int k = 0; k < FC_HF_OUTER; k++) {
+        fc_hf_layer l;
+        fc_hf_outer_layout(d.gw, d.gh, maxCells, k, &l);
+        Region2D reg = d.region;
+        reg.scale = d.region.scale * (double(l.cell) * l.gw / 2) / (double(d.gw) / d.gh);
+        IterationMap own;
+        if (maps && maps->size() <= size_t(k)) maps->resize(size_t(k) + 1);
+        IterationMap &map = maps ? (*maps)[size_t(k)] : own;
+        if (!map.valid() || map.width != l.gw || map.height != l.gh) {
+            IterationMap m;
+            if (!compute(f, s, reg, baseScale, l.gw, l.gh, token, &c, m)) return false;
+            map = std::move(m);
+        }
+        const float fine = cs / l.cell;     // 全体の地形の 1 マスが、こちらの何マスか
+        map.gradK = fine;
+        map.lineScale = std::max(1.01f, float(1.5 * std::max(1.0, r.detail)) * fine);
+        // 柱・ぼかし・格子線は、実際の大きさを全体の地形とそろえる
+        ReliefSettings q = r;
+        q.columnSize = std::max(1, int(float(r.columnSize) * fine + 0.5f));
+        q.smoothing = int(float(r.smoothing) * fine + 0.5f);
+        if (r.wireframe > 0) {
+            const int step = int(float(std::max(2, d.gw / r.wireframe)) * fine + 0.5f);
+            q.wireframe = step >= 2 ? l.gw / step : 0;
+        }
+        std::shared_ptr<ReliefData> o = buildRelief(map, c, lut, tintRange, q, reg, outWidth, token, &d);
+        if (!o) return false;
+        o->x0 = l.x0;
+        o->z0 = l.z0;
+        o->cell = l.cell;
+        out.push_back(o);
+    }
+    d.outer = std::move(out);
+    fc_hf_params p = {};
+    p.gw = d.gw;
+    p.gh = d.gh;
+    p.blockSize = d.blockSize;
+    p.height = d.height.data();
+    p.color = d.color.data();
+    p.heightScale = float(r.heightScale);
+    setOuter(p, d);
+    for (int k = FC_HF_OUTER - 1; k >= 0; k--) {
+        ReliefData &o = *d.outer[size_t(k)];
+        fc_hf_finish_outer(&p, k, float(r.ao), o.height.data(), o.color.data(), o.ao.data());
+        o.blockMax.assign(size_t(fc_hf_block_count(o.gw, o.gh, o.blockSize)), 0.f);
+        fc_hf_build_blocks(o.gw, o.gh, o.height.data(), o.blockSize, o.blockMax.data());
+    }
+    return !(token && token->cancelled());
 }
 
 bool renderRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &cam, int w, int h,

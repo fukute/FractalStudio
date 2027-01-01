@@ -118,6 +118,7 @@ struct ReliefSettings {
     RGB    bgTop = RGB::hex(0x1C2436);
     RGB    bgBottom = RGB::hex(0x05070C);
     double columnGap = 0.35;
+    bool   extend = true;            // まわりも描いて画面いっぱいにする
     bool   classic = false;          // beta1 の描き方（近づいても細かくしない）
 };
 /// beta1 の描き方に切り替える・戻す。初期値のままの項目は、その版の初期値に合わせる

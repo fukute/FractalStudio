@@ -1122,7 +1122,8 @@ void FractalPane::moveRelief(QPointF from, QPointF to, double factor, QPointF on
         const fsx::ReliefData &d = *reliefData_;
         const fsx::Camera3D &cam = reliefCamera_;
         const fsx::Vec3 eye = cam.position();
-        const double half = double(d.gw) / double(d.gh);
+        const double wide = d.outer.empty() ? 1.0 : 6.0;     // まわりも描いているときは、そこもつかめる
+        const double half = double(d.gw) / double(d.gh) * wide;
         // 画面の点の先にある、高さ y の水平面の点。地形の外は縁に寄せる
         auto onLevel = [&](QPointF p, double y, fsx::Vec3 &o) {
             const fsx::Vec3 v = cam.rayDirection(p.x(), p.y(), double(W) / H);
@@ -1130,7 +1131,7 @@ void FractalPane::moveRelief(QPointF from, QPointF to, double factor, QPointF on
             const double t = (y - eye.y) / v.y;
             if (!(t > 0)) return false;
             const fsx::Vec3 q = eye + v * t;
-            o = fsx::Vec3(std::max(-half, std::min(half, q.x)), y, std::max(-1.0, std::min(1.0, q.z)));
+            o = fsx::Vec3(std::max(-half, std::min(half, q.x)), y, std::max(-wide, std::min(wide, q.z)));
             return true;
         };
         // 前の操作の絵がまだ届いていないときは、いま出ている絵（＝前の地形）の上の位置で探す

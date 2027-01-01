@@ -392,6 +392,13 @@ struct ReliefSettings: Equatable, Codable {
     var classic: Bool?
     var isClassic: Bool { classic == true }
 
+    /// まわりも描いて画面いっぱいにする（省いてあればオン）
+    var extend: Bool?
+    var fillsView: Bool {
+        get { extend != false }
+        set { extend = newValue ? nil : false }
+    }
+
     /// beta1 の描き方に切り替える・戻す。初期値のままの項目は、その版の初期値に合わせる
     mutating func setClassic(_ on: Bool) {
         guard on != isClassic else { return }

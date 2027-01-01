@@ -2,6 +2,36 @@ import Foundation
 import CoreGraphics
 import simd
 
+/// 地形のまわりに置く、粗くて広い地形 1 枚。C に渡す場所が動かないように、自分でメモリを持つ
+final class ReliefLayer {
+    var c: fc_hf_layer
+    let height, color, ao, blockMax: UnsafeMutableBufferPointer<Float>
+
+    init(_ d: ReliefData, layout l: fc_hf_layer) {
+        func copy(_ a: [Float]) -> UnsafeMutableBufferPointer<Float> {
+            let b = UnsafeMutableBufferPointer<Float>.allocate(capacity: a.count)
+            _ = b.initialize(from: a)
+            return b
+        }
+        height = copy(d.height)
+        color = copy(d.color)
+        ao = copy(d.ao)
+        blockMax = copy(d.blockMax)
+        c = l
+        c.height = UnsafePointer(height.baseAddress)
+        c.color = UnsafePointer(color.baseAddress)
+        c.ao = UnsafePointer(ao.baseAddress)
+        c.blockMax = UnsafePointer(blockMax.baseAddress)
+    }
+
+    deinit {
+        height.deallocate()
+        color.deallocate()
+        ao.deallocate()
+        blockMax.deallocate()
+    }
+}
+
 /// 2D フラクタルの反復値を高さに変換した地形データ
 final class ReliefData {
     let gw: Int
@@ -32,6 +62,8 @@ final class ReliefData {
     var x0: Float = 0
     var z0: Float = 0
     var cell: Float = 0
+    /// まわりの地形（内側から順。画面いっぱいに描かないときは空）
+    var outer: [ReliefLayer] = []
 
     init(gw: Int, gh: Int, region: Region2D, height: [Float], color: [Float]) {
         self.gw = gw
@@ -375,6 +407,36 @@ enum ReliefRenderer {
         return a
     }
 
+    /// まわりの地形を描画の設定に入れる（d が生きている間だけ使える）
+    static func setOuter(_ p: inout fc_hf_params, _ d: ReliefData) {
+        guard d.outer.count == 3 else { return }
+        p.nOuter = 3
+        p.outer = (d.outer[0].c, d.outer[1].c, d.outer[2].c)
+    }
+
+    /// まわりの地形の縁をなじませて仕上げる
+    static func finishOuter(_ d: ReliefData, settings r: ReliefSettings) {
+        guard d.outer.count == 3 else { return }
+        defer { withExtendedLifetime(d) {} }
+        var p = fc_hf_params()
+        p.gw = Int32(d.gw)
+        p.gh = Int32(d.gh)
+        p.blockSize = Int32(d.blockSize)
+        p.heightScale = Float(r.heightScale)
+        setOuter(&p, d)
+        d.height.withUnsafeBufferPointer { hb in
+            d.color.withUnsafeBufferPointer { cb in
+                p.height = hb.baseAddress
+                p.color = cb.baseAddress
+                for k in [2, 1, 0] {
+                    let o = d.outer[k]
+                    fc_hf_finish_outer(&p, Int32(k), Float(r.ao), o.height.baseAddress, o.color.baseAddress, o.ao.baseAddress)
+                    fc_hf_build_blocks(o.c.gw, o.c.gh, o.c.height, Int32(d.blockSize), o.blockMax.baseAddress)
+                }
+            }
+        }
+    }
+
     static func makeParams(_ d: ReliefData, settings r: ReliefSettings, camera cam: Camera3D) -> fc_hf_params {
         var p = fc_hf_params()
         p.gw = Int32(d.gw)
@@ -384,6 +446,7 @@ enum ReliefRenderer {
         p.columns = r.columns ? 1 : 0
         let b = cam.basis()
         p.camPos = (Float(b.pos.x), Float(b.pos.y), Float(b.pos.z))
+        setOuter(&p, d)
         d.height.withUnsafeBufferPointer { fc_hf_lift_camera(&p, $0.baseAddress) }
         p.camFwd = (Float(b.fwd.x), Float(b.fwd.y), Float(b.fwd.z))
         p.camRight = (Float(b.right.x), Float(b.right.y), Float(b.right.z))
@@ -421,6 +484,7 @@ enum ReliefRenderer {
                            maxCells: Double) -> fc_hf_window? {
         // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
         guard !r.isClassic, !r.columns, r.wireframe <= 0, W > 0, H > 0 else { return nil }
+        defer { withExtendedLifetime(d) {} }
         let base = makeParams(d, settings: r, camera: camera)
         let want = 1.4 * Double(W) * Double(H) * r.detail * r.detail
         var win = fc_hf_window()
@@ -452,6 +516,7 @@ enum ReliefRenderer {
         w.x0 = win.x0
         w.z0 = win.z0
         w.cell = win.cell
+        defer { withExtendedLifetime(d) {} }
         let bp = makeParams(d, settings: r, camera: camera)
         d.height.withUnsafeBufferPointer { hb in
             d.color.withUnsafeBufferPointer { cb in
@@ -507,6 +572,7 @@ enum ReliefRenderer {
     static func render(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
                        token: CancelToken?, draft: Bool = false, window: ReliefData? = nil, samples: Int = 0) -> CGImage? {
         var out = [UInt32](repeating: 0xFF00_0000, count: W * H)
+        defer { withExtendedLifetime(d) {} }
         var base = makeParams(d, settings: r, camera: camera)
         if samples > 0, !r.isClassic { base.supersample = Int32(samples) }
         if draft { base.supersample = 1 }
@@ -544,6 +610,7 @@ enum ReliefRenderer {
     static func pick(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
                      u: Double, v: Double) -> SIMD3<Double>? {
         var t: Float = -1
+        defer { withExtendedLifetime(d) {} }
         let base = makeParams(d, settings: r, camera: camera)
         d.height.withUnsafeBufferPointer { hb in
             d.color.withUnsafeBufferPointer { cb in

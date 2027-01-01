@@ -210,7 +210,8 @@ void FractalWorker::runRelief(const Request &r) {
         fsx::IterationMap m;
         if (!fsx::compute(*formula_, grid.scene.settings, s.region, s.baseScale, cw, ch, token, &s.colors, m)) return;
         std::shared_ptr<fsx::ReliefData> d = fsx::buildRelief(m, s.colors, r.lut, tint, s.relief, s.region, r.width, token);
-        if (!d) return;
+        if (!d || !fsx::addReliefOuter(*d, *formula_, grid.scene.settings, s.baseScale, s.colors, r.lut, tint, s.relief, r.width,
+                                       r.reliefCells, token)) return;
         d->coarse = true;
         terrain_ = d;
         window_.reset();
@@ -240,9 +241,11 @@ void FractalWorker::runRelief(const Request &r) {
             if (!fsx::compute(*formula_, grid.scene.settings, s.region, s.baseScale, gw, gh, token, &s.colors, m)) return;
             reliefMap_ = std::move(m);
             reliefMapKey_ = mkey;
+            outerMaps_.clear();
         }
         std::shared_ptr<fsx::ReliefData> d = fsx::buildRelief(reliefMap_, s.colors, r.lut, tint, s.relief, s.region, r.width, token);
-        if (!d) return;
+        if (!d || !fsx::addReliefOuter(*d, *formula_, grid.scene.settings, s.baseScale, s.colors, r.lut, tint, s.relief, r.width,
+                                       std::min(double(r.reliefCells), 3e6), token, &outerMaps_)) return;
         terrain_ = d;
         window_.reset();
     }
