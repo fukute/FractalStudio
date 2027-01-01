@@ -766,7 +766,7 @@ static int imin4(int a, int b, int c, int d) {
 }
 
 void fc_hf_outer_layout(int gw, int gh, double maxCells, int k, fc_hf_layer *out) {
-    static const double radius[FC_HF_OUTER] = {2.2, 6.5, 20}, share[FC_HF_OUTER] = {1.0, 0.5, 0.3};
+    static const double radius[FC_HF_OUTER] = {2, 5, 13}, share[FC_HF_OUTER] = {0.8, 0.8, 0.8};
     const double R = radius[k] * fmax(1, (double)gw / gh);
     const int n = (int)fmax(48, floor(sqrt(fmin((double)gw * gh, maxCells) * share[k])));
     memset(out, 0, sizeof *out);
