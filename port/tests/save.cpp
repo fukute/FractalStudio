@@ -39,32 +39,23 @@ static QString want;          // 保存画面で決める場所
 static QStringList warned;    // 出てきた知らせ
 
 #ifdef _WIN32
-/// Windows 本来の保存画面に、場所を書き込んで「保存」を押す
-static void driveNative(const std::atomic<bool> &stop, const std::wstring &path, std::atomic<int> &seen) {
-    struct Find { HWND dlg = nullptr, edit = nullptr; };
+/// Windows 本来の保存画面が出たら、そのまま「保存」を押す
+static void driveNative(const std::atomic<bool> &stop, std::atomic<int> &seen) {
     while (!stop) {
         Sleep(300);
-        Find f;
+        HWND dlg = nullptr;
         EnumWindows([](HWND h, LPARAM p) -> BOOL {
             DWORD pid = 0;
             GetWindowThreadProcessId(h, &pid);
             wchar_t c[64] = L"";
             GetClassNameW(h, c, 64);
-            if (pid == GetCurrentProcessId() && IsWindowVisible(h) && !wcscmp(c, L"#32770")) { reinterpret_cast<Find *>(p)->dlg = h; return FALSE; }
-            return TRUE;
-        }, LPARAM(&f));
-        if (!f.dlg) continue;
-        EnumChildWindows(f.dlg, [](HWND h, LPARAM p) -> BOOL {
-            wchar_t c[64] = L"";
-            GetClassNameW(h, c, 64);
-            if (GetDlgCtrlID(h) == 1001 && !wcscmp(c, L"Edit")) { reinterpret_cast<Find *>(p)->edit = h; return FALSE; }
-            return TRUE;
-        }, LPARAM(&f));
-        if (!f.edit) continue;
-        Sleep(700);
-        SendMessageW(f.edit, WM_SETTEXT, 0, LPARAM(path.c_str()));
-        Sleep(200);
-        PostMessageW(f.dlg, WM_COMMAND, IDOK, 0);
+            if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || wcscmp(c, L"#32770")) return TRUE;
+            *reinterpret_cast<HWND *>(p) = h;
+            return FALSE;
+        }, LPARAM(&dlg));
+        if (!dlg) continue;
+        Sleep(2500);                  // 中身がそろうまで待つ
+        PostMessageW(dlg, WM_COMMAND, IDOK, 0);
         seen++;
         Sleep(1500);
     }
@@ -139,16 +130,18 @@ int main(int argc, char **argv) {
 
 #ifdef _WIN32
     if (qEnvironmentVariableIsSet("FSX_NATIVE")) {
+        QDir::setCurrent(dir);        // 画面は、いまのフォルダと勧める名前で開く
         for (int i = 0; i < 2; i++) {
-            const QString p = dir + (i ? "/自然.png" : "/数式.png");
             std::atomic<bool> stop{false};
             std::atomic<int> seen{0};
-            std::thread th(driveNative, std::cref(stop), QDir::toNativeSeparators(p).toStdWString(), std::ref(seen));
-            press(i ? static_cast<QWidget *>(nature) : pane, "PNG で保存", p);
+            std::thread th(driveNative, std::cref(stop), std::ref(seen));
+            press(i ? static_cast<QWidget *>(nature) : pane, "PNG で保存", QString());
             stop = true;
             th.join();
-            const QImage img(p);
-            check(seen > 0 && !img.isNull(), QString("Windows の保存画面 → %1 %2x%3").arg(QFileInfo(p).fileName()).arg(img.width()).arg(img.height()));
+            const QStringList files = QDir(dir).entryList(QDir::Files, QDir::Time | QDir::Reversed);
+            const QImage img(files.size() > i ? dir + "/" + files.back() : QString());
+            check(seen > 0 && files.size() == i + 1 && !img.isNull(),
+                  QString("Windows の保存画面（押した回数 %1）→ %2 %3x%4").arg(int(seen)).arg(files.join(" ")).arg(img.width()).arg(img.height()));
         }
         return bad;
     }
