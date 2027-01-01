@@ -232,6 +232,17 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
         for (int i = 0; i < passes && !stopped(); i++) h = medianBlend(h, gw, gh, a);
     }
     if (r.maxSlope > 0) {
+        // 遠くの地形はマスが粗い。そのままだと、細い突起の幅がマスの大きさまで太り、
+        // 上限（マスの幅 × 傾斜）も上がるので、奥へ行くほど高くそびえて見える。
+        // 3 マスより細い突起は、全体の地形の細かさで作ってから粗くしたときと同じ高さにそろえる（係数は比べて決めた）
+        if (gradK < 0.9f) {
+            const float one = float(r.maxSlope) * (2.f / float(base ? base->gw : gw)) / std::max(0.01f, float(r.heightScale));
+            const float rise = one * std::min(1.5f, std::max(1.f, 0.25f + 0.25f / gradK));
+            std::vector<float> lo(N), open(N);
+            eachRow([&](int y) { fc_hf_extreme_rows(gw, gh, h.data(), 0, lo.data(), y, y + 1); });
+            eachRow([&](int y) { fc_hf_extreme_rows(gw, gh, lo.data(), 1, open.data(), y, y + 1); });
+            for (size_t k = 0; k < N; k++) h[k] = std::min(h[k], open[k] + rise);
+        }
         const float d = float(r.maxSlope) * (2.f / float(base ? base->gw : gw) / gradK) / std::max(0.01f, float(r.heightScale));
         for (int i = 0; i < 6 && !stopped(); i++) h = limitPeaks(h, gw, gh, d);
     }

@@ -31,6 +31,25 @@ void fc_hf_build_blocks(int gw, int gh, const float *h, int bs, float *out) {
         }
 }
 
+void fc_hf_extreme_rows(int gw, int gh, const float *src, int wantMax, float *dst, int y0, int y1) {
+    const float s = wantMax ? -1.f : 1.f;
+    for (int y = y0; y < y1; y++) {
+        const float *a = src + (size_t)(y > 0 ? y - 1 : y) * gw, *b = src + (size_t)y * gw;
+        const float *c = src + (size_t)(y < gh - 1 ? y + 1 : y) * gw;
+        float *o = dst + (size_t)y * gw;
+        for (int x = 0; x < gw; x++) {
+            float m = s * b[x];
+            for (int i = x > 0 ? x - 1 : x, e = x < gw - 1 ? x + 1 : x; i <= e; i++) {
+                float u = s * a[i], v = s * b[i], w = s * c[i];
+                if (u < m) m = u;
+                if (v < m) m = v;
+                if (w < m) m = w;
+            }
+            o[x] = s * m;
+        }
+    }
+}
+
 static void blur1(const float *src, float *dst, int w, int h, int r) {
     float *tmp = (float *)malloc(sizeof(float) * (size_t)w * h);
     float inv = 1.f / (2 * r + 1);

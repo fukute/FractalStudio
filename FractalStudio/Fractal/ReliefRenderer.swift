@@ -218,6 +218,12 @@ enum ReliefRenderer {
             let worldW: Float = 2
             let cellW = worldW / Float(base?.gw ?? gw) / gradK
             let d = Float(r.maxSlope) * cellW / max(0.01, Float(r.heightScale))
+            // 遠くの地形はマスが粗い。そのままだと、細い突起の幅がマスの大きさまで太り、
+            // 上限（マスの幅 × 傾斜）も上がるので、奥へ行くほど高くそびえて見える。
+            // 3 マスより細い突起は、全体の地形の細かさで作ってから粗くしたときと同じ高さにそろえる（係数は比べて決めた）
+            if gradK < 0.9 {
+                h = capThinPeaks(h, gw, gh, d * gradK * min(1.5, max(1, 0.25 + 0.25 / gradK)))
+            }
             for _ in 0..<6 where !stopped { h = limitPeaks(h, gw, gh, d) }
         }
         // 頂上を丸める：高い所ほど高低差を圧縮
@@ -351,6 +357,26 @@ enum ReliefRenderer {
                         buf.sort()
                         let v = sp[y * w + x]
                         op[y * w + x] = v + (buf[4] - v) * a
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /// 3 マスより細い突起を、まわりの高さ + rise までに抑える
+    static func capThinPeaks(_ src: [Float], _ w: Int, _ h: Int, _ rise: Float) -> [Float] {
+        var low = src, out = src
+        src.withUnsafeBufferPointer { sb in
+            low.withUnsafeMutableBufferPointer { lb in
+                out.withUnsafeMutableBufferPointer { ob in
+                    guard let sp = sb.baseAddress, let lp = lb.baseAddress, let op = ob.baseAddress else { return }
+                    DispatchQueue.concurrentPerform(iterations: h) { y in
+                        fc_hf_extreme_rows(Int32(w), Int32(h), sp, 0, lp, Int32(y), Int32(y + 1))
+                    }
+                    DispatchQueue.concurrentPerform(iterations: h) { y in
+                        fc_hf_extreme_rows(Int32(w), Int32(h), lp, 1, op, Int32(y), Int32(y + 1))
+                        for k in (y * w)..<((y + 1) * w) { op[k] = min(sp[k], op[k] + rise) }
                     }
                 }
             }

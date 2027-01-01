@@ -146,6 +146,8 @@ typedef struct {
 
 int fc_hf_block_count(int gw, int gh, int bs);
 void fc_hf_build_blocks(int gw, int gh, const float *h, int bs, float *out);
+/// 3×3 の最小（wantMax なら最大）。行 y0..y1-1。最小→最大の順にかけると、3 マスより細い突起が消える
+void fc_hf_extreme_rows(int gw, int gh, const float *src, int wantMax, float *dst, int y0, int y1);
 void fc_hf_compute_ao(int gw, int gh, const float *h, float heightScale, float strength, float *out);
 /// 出力は RGBX（メモリ順 R,G,B,X）、行 y0..y1-1
 void fc_hf_render_rows(const fc_hf_params *p, int W, int H, int y0, int y1, uint32_t *out);
