@@ -1,4 +1,4 @@
-# Fractal Studio（macOS / SwiftUI）
+# Fractal Studio（macOS / Windows / Linux / iPhone・iPad / Android）
 
 マンデルブロ集合・ジュリア集合などの 2D/3D フラクタルを描画・拡大・動画化し、
 さらに山・雲・木など **149 種類** の自然物フラクタルをパラメータ操作で生成するアプリです。
@@ -10,17 +10,35 @@
 
 
 ## 動作環境
-- macOS 14 以降
-- Xcode 16 以降（フォルダ同期型プロジェクト形式を使用）
-- 3D 描画は Metal 対応 GPU（Apple シリコン / 近年の Intel Mac）
+
+| OS | 対応する版 | 画面 | 立体 3D の描画 | 入れ方 |
+|---|---|---|---|---|
+| macOS | 14 以降（Apple シリコン・Intel） | SwiftUI | Metal | [Releases](https://github.com/fukute/FractalStudio/releases) |
+| Windows | 10 / 11（64 ビット） | Qt 6 | OpenGL 3.3 | [Releases](https://github.com/fukute/FractalStudio/releases) |
+| Linux | x64（Ubuntu 22.04 以降など） | Qt 6 | OpenGL 3.3 | [Releases](https://github.com/fukute/FractalStudio/releases) |
+| Android | 9 以降（arm64） | Qt 6 | OpenGL ES 3.0 | [Releases](https://github.com/fukute/FractalStudio/releases)（APK） |
+| iPhone / iPad | iOS・iPadOS 16 以降 | SwiftUI | Metal | TestFlight で試験中。ソースからもビルドできます |
+
+- Windows・Linux・Android では、OpenGL が使えないとき自動で CPU に切り替わります
+- Linux で動画を MP4 にするには `ffmpeg` が要ります（無いときは MOV になります）
+- この README の説明は macOS 版をもとにしています。Windows・Linux・Android 版でまだできないことは
+  [port/README.md](port/README.md) にまとめてあります
 
 ## ビルド方法
-1. `FractalStudio.xcodeproj` を Xcode で開く
+
+### macOS（Xcode 16 以降）
+1. `FractalStudio.xcodeproj` を Xcode で開く（フォルダ同期型プロジェクト形式を使用）
 2. ターゲット *FractalStudio* → Signing & Capabilities で Team を選ぶ
    （未選択でも「Sign to Run Locally」で実行可能）
 3. ⌘R で実行
 
 > 計算が重いため Debug 構成でも Swift 最適化 `-O` を有効にしています。
+
+### iPhone / iPad
+同じプロジェクトのターゲット *FractalStudio-iOS* を使います（→ [iPhone / iPad 版](#iphone--ipad-版)）。
+
+### Windows / Linux / Android
+Visual Studio 2022・2026、CMake、Android Studio でビルドできます。手順は [port/README.md](port/README.md) にあります。
 
 ## タブ1：数式フラクタル（平面 / 高低差 / 立体）
 
@@ -79,7 +97,7 @@ Ultra Fractal のヘルプ、Wikibooks「Fractals」、mrob.com の Mandelbrot S
 トラップの位置・半径、縞の密度、陰影の強さと向きを調整でき、トラップ系などは集合の内部も同じ方式で塗れます。軌道の統計は C コアで倍精度・4倍精度・摂動法のどれでも計算されるので、深い拡大でも使えます。
 グラデーションのプリセットも 14 種類追加しました（Map 44、地形、銅、ベルベット、電光、パステル、セピア、翡翠、ゼブラ、ワイン、宇宙、マグマ、ヴィリディス、真珠）。
 
-### 立体（3D）— Metal GPU
+### 立体（3D）— GPU で描画
 マンデルバルブ／四元数ジュリア／マンデルボックス／メンガーのスポンジ／シェルピンスキー四面体
 
 ### 画面上のズーム操作
@@ -288,11 +306,11 @@ z^d + c の形（d = 2〜5）のときだけ使えます。ほかの式や、核
 
 | 対象 | 状態 | 画面 |
 |---|---|---|
-| macOS | 公開中（本リポジトリ） | SwiftUI |
-| Windows | 平面・高低差・立体・ブッダブロ・自然物・動画の書き出しが動きます（→ [port/README.md](port/README.md)） | Qt 6 Widgets |
-| Linux | 同上（Windows 版と同じソース） | Qt 6 Widgets |
-| iPhone / iPad | **移植中**（Xcode に `FractalStudio-iOS` ターゲットを追加済み。下記） | SwiftUI |
-| Android | 同上（平面・自然物は Pixel 4 / Android 13 の実機で確認。ほかの表示方式と動画はエミュレータで確認） | Qt 6 |
+| macOS | 公開中 | SwiftUI |
+| Windows | 公開中。平面・高低差・立体・ブッダブロ・自然物・動画の書き出しが動きます（→ [port/README.md](port/README.md)） | Qt 6 Widgets |
+| Linux | 公開中（Windows 版と同じソース） | Qt 6 Widgets |
+| iPhone / iPad | TestFlight で試験中（ターゲットは `FractalStudio-iOS`。下記） | SwiftUI |
+| Android | 公開中（APK。平面・自然物は Pixel 4 / Android 13 の実機で確認。ほかの表示方式と動画はエミュレータで確認） | Qt 6 |
 
 計算の中核（数式パーサ、多倍長・4倍精度・摂動法、高低差レンダラ、自然物エンジン、ラスタライザ）は
 プラットフォームに依存しない C で書いてあり、UI（SwiftUI）・GPU（Metal）・動画書き出し（AVFoundation）と
@@ -323,7 +341,7 @@ Xcode プロジェクトに **`FractalStudio-iOS`**（iOS 16 以降）という�
 **左から引き出す**形になります。出し入れは絵の左上のアイコン 1 つで、
 macOS・Windows・Linux・Android も同じ作りです。
 
-> 実機での動作は確認中です。表示の速さは Xcode の Debug ビルドでも確かめられるように、
+> 表示の速さは Xcode の Debug ビルドでも確かめられるように、
 > 最適化を有効（`-O`）にしてあります。
 
 #### TestFlight に送る
