@@ -309,7 +309,7 @@ Xcode プロジェクトに **`FractalStudio-iOS`**（iOS 16 以降）という�
 | マウス操作 | `Fractal/CanvasView.swift`（macOS）と `Fractal/CanvasViewTouch.swift`（指での操作）に分けた。SwiftUI からはどちらも `FractalCanvas` |
 | 色・画像の型 | `PlatformColor` / `PlatformImage` で吸収 |
 | 修飾キー | `NSEvent.ModifierFlags` をやめ、自前の `ClickModifiers` に |
-| 保存ダイアログ | macOS は `NSSavePanel`。iOS はアプリの「書類」フォルダに置き、「ファイル」アプリから取り出す |
+| 保存ダイアログ | macOS は `NSSavePanel`。iOS はアプリの「書類」フォルダに置いてから共有の画面を出し、「写真」「ファイル」などを選べるようにする |
 
 指での操作：1 本指でなぞる＝移動（高低差・立体では回転）、2 本指でなぞる＝移動、
 つまむ＝指の位置を中心に拡大縮小、2 回たたく＝拡大、

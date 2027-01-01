@@ -1348,6 +1348,7 @@ final class FractalModel: ObservableObject {
         let bSamples = Int64(bs.targetMillions * 1_000_000 * max(1, Double(w * h) / max(1, Double(viewPixelSize.width * viewPixelSize.height))))
         statusText = T("画像を書き出し中…")
         exportProgress = 0
+        SaveCenter.shared.begin(T("画像を書き出し中…"))
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var img: CGImage?
             switch m {
@@ -1376,6 +1377,7 @@ final class FractalModel: ObservableObject {
             DispatchQueue.main.async {
                 self?.exportProgress = nil
                 self?.statusText = ok ? String(format: T("保存しました: %@ (%d×%d)"), url.lastPathComponent, w, h) : T("保存に失敗しました")
+                SaveCenter.shared.finish(ok ? [url] : [], failure: T("保存に失敗しました"))
             }
         }
     }
@@ -1846,6 +1848,7 @@ final class FractalModel: ObservableObject {
                     self?.exportProgress = nil
                     self?.exportPreview = nil
                     self?.statusText = tk.isCancelled ? T("書き出しを中断しました") : String(format: T("動画を書き出しました（%@）: %@"), took, names)
+                    if !tk.isCancelled { SaveCenter.share(urls) }
                 }
             } catch {
                 DispatchQueue.main.async {

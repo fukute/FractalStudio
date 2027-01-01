@@ -881,6 +881,7 @@ private struct AnimationSection: View {
 
 private struct StillExportSection: View {
     @ObservedObject var model: FractalModel
+    @ObservedObject private var saving = SaveCenter.shared
 
     var body: some View {
         GroupBox(T("静止画の保存")) {
@@ -893,6 +894,7 @@ private struct StillExportSection: View {
                 } label: {
                     Label(T("PNG で保存"), systemImage: "square.and.arrow.down")
                 }
+                .disabled(saving.busy)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

@@ -143,6 +143,7 @@ struct NatureView: View {
 
 private struct NatureParamPanel: View {
     @ObservedObject var model: NatureModel
+    @ObservedObject private var saving = SaveCenter.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -227,6 +228,7 @@ private struct NatureParamPanel: View {
                             Label(T("高解像度で PNG 保存"), systemImage: "square.and.arrow.down")
                         }
                         .buttonStyle(.borderedProminent)
+                        .disabled(saving.busy)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

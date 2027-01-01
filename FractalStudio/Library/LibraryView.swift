@@ -213,6 +213,7 @@ struct LibraryView: View {
                 Button(T("書き出す（JSON）")) {
                     if let url = ImageSaver.chooseURL(defaultName: "fractal_library.json", type: .json) {
                         store.exportAll(to: url)
+                        if FileManager.default.fileExists(atPath: url.path) { SaveCenter.share([url]) }
                     }
                 }
 #if os(macOS)

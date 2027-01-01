@@ -44,6 +44,21 @@ struct FractalStudioApp: App {
 }
 
 struct ContentView: View {
+#if DEBUG && !os(macOS)
+    /// 保存の動きをシミュレーターで確かめる（.github/workflows/ios.yml が使う）
+    private func saveTest() async {
+        guard let what = ProcessInfo.processInfo.environment["FSX_SAVETEST"] else { return }
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        if what == "nature" {
+            ui.tab = .nature
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            nature.save()
+        } else {
+            fractal.saveStillImage()
+        }
+    }
+#endif
+
     @StateObject private var fractal = FractalModel()
     @StateObject private var nature = NatureModel()
     @ObservedObject private var ui = AppUI.shared
@@ -63,5 +78,9 @@ struct ContentView: View {
         .sheet(isPresented: $ui.showLibrary) {
             LibraryView(model: fractal, nature: nature)
         }
+        .overlay(alignment: .top) { SaveBanner() }
+#if DEBUG && !os(macOS)
+        .task { await saveTest() }
+#endif
     }
 }

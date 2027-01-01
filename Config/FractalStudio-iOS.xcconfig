@@ -7,7 +7,7 @@ FRACTAL_IOS_BUNDLE_ID = io.github.fukute.FractalStudio
 
 // 版とビルド番号。App Store Connect に送るたびに、ビルド番号を前より大きくする
 MARKETING_VERSION = 1.0
-CURRENT_PROJECT_VERSION = 1
+CURRENT_PROJECT_VERSION = 2
 
 #include? "FractalStudio.local.xcconfig"
 
@@ -16,4 +16,7 @@ PRODUCT_BUNDLE_IDENTIFIER = $(FRACTAL_IOS_BUNDLE_ID)
 
 // 独自の暗号も通信も使っていない（送るたびに暗号の質問が出ないようにする）
 INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
+// 共有の画面の「画像を保存」「ビデオを保存」で、写真に入れるときの説明（無いと、押した瞬間に落ちる）
+INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = 書き出した画像と動画を「写真」に保存します。 Saves exported images and videos to Photos.
+
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.graphics-design

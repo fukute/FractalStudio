@@ -215,3 +215,87 @@ enum PlatformPaths {
         return url
     }
 }
+
+// ======================================================================
+//  保存の進み具合と、保存したものの渡し先
+//
+//  macOS は保存ダイアログで場所を選ぶので、ここでは何もしない。
+//  iOS / iPadOS は「書類」フォルダに書くだけだと、保存できたことも置き場所も分からない。
+//  作っている間は画面の上に知らせを出し、できたら共有の画面を出して、
+//  「画像を保存」（写真）・「"ファイル"に保存」・AirDrop などを選べるようにする。
+// ======================================================================
+final class SaveCenter: ObservableObject {
+    static let shared = SaveCenter()
+
+    /// いま画面の上に出している知らせ
+    @Published private(set) var message: String?
+    /// 画像を作っている最中（保存ボタンを続けて押せないようにする）
+    @Published private(set) var busy = false
+    private var ticket = 0
+    private init() {}
+
+    func begin(_ text: String) {
+        ticket += 1
+        busy = true
+        message = text
+    }
+
+    /// 保存が終わった。urls が空なら失敗
+    func finish(_ urls: [URL], failure: String) {
+        ticket += 1
+        busy = false
+        guard urls.isEmpty else {
+            message = nil
+            SaveCenter.share(urls)
+            return
+        }
+        message = failure
+        let mine = ticket
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if self?.ticket == mine { self?.message = nil }
+        }
+    }
+
+    /// 共有の画面を出す（iOS / iPadOS だけ）
+    static func share(_ urls: [URL]) {
+#if !os(macOS)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard !urls.isEmpty, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = (scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first)?.rootViewController else { return }
+        // シートが出ているときは、その上に出す
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+        // iPad は吹き出しになるので、出どころを決めておく（決めないと落ちる）
+        if let pop = vc.popoverPresentationController, let v = top.view {
+            pop.sourceView = v
+            pop.sourceRect = CGRect(x: v.bounds.midX, y: v.bounds.midY, width: 1, height: 1)
+            pop.permittedArrowDirections = []
+        }
+        top.present(vc, animated: true)
+#endif
+    }
+}
+
+/// 画面の上に出す「作っています」の知らせ（iOS / iPadOS だけ）
+struct SaveBanner: View {
+    @ObservedObject private var center = SaveCenter.shared
+
+    var body: some View {
+#if os(macOS)
+        EmptyView()
+#else
+        if let text = center.message {
+            HStack(spacing: 10) {
+                if center.busy { ProgressView() }
+                Text(text).font(.callout)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(radius: 6)
+            .padding(.top, 10)
+            .allowsHitTesting(false)
+        }
+#endif
+    }
+}

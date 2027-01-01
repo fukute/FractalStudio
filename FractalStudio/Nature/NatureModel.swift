@@ -182,12 +182,14 @@ final class NatureModel: ObservableObject {
         let v = values, pal = palette
         status = String(format: T("高解像度で生成中… %d×%d"), w, h)
         isRendering = true
+        SaveCenter.shared.begin(status)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let img = NatureRenderer.render(preset: p, values: v, palette: pal, width: w, height: h, token: nil)
             let ok = img.map { ImageSaver.savePNG($0, to: url) } ?? false
             DispatchQueue.main.async {
                 self?.isRendering = false
                 self?.status = ok ? String(format: T("保存しました: %@"), url.lastPathComponent) : T("保存に失敗しました")
+                SaveCenter.shared.finish(ok ? [url] : [], failure: T("保存に失敗しました"))
             }
         }
     }
