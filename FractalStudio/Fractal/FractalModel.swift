@@ -392,12 +392,20 @@ final class FractalModel: ObservableObject {
         heldZoom /= factor
         switch mode {
         case .space:
+            if factor < 1 { aimAtSurface() }
             camera.distance = max(1e-9, camera.distance * factor)
         default:
             var r = region
             r.scale = region.scale * factor
             region = r
         }
+    }
+
+    /// 立体に近づく前に、画面中央に見えている表面を注視点にする。
+    /// 物の中心を注視したまま近づくと、物の中に入って真っ黒になってしまう
+    private func aimAtSurface() {
+        guard let hit = hitPoint(at: CGPoint(x: 0.5, y: 0.5)) else { return }
+        retarget(&camera, to: hit)
     }
 
     func zoomSliderEditing(_ editing: Bool) {
@@ -413,6 +421,7 @@ final class FractalModel: ObservableObject {
             if let v = sliderZoom, abs(v - zoomExponent) > 1e-6 {
                 pushHistory()
                 heldZoom *= pow(10, v - zoomExponent)
+                if mode == .space, v > zoomExponent { aimAtSurface() }
                 zoomExponent = v
             }
             sliderZoom = nil
