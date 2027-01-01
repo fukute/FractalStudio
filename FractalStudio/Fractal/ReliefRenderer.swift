@@ -18,6 +18,21 @@ final class ReliefData {
     /// すぐに出すための粗い地形か
     var coarse = false
 
+    /// 高さと色の基準。見えている所だけを細かく作り直すときに、全体とそろえるために使う
+    struct Stats {
+        var vmin: Float = 0
+        var p90: Float = 1
+        var p995: Float = 1
+        var xmax: Float = 1
+        var lref: Float = 1
+        var color = ColorNorm()
+    }
+    var stats = Stats()
+    // 全体の一部だけを細かくした地形のときの、置き場所（ワールド座標）
+    var x0: Float = 0
+    var z0: Float = 0
+    var cell: Float = 0
+
     init(gw: Int, gh: Int, region: Region2D, height: [Float], color: [Float]) {
         self.gw = gw
         self.gh = gh
@@ -35,8 +50,12 @@ enum ReliefRenderer {
     static func build(map: IterationMap, packedColors: [UInt32], settings r: ReliefSettings, region: Region2D,
                       lut: [RGB], tintRange: Float = 1,
                       contours: Int = 0, contourStrength: Double = 0, lineScale: Float = 1,
-                      token: CancelToken? = nil) -> ReliefData? {
+                      token: CancelToken? = nil, norm: ColorNorm = ColorNorm(), base: ReliefData? = nil) -> ReliefData? {
         let gw = map.width, gh = map.height
+        // 一部だけの細かい地形では、隣との差が小さく出るぶんを戻す
+        let gradK = map.gradK
+        var st = base?.stats ?? ReliefData.Stats()
+        if base == nil { st.color = norm }
         let vals = map.values
         /// 高さの配列を行ごとに並列で書き換える
         func eachRow(_ a: inout [Float], _ body: (Int, UnsafeMutablePointer<Float>, UnsafePointer<Float>) -> Void) {
@@ -60,9 +79,12 @@ enum ReliefRenderer {
         }
         samples.sort()
         func q(_ p: Double) -> Float { samples.isEmpty ? 1 : samples[min(samples.count - 1, Int(Double(samples.count - 1) * p))] }
-        let vmin = samples.first ?? 0
-        let p90 = max(vmin + 1e-3, q(0.90))
-        let p995 = max(vmin + 1e-3, q(0.995))
+        if base == nil {
+            st.vmin = samples.first ?? 0
+            st.p90 = max(st.vmin + 1e-3, q(0.90))
+            st.p995 = max(st.vmin + 1e-3, q(0.995))
+        }
+        let vmin = st.vmin, p90 = st.p90, p995 = st.p995
         let interior = Float(r.interior)
         let steep = Float(max(0.1, r.steepness))
         var h = [Float](repeating: 0, count: gw * gh)
@@ -95,14 +117,16 @@ enum ReliefRenderer {
                         return u < 0 ? v + 8 : u
                     }
                     let gx = (at(x + 1, y) - at(x - 1, y)) * 0.5, gy = (at(x, y + 1) - at(x, y - 1)) * 0.5
-                    dp[k] = 1 / (0.693147 * max(1e-5, sqrtf(gx * gx + gy * gy)))
+                    let slope = sqrtf(gx * gx + gy * gy) * gradK
+                    dp[k] = 1 / (0.693147 * max(1e-5, slope))
                 }
             }
             if stopped { return nil }
             var ds = Swift.stride(from: 0, to: dist.count, by: max(1, dist.count / 65536)).map { dist[$0] }
             ds.sort()
             let dref = max(1, ds.isEmpty ? 1 : ds[Int(Double(ds.count - 1) * 0.9)])
-            let lref = logf(1 + dref)
+            if base == nil { st.lref = logf(1 + dref) }
+            let lref = st.lref
             let invert = r.invert, dd = dist
             eachRow(&h) { y, hp, vp in
                 for k in (y * gw)..<((y + 1) * gw) {
@@ -125,7 +149,8 @@ enum ReliefRenderer {
                 }
                 mp[y] = m
             }
-            let xmax = rowMax.max() ?? 1, mapping = r.mapping, invert = r.invert
+            if base == nil { st.xmax = rowMax.max() ?? 1 }
+            let xmax = st.xmax, mapping = r.mapping, invert = r.invert
             eachRow(&h) { y, hp, vp in
                 for k in (y * gw)..<((y + 1) * gw) {
                     let v = vp[k]
@@ -157,7 +182,8 @@ enum ReliefRenderer {
         // 傾斜の上限：周りより突き出た点を「周りの最低値＋上限」までに抑える
         if r.maxSlope > 0 {
             let worldW: Float = 2
-            let d = Float(r.maxSlope) * (worldW / Float(gw)) / max(0.01, Float(r.heightScale))
+            let cellW = worldW / Float(base?.gw ?? gw) / gradK
+            let d = Float(r.maxSlope) * cellW / max(0.01, Float(r.heightScale))
             for _ in 0..<6 where !stopped { h = limitPeaks(h, gw, gh, d) }
         }
         // 頂上を丸める：高い所ほど高低差を圧縮
@@ -258,6 +284,8 @@ enum ReliefRenderer {
         }
         if stopped { return nil }
         let d = ReliefData(gw: gw, gh: gh, region: region, height: h, color: col)
+        d.stats = st
+        if base != nil { return d }          // 残りは buildWindow で、全体の地形に合わせて仕上げる
         d.height.withUnsafeBufferPointer { hb in
             d.blockMax.withUnsafeMutableBufferPointer { bb in
                 fc_hf_build_blocks(Int32(gw), Int32(gh), hb.baseAddress, Int32(d.blockSize), bb.baseAddress)
@@ -385,13 +413,104 @@ enum ReliefRenderer {
         return p
     }
 
+    // MARK: - 見えている所だけの細かい地形
+
+    /// いまのカメラで細かい地形を置く範囲。要らなければ nil
+    static func planWindow(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
+                           maxCells: Double) -> fc_hf_window? {
+        // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
+        guard !r.columns, r.wireframe <= 0, W > 0, H > 0 else { return nil }
+        let base = makeParams(d, settings: r, camera: camera)
+        let want = 1.4 * Double(W) * Double(H) * r.detail * r.detail
+        var win = fc_hf_window()
+        var found: Int32 = 0
+        d.height.withUnsafeBufferPointer { hb in
+            d.color.withUnsafeBufferPointer { cb in
+                d.blockMax.withUnsafeBufferPointer { bb in
+                    var p = base
+                    p.height = hb.baseAddress
+                    p.color = cb.baseAddress
+                    p.blockMax = bb.baseAddress
+                    found = fc_hf_plan_window(&p, Int32(W), Int32(H), Float(max(0.25, r.detail)), min(maxCells, want), 8192, &win)
+                }
+            }
+        }
+        return found != 0 ? win : nil
+    }
+
+    /// 前に作った細かい地形 w が、この範囲にそのまま使えるか
+    static func fits(_ w: ReliefData, _ win: fc_hf_window) -> Bool {
+        guard w.cell < win.cell * 1.3, w.cell > win.cell * 0.5 else { return false }
+        guard w.x0 <= win.core.0, w.z0 <= win.core.1 else { return false }
+        return w.x0 + w.cell * Float(w.gw) >= win.core.2 && w.z0 + w.cell * Float(w.gh) >= win.core.3
+    }
+
+    /// 細かい地形の縁を全体になじませ、谷の暗さを求めて仕上げる
+    static func finishWindow(_ w: ReliefData, _ plan: fc_hf_window, base d: ReliefData, settings r: ReliefSettings, camera: Camera3D) {
+        var win = plan
+        w.x0 = win.x0
+        w.z0 = win.z0
+        w.cell = win.cell
+        let bp = makeParams(d, settings: r, camera: camera)
+        d.height.withUnsafeBufferPointer { hb in
+            d.color.withUnsafeBufferPointer { cb in
+                d.blockMax.withUnsafeBufferPointer { bb in
+                    var p = bp
+                    p.height = hb.baseAddress
+                    p.color = cb.baseAddress
+                    p.blockMax = bb.baseAddress
+                    w.height.withUnsafeMutableBufferPointer { wh in
+                        w.color.withUnsafeMutableBufferPointer { wc in
+                            w.ao.withUnsafeMutableBufferPointer { wa in
+                                fc_hf_finish_window(&p, &win, Float(r.ao), wh.baseAddress, wc.baseAddress, wa.baseAddress)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        w.height.withUnsafeBufferPointer { hb in
+            w.blockMax.withUnsafeMutableBufferPointer { bb in
+                fc_hf_build_blocks(Int32(w.gw), Int32(w.gh), hb.baseAddress, Int32(w.blockSize), bb.baseAddress)
+            }
+        }
+    }
+
+    /// 細かい地形があれば、描画の設定に足してから body を呼ぶ
+    private static func withWindow(_ w: ReliefData?, _ base: fc_hf_params, _ body: (fc_hf_params) -> Void) {
+        guard let w, base.columns == 0 else { body(base); return }
+        w.height.withUnsafeBufferPointer { hb in
+            w.color.withUnsafeBufferPointer { cb in
+                w.ao.withUnsafeBufferPointer { ab in
+                    w.blockMax.withUnsafeBufferPointer { bb in
+                        var p = base
+                        p.winHeight = hb.baseAddress
+                        p.winColor = cb.baseAddress
+                        p.winAo = ab.baseAddress
+                        p.winBlockMax = bb.baseAddress
+                        p.winGw = Int32(w.gw)
+                        p.winGh = Int32(w.gh)
+                        p.winX0 = w.x0
+                        p.winZ0 = w.z0
+                        p.winCell = w.cell
+                        body(p)
+                    }
+                }
+            }
+        }
+    }
+
     /// 描画（行並列）
+    /// window：見えている所だけの細かい地形。samples：1 画素を n×n 点で描くときの n（0 なら設定どおり）
     /// draft：下見用。1 画素 1 点で描く（なめらかさの設定がオンでも 4 分の 1 の時間で済む）
     static func render(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
-                       token: CancelToken?, draft: Bool = false) -> CGImage? {
+                       token: CancelToken?, draft: Bool = false, window: ReliefData? = nil, samples: Int = 0) -> CGImage? {
         var out = [UInt32](repeating: 0xFF00_0000, count: W * H)
         var base = makeParams(d, settings: r, camera: camera)
+        if samples > 0 { base.supersample = Int32(samples) }
         if draft { base.supersample = 1 }
+        let start = base
+        withWindow(window, start) { base in
         d.height.withUnsafeBufferPointer { hb in
             d.color.withUnsafeBufferPointer { cb in
                 d.ao.withUnsafeBufferPointer { ab in
@@ -413,6 +532,7 @@ enum ReliefRenderer {
                     }
                 }
             }
+        }
         }
         if let token, token.isCancelled { return nil }
         return makeCGImage(out, W, H)

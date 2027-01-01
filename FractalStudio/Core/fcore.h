@@ -111,13 +111,25 @@ typedef struct {
     float waterLevel;           // 0..1（高さ倍率を掛ける前）
     float waterDeep[3], waterShallow[3];
     float sideDarken;           // 柱の側面を暗く
-    int supersample;            // 1 or 2
+    int supersample;            // 1 画素を n×n 点で描く（1〜4）
     fc_sky_fn sky;              // NULL ならグラデーション
     void *skyCtx;
     float waveAmp;              // 水面の波（0 でさざ波のみ）
     float waveFreq;
     float normalEps;        // 法線を求める幅（セル単位、0 なら 0.75）。大きいほど陰影がやわらか
+    // 見えている所だけの細かい地形（winHeight が NULL なら使わない）。fc_hf_plan_window で決める
+    const float *winHeight, *winColor, *winAo, *winBlockMax;
+    int winGw, winGh;
+    float winX0, winZ0, winCell;
 } fc_hf_params;
+
+/// 細かい地形を置く範囲（ワールド座標。x は -gw/gh〜gw/gh、z は -1〜1）
+typedef struct {
+    int gw, gh;
+    float x0, z0;               // 左上の角
+    float cell;                 // 1 セルの大きさ
+    float core[4];              // 余白を除いた範囲 x0,z0,x1,z1（作り直しの要否を見るため）
+} fc_hf_window;
 
 int fc_hf_block_count(int gw, int gh, int bs);
 void fc_hf_build_blocks(int gw, int gh, const float *h, int bs, float *out);
@@ -126,6 +138,10 @@ void fc_hf_compute_ao(int gw, int gh, const float *h, float heightScale, float s
 void fc_hf_render_rows(const fc_hf_params *p, int W, int H, int y0, int y1, uint32_t *out);
 /// 正規化画面座標(u,v)のレイが当たる点までの距離（外れは -1）
 float fc_hf_pick(const fc_hf_params *p, int W, int H, float u, float v);
+/// いまのカメラで、細かく計算し直す値打ちのある範囲を決める。要らなければ 0
+int fc_hf_plan_window(const fc_hf_params *p, int W, int H, float detail, double maxCells, int maxSide, fc_hf_window *out);
+/// 細かい地形の縁を全体の地形になじませ、谷の暗さを求める
+void fc_hf_finish_window(const fc_hf_params *p, const fc_hf_window *w, float aoStrength, float *height, float *color, float *ao);
 
 // ============ 自然物フラクタル ============
 

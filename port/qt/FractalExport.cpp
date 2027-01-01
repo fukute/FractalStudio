@@ -46,6 +46,7 @@ void FractalPane::saveHighRes() {
     o.width = w;
     o.height = h;
     o.reliefCells = isTouchUI() ? 6e6 : 24e6;
+    o.reliefSamples = 3;
     o.spaceAA = std::max(2, s.settings3D.antialias);
     // 画素が増えた分だけ標本も増やす（画面での目標を基準に）
     const QSize view = renderSize();

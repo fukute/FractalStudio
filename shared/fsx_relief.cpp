@@ -4,6 +4,8 @@
 #include <cfloat>
 #include <cmath>
 
+#include "fsx_zoom.h"
+
 extern "C" {
 #include "fcore.h"
 }
@@ -100,7 +102,7 @@ static std::vector<float> boxBlur(const std::vector<float> &src, int w, int h, i
 std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSettings &c,
                                         const std::vector<uint32_t> &lut, float tintRange,
                                         const ReliefSettings &r, const Region2D &region,
-                                        int outWidth, CancelToken *token) {
+                                        int outWidth, CancelToken *token, const ReliefData *base) {
     if (!map.valid()) return nullptr;
     clearVectorState();
     const int gw = map.width, gh = map.height;
@@ -116,7 +118,9 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
     ColorSettings cc = c;
     cc.contours = 0;
     cc.hillshade = 0;
-    std::vector<uint32_t> packed = colorizePacked(map, cc, lut, 0.0);
+    ReliefData::Stats st;
+    if (base) st = base->stats;
+    std::vector<uint32_t> packed = colorizePacked(map, cc, lut, 0.0, &st.color);
     if (stopped() || packed.size() != N) return nullptr;
 
     // 外側の値の分布（間引いた標本）
@@ -126,8 +130,13 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
         if (vals[i] >= 0) samples.push_back(vals[i]);
     std::sort(samples.begin(), samples.end());
     auto q = [&](double p) { return samples.empty() ? 1.f : samples[std::min(samples.size() - 1, size_t(double(samples.size() - 1) * p))]; };
-    const float vmin = samples.empty() ? 0.f : samples.front();
-    const float p90 = std::max(vmin + 1e-3f, q(0.90)), p995 = std::max(vmin + 1e-3f, q(0.995));
+    if (!base) {
+        st.vmin = samples.empty() ? 0.f : samples.front();
+        st.p90 = std::max(st.vmin + 1e-3f, q(0.90));
+        st.p995 = std::max(st.vmin + 1e-3f, q(0.995));
+    }
+    const float vmin = st.vmin, p90 = st.p90, p995 = st.p995;
+    const float gradK = map.gradK;               // 一部だけの細かい地形では、隣との差が小さく出るぶんを戻す
     const float interior = float(r.interior), steep = float(std::max(0.1, r.steepness));
     const bool invert = r.invert;
 
@@ -158,7 +167,7 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
                     return u < 0 ? v + 8 : u;
                 };
                 float gx = (at(x + 1, y) - at(x - 1, y)) * 0.5f, gy = (at(x, y + 1) - at(x, y - 1)) * 0.5f;
-                dist[k] = 1 / (0.693147f * std::max(1e-5f, std::sqrt(gx * gx + gy * gy)));
+                dist[k] = 1 / (0.693147f * std::max(1e-5f, std::sqrt(gx * gx + gy * gy) * gradK));
             }
         });
         if (stopped()) return nullptr;
@@ -166,7 +175,8 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
         for (size_t i = 0, st = std::max<size_t>(1, N / 65536); i < N; i += st) ds.push_back(dist[i]);
         std::sort(ds.begin(), ds.end());
         const float dref = std::max(1.f, ds.empty() ? 1.f : ds[size_t(double(ds.size() - 1) * 0.9)]);
-        const float lref = std::log(1 + dref);
+        if (!base) st.lref = std::log(1 + dref);
+        const float lref = st.lref;
         eachRow([&](int y) {
             for (size_t k = size_t(y) * gw, e = k + gw; k < e; k++) {
                 if (vals[k] < 0) { h[k] = interior; continue; }
@@ -189,7 +199,8 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
             }
             rowMax[size_t(y)] = m;
         });
-        const float xmax = *std::max_element(rowMax.begin(), rowMax.end());
+        if (!base) st.xmax = *std::max_element(rowMax.begin(), rowMax.end());
+        const float xmax = st.xmax;
         eachRow([&](int y) {
             for (size_t k = size_t(y) * gw, e = k + gw; k < e; k++) {
                 float v = vals[k];
@@ -221,7 +232,7 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
         for (int i = 0; i < passes && !stopped(); i++) h = medianBlend(h, gw, gh, a);
     }
     if (r.maxSlope > 0) {
-        const float d = float(r.maxSlope) * (2.f / float(gw)) / std::max(0.01f, float(r.heightScale));
+        const float d = float(r.maxSlope) * (2.f / float(base ? base->gw : gw) / gradK) / std::max(0.01f, float(r.heightScale));
         for (int i = 0; i < 6 && !stopped(); i++) h = limitPeaks(h, gw, gh, d);
     }
     if (r.topRound > 0) {
@@ -295,7 +306,7 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
     // 等高線：地形の高さに沿って引く
     if (c.contours > 0 && c.contourStrength > 0.001) {
         const float n = float(c.contours);
-        const float lw = std::max(1.f, float(gw) / float(std::max(1, outWidth)) * 1.5f);
+        const float lw = std::max(1.f, map.lineScale > 1 ? map.lineScale : float(gw) / float(std::max(1, outWidth)) * 1.5f);
         const float cS = float(std::min(1.0, std::max(0.0, c.contourStrength)));
         eachRow([&](int y) {
             const size_t ym = size_t(std::max(0, y - 1)) * gw, yp = size_t(std::min(gh - 1, y + 1)) * gw, yc = size_t(y) * gw;
@@ -325,7 +336,9 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
     d->region = region;
     d->height = std::move(h);
     d->color = std::move(col);
+    d->stats = std::move(st);
     d->ao.assign(N, 1.f);
+    if (base) return d;                 // 残りは buildReliefWindow で、全体の地形に合わせて仕上げる
     d->blockMax.assign(size_t(fc_hf_block_count(gw, gh, d->blockSize)), 0.f);
     fc_hf_build_blocks(gw, gh, d->height.data(), d->blockSize, d->blockMax.data());
     fc_hf_compute_ao(gw, gh, d->height.data(), float(r.heightScale), float(r.ao), d->ao.data());
@@ -375,10 +388,83 @@ static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, con
     return p;
 }
 
+static int planWindow(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,
+                      const ReliefData *old, fc_hf_params &p, fc_hf_window &win) {
+    // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
+    if (r.columns || r.wireframe > 0 || w < 1 || h < 1) return 0;
+    p = makeParams(base, r, cam);
+    win = fc_hf_window{};
+    const double want = 1.4 * double(w) * h * r.detail * r.detail;
+    if (!fc_hf_plan_window(&p, w, h, float(std::max(0.25, r.detail)), std::min(maxCells, want), 8192, &win)) return 0;
+    const bool fits = old && old->cell < win.cell * 1.3f && old->cell > win.cell * 0.5f && old->x0 <= win.core[0] &&
+                      old->z0 <= win.core[1] && old->x0 + old->cell * old->gw >= win.core[2] &&
+                      old->z0 + old->cell * old->gh >= win.core[3];
+    return fits ? 1 : 2;
+}
+
+int reliefWindowNeed(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,
+                     const ReliefData *old) {
+    fc_hf_params p;
+    fc_hf_window win;
+    return planWindow(base, r, cam, w, h, maxCells, old, p, win);
+}
+
+std::shared_ptr<const ReliefData> buildReliefWindow(const ReliefData &base, const CompiledFormula &f, const Settings2D &s2,
+                                                    double baseScale, const ColorSettings &c,
+                                                    const std::vector<uint32_t> &lut, float tintRange,
+                                                    const ReliefSettings &r, const Camera3D &cam, int w, int h,
+                                                    double maxCells, CancelToken *token,
+                                                    std::shared_ptr<const ReliefData> old) {
+    fc_hf_params p;
+    fc_hf_window win;
+    const int need = planWindow(base, r, cam, w, h, maxCells, old.get(), p, win);
+    if (need < 2) return need == 1 ? old : nullptr;
+
+    Region2D reg = base.region;
+    double dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
+    reliefToComplex(base, win.x0, win.z0, dx0, dy0);
+    reliefToComplex(base, double(win.x0) + double(win.cell) * win.gw, double(win.z0) + double(win.cell) * win.gh, dx1, dy1);
+    reg.scale = dx1 - dx0;
+    const int dg = reg.digits();
+    reg.cx = bigOffset(base.region.cx, (dx0 + dx1) / 2, dg);
+    reg.cy = bigOffset(base.region.cy, (dy0 + dy1) / 2, dg);
+    Settings2D s = s2;
+    s.autoIter = false;                 // 反復の上限は全体と同じにする（内側と外側の境目を変えないため）
+    s.maxIter = s2.effectiveIter(base.region.scale, baseScale);
+    IterationMap map;
+    if (!compute(f, s, reg, baseScale, win.gw, win.gh, token, &c, map)) return nullptr;
+    const float cs = 2.f / float(base.gh);
+    map.gradK = cs / win.cell;
+    map.lineScale = float(1.5 * std::max(1.0, r.detail));
+    std::shared_ptr<ReliefData> d = buildRelief(map, c, lut, tintRange, r, reg, w, token, &base);
+    if (!d) return nullptr;
+    d->x0 = win.x0;
+    d->z0 = win.z0;
+    d->cell = win.cell;
+    std::copy(win.core, win.core + 4, d->core);
+    fc_hf_finish_window(&p, &win, float(r.ao), d->height.data(), d->color.data(), d->ao.data());
+    d->blockMax.assign(size_t(fc_hf_block_count(d->gw, d->gh, d->blockSize)), 0.f);
+    fc_hf_build_blocks(d->gw, d->gh, d->height.data(), d->blockSize, d->blockMax.data());
+    if (token && token->cancelled()) return nullptr;
+    return d;
+}
+
 bool renderRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &cam, int w, int h,
-                  CancelToken *token, bool draft, std::vector<uint32_t> &out) {
+                  CancelToken *token, bool draft, std::vector<uint32_t> &out, const ReliefData *window, int samples) {
     clearVectorState();
     fc_hf_params p = makeParams(d, r, cam);
+    if (window && !r.columns) {
+        p.winHeight = window->height.data();
+        p.winColor = window->color.data();
+        p.winAo = window->ao.data();
+        p.winBlockMax = window->blockMax.data();
+        p.winGw = window->gw;
+        p.winGh = window->gh;
+        p.winX0 = window->x0;
+        p.winZ0 = window->z0;
+        p.winCell = window->cell;
+    }
+    if (samples > 0) p.supersample = samples;
     if (draft) p.supersample = 1;
     out.assign(size_t(w) * h, 0xFF000000u);
     parallelFor(h, [&](int y) {

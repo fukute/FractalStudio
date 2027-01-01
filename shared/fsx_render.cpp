@@ -177,6 +177,7 @@ bool compute(const CompiledFormula &f, const Settings2D &s, const Region2D &regi
     out.ss = 1;
     out.gpu = false;
     out.lineScale = 1;
+    out.gradK = 1;
     out.orbitKey = colors ? colors->orbitKey() : std::vector<double>{0.0};
 
     float *vp = out.values.data();
@@ -309,7 +310,7 @@ static std::vector<uint32_t> reduceGrain(const std::vector<uint32_t> &px, const 
 
 // ------------------------------------------------------------- 着色本体
 std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSettings &c,
-                                            const std::vector<uint32_t> &lutIn, double phase) {
+                                            const std::vector<uint32_t> &lutIn, double phase, ColorNorm *norm) {
     const int n = int(lutIn.size());
     if (n <= 0) return {};
     const uint32_t *lp = lutIn.data();
@@ -334,7 +335,11 @@ std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSetting
     const std::vector<float> &feat = featWork;
 
     float fLo = 0, fHi = 1;
-    if (colorMethodOrbitStat(method) != 0 && method != ColorMethod::Binary &&
+    const bool given = norm && norm->valid;
+    if (given) {
+        fLo = norm->lo;
+        fHi = norm->hi;
+    } else if (colorMethodOrbitStat(method) != 0 && method != ColorMethod::Binary &&
         method != ColorMethod::FieldLines && !colorMethodIsPattern(method)) {
         const bool incl = c.interiorByMethod && colorMethodCanColorInterior(method);
         std::vector<float> q = percentiles(feat, [&](size_t i) { return incl || values[i] >= 0; }, {0.01, 0.99});
@@ -345,13 +350,17 @@ std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSetting
 
     // ヒストグラム
     std::vector<float> histogram;
-    if (method == ColorMethod::Histogram) {
+    if (given) {
+        histogram = norm->histogram;
+    } else if (method == ColorMethod::Histogram) {
         size_t stride = std::max<size_t>(1, values.size() / 100000);
         for (size_t i = 0; i < values.size(); i += stride)
             if (values[i] >= 0) histogram.push_back(values[i]);
         std::sort(histogram.begin(), histogram.end());
     }
+    if (norm && !given) *norm = {true, fLo, fHi, histogram};
 
+    const float gradK = map.gradK;
     const float ln2 = 0.693147f;
     const float la = float(c.slopeAngle * M_PI / 180.0);
     const float lx = -std::cos(la) * 0.7f, ly = -std::sin(la) * 0.7f, lz = 0.71f;
@@ -378,7 +387,7 @@ std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSetting
     const bool doRelief = (hill > 0.001f || contours > 0) && method != ColorMethod::Slope &&
                           method != ColorMethod::Distance && !conv && !colorMethodIsPattern(method);
     const float patK = float(std::max(1, c.patternCells) * (method == ColorMethod::StainedGlass ? 2 : 1));
-    const int   patR = std::max(1, int(std::lround(c.patternLine * double(std::max(1, map.ss)))));
+    const int   patR = std::max(1, int(std::lround(c.patternLine * double(std::max(1, map.ss)) * double(map.gradK))));
     const float petalsF = float(std::max(2, c.petals));
     const float patSize = float(std::max(0.2, c.patternSize));
 
@@ -411,8 +420,8 @@ std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSetting
                     float u = vp[size_t(cy) * w + cx];
                     return u < 0 ? c0 : u;
                 };
-                ogx = (at(gxp + 1, gyp) - at(gxp - 1, gyp)) * 0.5f;
-                ogy = (at(gxp, gyp + 1) - at(gxp, gyp - 1)) * 0.5f;
+                ogx = (at(gxp + 1, gyp) - at(gxp - 1, gyp)) * 0.5f * gradK;
+                ogy = (at(gxp, gyp + 1) - at(gxp, gyp - 1)) * 0.5f * gradK;
             };
             auto normFeat = [&](size_t j) {
                 if (!fp) return 0.f;

@@ -56,14 +56,19 @@ static void blur1(const float *src, float *dst, int w, int h, int r) {
     free(tmp);
 }
 
-void fc_hf_compute_ao(int gw, int gh, const float *h, float heightScale, float strength, float *out) {
-    size_t n = (size_t)gw * gh;
-    float *b1 = (float *)malloc(sizeof(float) * n), *b2 = (float *)malloc(sizeof(float) * n);
-    int r1 = gh / 128 + 1, r2 = gh / 24 + 2;
+/// 谷の暗さを決めるための、広くぼかした高さを 2 段階
+static void ao_blurs(int gw, int gh, const float *h, int r1, int r2, float *b1, float *b2) {
     blur1(h, b1, gw, gh, r1);
     blur1(b1, b1, gw, gh, r1);
     blur1(h, b2, gw, gh, r2);
     blur1(b2, b2, gw, gh, r2);
+}
+
+void fc_hf_compute_ao(int gw, int gh, const float *h, float heightScale, float strength, float *out) {
+    size_t n = (size_t)gw * gh;
+    float *b1 = (float *)malloc(sizeof(float) * n), *b2 = (float *)malloc(sizeof(float) * n);
+    int r1 = gh / 128 + 1, r2 = gh / 24 + 2;
+    ao_blurs(gw, gh, h, r1, r2, b1, b2);
     float cs = 2.f / gh;
     for (size_t i = 0; i < n; i++) {
         float d1 = (b1[i] - h[i]) * heightScale / (r1 * cs * 2.f);
@@ -76,33 +81,46 @@ void fc_hf_compute_ao(int gw, int gh, const float *h, float heightScale, float s
 }
 
 // ---------- グリッド参照 ----------
+/// 地形 1 枚。p->win* があるときは、全体の粗い地形の上に、見えている所だけの細かい地形を重ねて持つ
+typedef struct {
+    int gw, gh, nbx, nbz, B;
+    const float *height, *color, *ao, *blockMax;
+    float X0, Z0, X1, Z1, cs;
+} hfgrid;
 typedef struct {
     const fc_hf_params *p;
     float X0, Z0, cs, hs, hmax;
-    int nbx, nbz;
+    hfgrid g[2];
+    int ng;
 } hfctx;
 
-static inline float Hc(const fc_hf_params *p, int i, int j) {
+static inline float Hc(const hfgrid *g, int i, int j) {
     if (i < 0) i = 0; if (j < 0) j = 0;
-    if (i >= p->gw) i = p->gw - 1;
-    if (j >= p->gh) j = p->gh - 1;
-    return p->height[(size_t)j * p->gw + i];
+    if (i >= g->gw) i = g->gw - 1;
+    if (j >= g->gh) j = g->gh - 1;
+    return g->height[(size_t)j * g->gw + i];
 }
 /// グリッド座標 (gx,gz)（セル単位）での双線形高さ（サンプルはセル中心）
-static inline float Hbil(const fc_hf_params *p, float gx, float gz) {
+static inline float Hbil(const hfgrid *g, float gx, float gz) {
     float x = gx - 0.5f, z = gz - 0.5f;
     int i = (int)floorf(x), j = (int)floorf(z);
     float u = x - i, v = z - j;
-    float a = Hc(p, i, j), b = Hc(p, i + 1, j), c = Hc(p, i, j + 1), d = Hc(p, i + 1, j + 1);
+    float a, b, c, d;
+    if (i >= 0 && j >= 0 && i + 1 < g->gw && j + 1 < g->gh) {
+        const float *q = g->height + (size_t)j * g->gw + i;
+        a = q[0]; b = q[1]; c = q[g->gw]; d = q[g->gw + 1];
+    } else {
+        a = Hc(g, i, j); b = Hc(g, i + 1, j); c = Hc(g, i, j + 1); d = Hc(g, i + 1, j + 1);
+    }
     return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
-static inline v3 colorAt(const fc_hf_params *p, float gx, float gz, int nearest) {
+static inline v3 colorAt(const hfgrid *g, float gx, float gz, int nearest) {
     if (nearest) {
         int i = (int)gx, j = (int)gz;
         if (i < 0) i = 0; if (j < 0) j = 0;
-        if (i >= p->gw) i = p->gw - 1;
-        if (j >= p->gh) j = p->gh - 1;
-        const float *c = p->color + 3 * ((size_t)j * p->gw + i);
+        if (i >= g->gw) i = g->gw - 1;
+        if (j >= g->gh) j = g->gh - 1;
+        const float *c = g->color + 3 * ((size_t)j * g->gw + i);
         return V3(c[0], c[1], c[2]);
     }
     float x = gx - 0.5f, z = gz - 0.5f;
@@ -112,30 +130,35 @@ static inline v3 colorAt(const fc_hf_params *p, float gx, float gz, int nearest)
     for (int k = 0; k < 4; k++) {
         int ii = i + (k & 1), jj = j + (k >> 1);
         if (ii < 0) ii = 0; if (jj < 0) jj = 0;
-        if (ii >= p->gw) ii = p->gw - 1;
-        if (jj >= p->gh) jj = p->gh - 1;
+        if (ii >= g->gw) ii = g->gw - 1;
+        if (jj >= g->gh) jj = g->gh - 1;
         float w = ((k & 1) ? u : 1 - u) * ((k >> 1) ? v : 1 - v);
-        const float *c = p->color + 3 * ((size_t)jj * p->gw + ii);
+        const float *c = g->color + 3 * ((size_t)jj * g->gw + ii);
         r = vadd(r, V3(c[0] * w, c[1] * w, c[2] * w));
     }
     return r;
 }
-static inline float aoAt(const fc_hf_params *p, float gx, float gz) {
-    if (!p->ao) return 1.f;
+static inline float aoAt(const hfgrid *g, float gx, float gz) {
+    if (!g->ao) return 1.f;
     int i = (int)gx, j = (int)gz;
     if (i < 0) i = 0; if (j < 0) j = 0;
-    if (i >= p->gw) i = p->gw - 1;
-    if (j >= p->gh) j = p->gh - 1;
-    return p->ao[(size_t)j * p->gw + i];
+    if (i >= g->gw) i = g->gw - 1;
+    if (j >= g->gh) j = g->gh - 1;
+    return g->ao[(size_t)j * g->gw + i];
+}
+/// その場所の色や高さを読む地形（細かいほうがあればそちら）
+static inline const hfgrid *gridAt(const hfctx *H, float x, float z) {
+    const hfgrid *w = &H->g[1];
+    return H->ng > 1 && x >= w->X0 && x <= w->X1 && z >= w->Z0 && z <= w->Z1 ? w : &H->g[0];
 }
 
-/// レイとハイトフィールドの交差。成功で 1
-static int trace(const hfctx *H, v3 ro, v3 rd, float tmaxLimit, float *tHit, v3 *nHit, int anyHit) {
+/// レイと 1 枚の地形の交差を tminLimit〜tmaxLimit の間で調べる。成功で 1
+static int trace_grid(const hfctx *H, const hfgrid *G, v3 ro, v3 rd, float tminLimit, float tmaxLimit, float *tHit, v3 *nHit, int anyHit) {
     const fc_hf_params *p = H->p;
-    float X1 = -H->X0, Z1 = 1.f;
-    float bmin[3] = {H->X0, 0.f, H->Z0}, bmax[3] = {X1, H->hmax * 1.001f + 1e-6f, Z1};
+    // 床（高さ 0）ちょうどの所を、丸めの誤差で通り抜けないように、下は少し余らせる
+    float bmin[3] = {G->X0, -2e-4f, G->Z0}, bmax[3] = {G->X1, H->hmax * 1.001f + 1e-6f, G->Z1};
     float o[3] = {ro.x, ro.y, ro.z}, d[3] = {rd.x, rd.y, rd.z};
-    float t0 = 0, t1 = tmaxLimit;
+    float t0 = tminLimit, t1 = tmaxLimit;
     int entryAxis = -1;
     for (int a = 0; a < 3; a++) {
         if (fabsf(d[a]) < 1e-12f) {
@@ -150,46 +173,56 @@ static int trace(const hfctx *H, v3 ro, v3 rd, float tmaxLimit, float *tHit, v3 
         }
     }
     const int cols = p->columns;
-    const float cs = H->cs, hs = H->hs;
-    const int B = p->blockSize > 0 ? p->blockSize : 16;
+    const float cs = G->cs, hs = H->hs, ics = 1.f / cs;
+    const int B = G->B;
     const float bcs = cs * B;
     // ブロック DDA
     float sx = ro.x + rd.x * t0, sz = ro.z + rd.z * t0;
-    int bx = (int)floorf((sx - H->X0) / bcs), bz = (int)floorf((sz - H->Z0) / bcs);
+    int bx = (int)floorf((sx - G->X0) / bcs), bz = (int)floorf((sz - G->Z0) / bcs);
     if (bx < 0) bx = 0; if (bz < 0) bz = 0;
-    if (bx >= H->nbx) bx = H->nbx - 1;
-    if (bz >= H->nbz) bz = H->nbz - 1;
+    if (bx >= G->nbx) bx = G->nbx - 1;
+    if (bz >= G->nbz) bz = G->nbz - 1;
     int stepX = rd.x > 0 ? 1 : -1, stepZ = rd.z > 0 ? 1 : -1;
-    float tDx = fabsf(rd.x) > 1e-12f ? bcs / fabsf(rd.x) : 1e30f;
-    float tDz = fabsf(rd.z) > 1e-12f ? bcs / fabsf(rd.z) : 1e30f;
-    float nextX = fabsf(rd.x) > 1e-12f ? ((H->X0 + (bx + (stepX > 0)) * bcs) - ro.x) / rd.x : 1e30f;
-    float nextZ = fabsf(rd.z) > 1e-12f ? ((H->Z0 + (bz + (stepZ > 0)) * bcs) - ro.z) / rd.z : 1e30f;
+    const int useX = fabsf(rd.x) > 1e-12f, useZ = fabsf(rd.z) > 1e-12f;
+    const float irx = useX ? 1.f / rd.x : 0, irz = useZ ? 1.f / rd.z : 0;
+    float tDx = useX ? bcs * fabsf(irx) : 1e30f;
+    float tDz = useZ ? bcs * fabsf(irz) : 1e30f;
+    // 境目までの距離は、地形に入る点から測る。カメラから測ると、真下に近い向きで
+    // 桁が落ちて大きく狂い、面を見失ったり、影でないところが影になったりする（ざらざらの原因だった）
+    float nextX = useX ? t0 + ((G->X0 + (bx + (stepX > 0)) * bcs) - sx) * irx : 1e30f;
+    float nextZ = useZ ? t0 + ((G->Z0 + (bz + (stepZ > 0)) * bcs) - sz) * irz : 1e30f;
     float tb0 = t0;
     int lastAxis = entryAxis == 1 ? -1 : (entryAxis == 0 ? 0 : (entryAxis == 2 ? 2 : -1));
-    while (tb0 < t1 && bx >= 0 && bz >= 0 && bx < H->nbx && bz < H->nbz) {
-        float tb1 = fminf(fminf(nextX, nextZ), t1);
+    // なめらかな面は、四隅の点が変わる所（セルの中心どうしを結んだ線）で区切って進む
+    const float off = cols ? 0.f : 0.5f;
+    while (tb0 < t1 && bx >= 0 && bz >= 0 && bx < G->nbx && bz < G->nbz) {
+        float tb1 = fmaxf(tb0, fminf(fminf(nextX, nextZ), t1));
         float ya = ro.y + rd.y * tb0, yb = ro.y + rd.y * tb1;
-        float bm = p->blockMax[bz * H->nbx + bx] * hs;
+        float bm = G->blockMax[bz * G->nbx + bx] * hs;
         if (fminf(ya, yb) <= bm) {
             // セル DDA（ブロック内）
             float t = tb0;
-            float gx = (ro.x + rd.x * (t + 1e-6f) - H->X0) / cs, gz = (ro.z + rd.z * (t + 1e-6f) - H->Z0) / cs;
-            int i = (int)floorf(gx), j = (int)floorf(gz);
+            float gx = (ro.x + rd.x * t - G->X0) * ics - off, gz = (ro.z + rd.z * t - G->Z0) * ics - off;
+            int i = (int)floorf(gx + 1e-4f * stepX), j = (int)floorf(gz + 1e-4f * stepZ);
             int imin = bx * B, imax = bx * B + B - 1, jmin = bz * B, jmax = bz * B + B - 1;
-            if (imax >= p->gw) imax = p->gw - 1;
-            if (jmax >= p->gh) jmax = p->gh - 1;
-            if (i < imin) i = imin; if (i > imax) i = imax;
-            if (j < jmin) j = jmin; if (j > jmax) j = jmax;
-            float cDx = fabsf(rd.x) > 1e-12f ? cs / fabsf(rd.x) : 1e30f;
-            float cDz = fabsf(rd.z) > 1e-12f ? cs / fabsf(rd.z) : 1e30f;
-            float cnx = fabsf(rd.x) > 1e-12f ? ((H->X0 + (i + (stepX > 0)) * cs) - ro.x) / rd.x : 1e30f;
-            float cnz = fabsf(rd.z) > 1e-12f ? ((H->Z0 + (j + (stepZ > 0)) * cs) - ro.z) / rd.z : 1e30f;
+            if (imax >= G->gw) imax = G->gw - 1;
+            if (jmax >= G->gh) jmax = G->gh - 1;
+            if (cols) {
+                if (i < imin) i = imin; if (i > imax) i = imax;
+                if (j < jmin) j = jmin; if (j > jmax) j = jmax;
+            }
+            float cDx = useX ? cs * fabsf(irx) : 1e30f;
+            float cDz = useZ ? cs * fabsf(irz) : 1e30f;
+            float cnx = useX ? t + ((i + (stepX > 0)) - gx) * cs * irx : 1e30f;
+            float cnz = useZ ? t + ((j + (stepZ > 0)) - gz) * cs * irz : 1e30f;
             int la = lastAxis;
+            float d0 = 0;
+            if (!cols) d0 = ya - Hbil(G, gx + off, gz + off) * hs;
             while (t < tb1) {
-                float te = fminf(fminf(cnx, cnz), tb1);
+                float te = fmaxf(t, fminf(fminf(cnx, cnz), tb1));
                 float y0 = ro.y + rd.y * t, y1 = ro.y + rd.y * te;
                 if (cols) {
-                    float hc = p->height[(size_t)j * p->gw + i] * hs;
+                    float hc = G->height[(size_t)j * G->gw + i] * hs;
                     if (y0 <= hc) {
                         *tHit = t;
                         if (la == 0) *nHit = V3(-(float)stepX, 0, 0);
@@ -203,43 +236,64 @@ static int trace(const hfctx *H, v3 ro, v3 rd, float tmaxLimit, float *tHit, v3 
                         return 1;
                     }
                 } else {
-                    float g0x = (ro.x + rd.x * t - H->X0) / cs, g0z = (ro.z + rd.z * t - H->Z0) / cs;
-                    float g1x = (ro.x + rd.x * te - H->X0) / cs, g1z = (ro.z + rd.z * te - H->Z0) / cs;
-                    float d0 = y0 - Hbil(p, g0x, g0z) * hs;
-                    float d1 = y1 - Hbil(p, g1x, g1z) * hs;
+                    float d1 = y1 - Hbil(G, (ro.x + rd.x * te - G->X0) * ics, (ro.z + rd.z * te - G->Z0) * ics) * hs;
                     if (d0 <= 0 || d1 <= 0) {
                         float ta = t, tbb = te;
                         if (d0 <= 0) tbb = t;
-                        else {
-                            for (int k = 0; k < 6; k++) {
+                        else if (!anyHit) {
+                            // 真下に近い向きでは 1 区間がとても長いので、区間の数ではなく長さで打ち切る
+                            for (int k = 0; k < 24 && (k < 6 || tbb - ta > cs * 0.02f); k++) {
                                 float tm = 0.5f * (ta + tbb);
                                 v3 q = vadd(ro, vmul(rd, tm));
-                                float dm = q.y - Hbil(p, (q.x - H->X0) / cs, (q.z - H->Z0) / cs) * hs;
+                                float dm = q.y - Hbil(G, (q.x - G->X0) * ics, (q.z - G->Z0) * ics) * hs;
                                 if (dm <= 0) tbb = tm; else ta = tm;
                             }
                         }
                         *tHit = tbb;
                         if (!anyHit) {
                             v3 q = vadd(ro, vmul(rd, tbb));
-                            float qx = (q.x - H->X0) / cs, qz = (q.z - H->Z0) / cs;
+                            float qx = (q.x - G->X0) * ics, qz = (q.z - G->Z0) * ics;
                             float e = p->normalEps > 0.1f ? p->normalEps : 0.75f;
-                            float hx = (Hbil(p, qx + e, qz) - Hbil(p, qx - e, qz)) * hs / (2 * e * cs);
-                            float hz = (Hbil(p, qx, qz + e) - Hbil(p, qx, qz - e)) * hs / (2 * e * cs);
+                            float hx = (Hbil(G, qx + e, qz) - Hbil(G, qx - e, qz)) * hs / (2 * e * cs);
+                            float hz = (Hbil(G, qx, qz + e) - Hbil(G, qx, qz - e)) * hs / (2 * e * cs);
                             *nHit = vnorm(V3(-hx, 1, -hz));
                         }
                         return 1;
                     }
+                    d0 = d1;
                 }
                 if (cnx < cnz) { i += stepX; cnx += cDx; la = 0; }
                 else { j += stepZ; cnz += cDz; la = 2; }
                 t = te;
-                if (i < imin || i > imax || j < jmin || j > jmax) break;
+                if (cols && (i < imin || i > imax || j < jmin || j > jmax)) break;
             }
         }
-        if (nextX < nextZ) { bx += stepX; tb0 = nextX; nextX += tDx; lastAxis = 0; }
-        else { bz += stepZ; tb0 = nextZ; nextZ += tDz; lastAxis = 2; }
+        if (nextX < nextZ) { bx += stepX; tb0 = fmaxf(tb0, nextX); nextX += tDx; lastAxis = 0; }
+        else { bz += stepZ; tb0 = fmaxf(tb0, nextZ); nextZ += tDz; lastAxis = 2; }
     }
     return 0;
+}
+
+/// 全体の地形と、細かい地形（あれば）を、手前から順に調べる
+static int trace(const hfctx *H, v3 ro, v3 rd, float tmax, float *tHit, v3 *nHit, int anyHit) {
+    if (H->ng < 2) return trace_grid(H, &H->g[0], ro, rd, 0, tmax, tHit, nHit, anyHit);
+    const hfgrid *w = &H->g[1];
+    float a = 0, b = tmax;
+    const float o[2] = {ro.x, ro.z}, d[2] = {rd.x, rd.z}, lo[2] = {w->X0, w->Z0}, hi[2] = {w->X1, w->Z1};
+    for (int k = 0; k < 2; k++) {
+        if (fabsf(d[k]) < 1e-12f) {
+            if (o[k] < lo[k] || o[k] > hi[k]) b = -1;
+            continue;
+        }
+        float ta = (lo[k] - o[k]) / d[k], tb = (hi[k] - o[k]) / d[k];
+        if (ta > tb) { float t = ta; ta = tb; tb = t; }
+        if (ta > a) a = ta;
+        if (tb < b) b = tb;
+    }
+    if (a >= b) return trace_grid(H, &H->g[0], ro, rd, 0, tmax, tHit, nHit, anyHit);
+    if (a > 0 && trace_grid(H, &H->g[0], ro, rd, 0, a, tHit, nHit, anyHit)) return 1;
+    if (trace_grid(H, w, ro, rd, a, b, tHit, nHit, anyHit)) return 1;
+    return b < tmax && trace_grid(H, &H->g[0], ro, rd, b, tmax, tHit, nHit, anyHit);
 }
 
 static v3 skyColor(const fc_hf_params *p, v3 rd) {
@@ -261,13 +315,14 @@ static v3 skyColor(const fc_hf_params *p, v3 rd) {
 static v3 shade_ground(const hfctx *H, v3 ro, v3 rd, float t, v3 n, int doShadow) {
     const fc_hf_params *p = H->p;
     v3 pos = vadd(ro, vmul(rd, t));
-    float gx = (pos.x - H->X0) / H->cs, gz = (pos.z - H->Z0) / H->cs;
+    const hfgrid *G = gridAt(H, pos.x, pos.z);
+    float gx = (pos.x - G->X0) / G->cs, gz = (pos.z - G->Z0) / G->cs;
     if (p->columns) {
         // 側面の場合はセルの内側を参照
         gx -= n.x * 0.01f;
         gz -= n.z * 0.01f;
     }
-    v3 col = colorAt(p, gx, gz, p->columns);
+    v3 col = colorAt(G, gx, gz, p->columns);
     if (p->strataAmt > 0.001f) {
         // 地層。崖の面は「当たった高さ」で色を決めないと縦縞になる
         float hv = pos.y * p->strataScale;
@@ -285,13 +340,13 @@ static v3 shade_ground(const hfctx *H, v3 ro, v3 rd, float t, v3 n, int doShadow
         float steep = smoothf(0.22f, 0.62f, 1.f - n.y);        // 急な面ほど強く
         col = vadd(vmul(col, 1 - p->strataAmt * steep), vmul(sc, p->strataAmt * steep));
     }
-    float ao = aoAt(p, gx, gz);
+    float ao = aoAt(G, gx, gz);
     v3 L = vload(p->light);
     float diff = fmaxf(0, vdot(n, L));
     float sh = 1.f;
     if (doShadow && p->shadows && diff > 0) {
         float th; v3 nn;
-        v3 o2 = vadd(pos, vmul(n, H->cs * 0.6f + 1e-5f));
+        v3 o2 = vadd(pos, vmul(n, G->cs * 0.6f + 1e-5f));
         if (trace(H, o2, L, 1e30f, &th, &nn, 1)) sh = clampf(p->shadowFill, 0.f, 1.f);
     }
     if (p->columns && n.y < 0.5f) col = vmul(col, 1.f - p->sideDarken);
@@ -347,8 +402,9 @@ static v3 radiance(const hfctx *H, v3 ro, v3 rd, float camScale, float *depthOut
     }
     if (tw > 0 && (!hit || tw < t)) {
         v3 pw = vadd(ro, vmul(rd, tw));
-        float gx = (pw.x - H->X0) / H->cs, gz = (pw.z - H->Z0) / H->cs;
-        float ground = Hbil(p, gx, gz) * H->hs;
+        const hfgrid *G = gridAt(H, pw.x, pw.z);
+        float gx = (pw.x - G->X0) / G->cs, gz = (pw.z - G->Z0) / G->cs;
+        float ground = Hbil(G, gx, gz) * H->hs;
         float depth = fmaxf(0, p->waterLevel * H->hs - ground);
         // さざ波・うねり（方向の違う正弦波の和の勾配）
         float wx = sinf(pw.x * 140.f + pw.z * 60.f) * 0.02f + sinf(pw.x * 47.f - pw.z * 110.f) * 0.02f;
@@ -377,7 +433,7 @@ static v3 radiance(const hfctx *H, v3 ro, v3 rd, float camScale, float *depthOut
         v3 under = vadd(vmul(vload(p->waterShallow), 1 - k), vmul(vload(p->waterDeep), k));
         // 浅いところは底が透ける
         if (depth < H->hs * 0.05f) {
-            v3 bottom = vmul(colorAt(p, gx, gz, 0), 0.6f);
+            v3 bottom = vmul(colorAt(G, gx, gz, 0), 0.6f);
             float s = depth / (H->hs * 0.05f);
             under = vadd(vmul(bottom, 1 - s), vmul(under, s));
         }
@@ -401,12 +457,27 @@ static void make_ctx(const fc_hf_params *p, hfctx *H) {
     H->X0 = -(float)p->gw / p->gh;
     H->Z0 = -1.f;
     H->hs = p->heightScale;
-    int B = p->blockSize > 0 ? p->blockSize : 16;
-    H->nbx = (p->gw + B - 1) / B;
-    H->nbz = (p->gh + B - 1) / B;
+    const int B = p->blockSize > 0 ? p->blockSize : 16;
+    hfgrid *g = &H->g[0];
+    g->gw = p->gw; g->gh = p->gh; g->height = p->height; g->color = p->color; g->ao = p->ao; g->blockMax = p->blockMax;
+    g->X0 = H->X0; g->Z0 = H->Z0; g->cs = H->cs;
+    g->X1 = -H->X0; g->Z1 = 1.f;
+    H->ng = 1;
+    if (p->winHeight && !p->columns) {
+        g = &H->g[1];
+        g->gw = p->winGw; g->gh = p->winGh; g->height = p->winHeight; g->color = p->winColor; g->ao = p->winAo; g->blockMax = p->winBlockMax;
+        g->X0 = p->winX0; g->Z0 = p->winZ0; g->cs = p->winCell;
+        g->X1 = g->X0 + g->gw * g->cs; g->Z1 = g->Z0 + g->gh * g->cs;
+        H->ng = 2;
+    }
     float m = 0;
-    int nb = H->nbx * H->nbz;
-    for (int i = 0; i < nb; i++) if (p->blockMax[i] > m) m = p->blockMax[i];
+    for (int k = 0; k < H->ng; k++) {
+        g = &H->g[k];
+        g->B = B;
+        g->nbx = (g->gw + B - 1) / B;
+        g->nbz = (g->gh + B - 1) / B;
+        for (int i = 0, nb = g->nbx * g->nbz; i < nb; i++) if (g->blockMax[i] > m) m = g->blockMax[i];
+    }
     H->hmax = m * H->hs;
 }
 
@@ -427,14 +498,13 @@ void fc_hf_render_rows(const fc_hf_params *p, int W, int Hh, int y0, int y1, uin
     v3 ro = vload(p->camPos), f = vload(p->camFwd), r = vload(p->camRight), u = vload(p->camUp);
     float aspect = (float)W / Hh;
     float th = p->tanHalf;
-    int ss = p->supersample > 1 ? 2 : 1;
+    int ss = p->supersample > 1 ? (p->supersample < 4 ? p->supersample : 4) : 1;
     float camScale = sqrtf(vdot(ro, ro)) > 0.5f ? 1.f : 1.f;
     for (int y = y0; y < y1; y++) {
         for (int x = 0; x < W; x++) {
             v3 acc = V3(0, 0, 0);
             for (int s = 0; s < ss * ss; s++) {
-                float ox = ss == 1 ? 0.5f : 0.25f + 0.5f * (s & 1);
-                float oy = ss == 1 ? 0.5f : 0.25f + 0.5f * (s >> 1);
+                float ox = ((s % ss) + 0.5f) / ss, oy = ((s / ss) + 0.5f) / ss;
                 float uu = (x + ox) / W, vv = (y + oy) / Hh;
                 v3 rd = vnorm(vadd(f, vadd(vmul(r, (2 * uu - 1) * aspect * th), vmul(u, (1 - 2 * vv) * th))));
                 acc = vadd(acc, radiance(&H, ro, rd, camScale, NULL));
@@ -455,4 +525,146 @@ float fc_hf_pick(const fc_hf_params *p, int W, int Hh, float uu, float vv) {
     float t; v3 n;
     if (trace(&H, ro, rd, 1e30f, &t, &n, 0)) return t;
     return -1.f;
+}
+
+// ======================================================================
+//  見えている所だけの細かい地形（窓）
+//
+//  地形全体の点の数は決まっているので、カメラを近づけるほど 1 つの点が大きく見えて粗くなる。
+//  そこで、いま大きく見えている範囲だけを細かく計算し直して、全体の地形の上に重ねる。
+// ======================================================================
+static int cmp_float(const void *a, const void *b) {
+    float x = *(const float *)a, y = *(const float *)b;
+    return x < y ? -1 : x > y;
+}
+
+int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double maxCells, int maxSide, fc_hf_window *out) {
+    if (p->columns || W < 1 || Hh < 1) return 0;
+    fc_hf_params q = *p;
+    q.winHeight = NULL;
+    hfctx H;
+    make_ctx(&q, &H);
+    v3 ro = vload(p->camPos), f = vload(p->camFwd), r = vload(p->camRight), u = vload(p->camUp);
+    const float aspect = (float)W / Hh, pix = 2 * p->tanHalf / Hh;
+    enum { NX = 80, NY = 50 };
+    float *sx = (float *)malloc(sizeof(float) * NX * NY * 4);
+    float *sz = sx + NX * NY, *want = sz + NX * NY, *sorted = want + NX * NY;
+    int n = 0;
+    for (int y = 0; y < NY; y++)
+        for (int x = 0; x < NX; x++) {
+            float uu = (x + 0.5f) / NX, vv = (y + 0.5f) / NY;
+            v3 rd = vnorm(vadd(f, vadd(vmul(r, (2 * uu - 1) * aspect * p->tanHalf), vmul(u, (1 - 2 * vv) * p->tanHalf))));
+            float t; v3 nn;
+            if (!trace(&H, ro, rd, 1e30f, &t, &nn, 0)) continue;
+            sx[n] = ro.x + rd.x * t;
+            sz[n] = ro.z + rd.z * t;
+            want[n] = fmaxf(1e-9f, t * vdot(rd, f) * pix / detail);      // ほしいセルの大きさ
+            n++;
+        }
+    int found = 0;
+    if (n >= 8) {
+        memcpy(sorted, want, sizeof(float) * n);
+        qsort(sorted, (size_t)n, sizeof(float), cmp_float);
+        // 手前から何割を覆うかを変えてみて、全体としていちばん細かくなるものを選ぶ
+        static const float part[] = {1.f, 0.85f, 0.7f, 0.55f, 0.4f, 0.28f, 0.18f};
+        float best = 0.12f;
+        for (int k = 0; k < 7; k++) {
+            const float lim = sorted[(int)((n - 1) * part[k])], low = sorted[(int)((n - 1) * part[k] * 0.1f)];
+            float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+            for (int i = 0; i < n; i++) {
+                if (want[i] > lim) continue;
+                x0 = fminf(x0, sx[i]); x1 = fmaxf(x1, sx[i]);
+                z0 = fminf(z0, sz[i]); z1 = fmaxf(z1, sz[i]);
+            }
+            const float core[4] = {x0, z0, x1, z1};
+            // 画面の端・つなぎ目・影のための余白
+            const float m = 0.05f * fmaxf(x1 - x0, z1 - z0) + 24 * low;
+            x0 = fmaxf(H.X0, x0 - m); x1 = fminf(-H.X0, x1 + m);
+            z0 = fmaxf(H.Z0, z0 - m); z1 = fminf(1.f, z1 + m);
+            const double area = (double)(x1 - x0) * (z1 - z0);
+            double c = low;
+            c = fmax(c, sqrt(area / maxCells));
+            c = fmax(c, fmax(x1 - x0, z1 - z0) / maxSide);
+            if (c > H.cs / 1.25) continue;
+            float score = 0;
+            for (int i = 0; i < n; i++) {
+                if (sx[i] < x0 || sx[i] > x1 || sz[i] < z0 || sz[i] > z1) continue;
+                score += fmaxf(0, log2f(H.cs / fmaxf((float)c, want[i])));
+            }
+            score /= n;
+            if (score <= best) continue;
+            best = score;
+            out->cell = (float)c;
+            out->x0 = x0;
+            out->z0 = z0;
+            out->gw = (int)fmax(32, floor((x1 - x0) / c));
+            out->gh = (int)fmax(32, floor((z1 - z0) / c));
+            memcpy(out->core, core, sizeof core);
+            found = 1;
+        }
+    }
+    free(sx);
+    return found;
+}
+
+void fc_hf_finish_window(const fc_hf_params *p, const fc_hf_window *w, float aoStrength, float *height, float *color, float *ao) {
+    hfctx H;
+    fc_hf_params q = *p;
+    q.winHeight = NULL;
+    make_ctx(&q, &H);
+    const hfgrid *G = &H.g[0];
+    // 縁では全体の地形と高さ・色をそろえて、つなぎ目が見えないようにする（地形の端に接する辺はそのまま）
+    const int band = 20;
+    const float eps = H.cs * 0.5f;
+    const float X1 = w->x0 + w->gw * w->cell, Z1 = w->z0 + w->gh * w->cell;
+    const int openL = w->x0 > H.X0 + eps, openR = X1 < -H.X0 - eps, openT = w->z0 > H.Z0 + eps, openB = Z1 < 1.f - eps;
+    for (int j = 0; j < w->gh; j++)
+        for (int i = 0; i < w->gw; i++) {
+            int e = band;
+            if (openL && i < e) e = i;
+            if (openR && w->gw - 1 - i < e) e = w->gw - 1 - i;
+            if (openT && j < e) e = j;
+            if (openB && w->gh - 1 - j < e) e = w->gh - 1 - j;
+            if (e >= band) continue;
+            const float a = (float)e / band;
+            const float gx = (w->x0 + (i + 0.5f) * w->cell - H.X0) / H.cs, gz = (w->z0 + (j + 0.5f) * w->cell - H.Z0) / H.cs;
+            const size_t k = (size_t)j * w->gw + i;
+            height[k] = height[k] * a + Hbil(G, gx, gz) * (1 - a);
+            const v3 c = colorAt(G, gx, gz, 0);
+            color[3 * k] = color[3 * k] * a + c.x * (1 - a);
+            color[3 * k + 1] = color[3 * k + 1] * a + c.y * (1 - a);
+            color[3 * k + 2] = color[3 * k + 2] * a + c.z * (1 - a);
+        }
+    // 谷の暗さ。まわりの高さは全体の地形から取る（窓の中だけで求めると、明るさが全体と合わない）
+    // 広くぼかすので、先に縮めてからでも結果はほとんど変わらず、ずっと速い
+    const int r1 = p->gh / 128 + 1, r2 = p->gh / 24 + 2;
+    const int q4 = r1 >= 16 ? 4 : (r1 >= 8 ? 2 : 1);
+    const int sw = (p->gw + q4 - 1) / q4, sh = (p->gh + q4 - 1) / q4;
+    const size_t n = (size_t)sw * sh;
+    float *sm = (float *)malloc(sizeof(float) * n), *b1 = (float *)malloc(sizeof(float) * n), *b2 = (float *)malloc(sizeof(float) * n);
+    for (int j = 0; j < sh; j++)
+        for (int i = 0; i < sw; i++) {
+            float a = 0;
+            for (int y = 0; y < q4; y++)
+                for (int x = 0; x < q4; x++) a += Hc(G, i * q4 + x, j * q4 + y);
+            sm[(size_t)j * sw + i] = a / (q4 * q4);
+        }
+    ao_blurs(sw, sh, sm, r1 / q4, r2 / q4, b1, b2);
+    free(sm);
+    hfgrid g1 = *G;
+    g1.gw = sw;
+    g1.gh = sh;
+    hfgrid g2 = g1;
+    g1.height = b1;
+    g2.height = b2;
+    for (int j = 0; j < w->gh; j++)
+        for (int i = 0; i < w->gw; i++) {
+            const float gx = (w->x0 + (i + 0.5f) * w->cell - H.X0) / H.cs, gz = (w->z0 + (j + 0.5f) * w->cell - H.Z0) / H.cs;
+            const size_t k = (size_t)j * w->gw + i;
+            const float d1 = (Hbil(&g1, gx / q4, gz / q4) - height[k]) * H.hs / (r1 * H.cs * 2.f);
+            const float d2 = (Hbil(&g2, gx / q4, gz / q4) - height[k]) * H.hs / (r2 * H.cs * 2.f);
+            ao[k] = 1.f - aoStrength * clampf(d1 * 0.6f + d2 * 0.6f, 0.f, 1.f);
+        }
+    free(b1);
+    free(b2);
 }

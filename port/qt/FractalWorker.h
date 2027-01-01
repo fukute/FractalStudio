@@ -92,6 +92,7 @@ private:
     std::string reliefMapKey_;
     std::shared_ptr<const fsx::ReliefData> terrain_;
     std::string terrainKey_;
+    std::shared_ptr<const fsx::ReliefData> window_;     // 見えている所だけの細かい地形（terrain_ から作ったもの）
     double secReliefPixel_ = 0;      // 前回、粗い絵の 1 画素にかかった時間
 
     // 立体

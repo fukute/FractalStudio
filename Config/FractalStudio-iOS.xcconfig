@@ -7,7 +7,7 @@ FRACTAL_IOS_BUNDLE_ID = io.github.fukute.FractalStudio
 
 // 版とビルド番号。App Store Connect に送るたびに、ビルド番号を前より大きくする
 MARKETING_VERSION = 1.0
-CURRENT_PROJECT_VERSION = 2
+CURRENT_PROJECT_VERSION = 3
 
 #include? "FractalStudio.local.xcconfig"
 

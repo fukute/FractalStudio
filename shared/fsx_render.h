@@ -34,8 +34,16 @@ struct IterationMap {
     std::vector<double> orbitKey{0.0};
     bool gpu = false;
     float lineScale = 1;            // 出力1画素あたりの格子セル数
+    float gradK = 1;                // 隣との差に掛ける値。一部だけ細かく計算した地形で、全体と同じ色・陰影にするため
 
     bool valid() const { return width > 0 && height > 0 && values.size() == size_t(width) * size_t(height); }
+};
+
+/// 着色のときに絵全体から求める基準。一部だけを計算し直したときも、全体と同じ基準で塗るために取っておく
+struct ColorNorm {
+    bool valid = false;
+    float lo = 0, hi = 1;
+    std::vector<float> histogram;
 };
 
 /// 計算の中断を伝える
@@ -80,7 +88,8 @@ std::vector<uint32_t> colorize(const IterationMap &map, const ColorSettings &c,
 
 /// 着色だけ（縮小・ざらつき取り・仕上げをしない）。出力はマップと同じ大きさ。地形の色に使う
 std::vector<uint32_t> colorizePacked(const IterationMap &map, const ColorSettings &c,
-                                     const std::vector<uint32_t> &packedLut, double phase);
+                                     const std::vector<uint32_t> &packedLut, double phase,
+                                     ColorNorm *norm = nullptr);
 
 /// 仕上げ：明るさ・コントラスト・彩度・ガンマをかけ、最後に階調の段差を散らす
 void finish(std::vector<uint32_t> &px, int width, int height, const ColorSettings &c);

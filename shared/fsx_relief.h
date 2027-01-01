@@ -19,6 +19,12 @@ struct ReliefData {
     int blockSize = 16;
     Region2D region;
     bool coarse = false;           // すぐに出すための粗い地形か
+
+    // 高さと色の基準。見えている所だけを細かく作り直すときに、全体とそろえるために使う
+    struct Stats { float vmin = 0, p90 = 1, p995 = 1, xmax = 1, lref = 1; ColorNorm color; } stats;
+    // 全体の一部だけを細かくした地形のときの、置き場所（ワールド座標）
+    float x0 = 0, z0 = 0, cell = 0;
+    float core[4] = {0, 0, 0, 0};
 };
 
 /// 地形の点の数：出力の画素数 × 細かさ（maxCells を超えないように縮める）
@@ -32,11 +38,25 @@ float gradientTintRange(const GradientPalette &g);
 std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSettings &c,
                                         const std::vector<uint32_t> &lut, float tintRange,
                                         const ReliefSettings &r, const Region2D &region,
-                                        int outWidth, CancelToken *token);
+                                        int outWidth, CancelToken *token, const ReliefData *base = nullptr);
 
-/// 描く。draft は下見用（1 画素 1 点）。止めたら false
+/// いまのカメラで細かい地形が要るか。0：要らない、1：old がそのまま使える、2：作る必要がある
+int reliefWindowNeed(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,
+                     const ReliefData *old);
+
+/// カメラを近づけて 1 点 1 点が大きく見えているとき、見えている所だけを細かく計算し直した地形を作る。
+/// 要らないときは null。old がそのまま使えるときは old を返す（同じ base から作ったものに限る）
+std::shared_ptr<const ReliefData> buildReliefWindow(const ReliefData &base, const CompiledFormula &f, const Settings2D &s2,
+                                                    double baseScale, const ColorSettings &c,
+                                                    const std::vector<uint32_t> &lut, float tintRange,
+                                                    const ReliefSettings &r, const Camera3D &cam, int w, int h,
+                                                    double maxCells, CancelToken *token,
+                                                    std::shared_ptr<const ReliefData> old = nullptr);
+
+/// 描く。draft は下見用（1 画素 1 点）。samples は 1 画素を n×n 点で描くときの n（0 なら設定どおり）。止めたら false
 bool renderRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &cam, int w, int h,
-                  CancelToken *token, bool draft, std::vector<uint32_t> &out);
+                  CancelToken *token, bool draft, std::vector<uint32_t> &out, const ReliefData *window = nullptr,
+                  int samples = 0);
 
 /// 画面の位置 (u, v) に見えている地形の点。何も無ければ false
 bool pickRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &cam, int w, int h,

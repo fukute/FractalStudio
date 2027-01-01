@@ -49,7 +49,12 @@ bool FrameRenderer::render(const Scene &s, const FrameOptions &o, CancelToken *t
     reliefGridSize(w, h, s.relief.detail, o.reliefCells, gw, gh);
     if (!compute(*formula_, s.settings, s.region, s.baseScale, gw, gh, token, &s.colors, map)) return false;
     std::shared_ptr<ReliefData> d = buildRelief(map, s.colors, lut, gradientTintRange(s.gradient), s.relief, s.region, w, token);
-    return d && renderRelief(*d, s.relief, s.reliefCamera, w, h, token, o.reliefDraft, px);
+    if (!d) return false;
+    std::shared_ptr<const ReliefData> win;
+    if (!o.reliefDraft)
+        win = buildReliefWindow(*d, *formula_, s.settings, s.baseScale, s.colors, lut, gradientTintRange(s.gradient), s.relief,
+                                s.reliefCamera, w, h, o.reliefCells, token);
+    return !(token && token->cancelled()) && renderRelief(*d, s.relief, s.reliefCamera, w, h, token, o.reliefDraft, px, win.get(), o.reliefSamples);
 }
 
 // ------------------------------------------------------------------ 動画

@@ -213,6 +213,7 @@ void FractalWorker::runRelief(const Request &r) {
         if (!d) return;
         d->coarse = true;
         terrain_ = d;
+        window_.reset();
         terrainKey_ = tkey;
     }
     std::vector<uint32_t> px;
@@ -224,7 +225,7 @@ void FractalWorker::runRelief(const Request &r) {
     QElapsedTimer t;
     t.start();
     // 続けて動かしている間は次の注文がすぐ来る。毎回打ち切ると 1 枚も出ないので、下絵は最後まで描く
-    if (fsx::renderRelief(*terrain_, s.relief, s.reliefCamera, qw, qh, nullptr, true, px)) {
+    if (fsx::renderRelief(*terrain_, s.relief, s.reliefCamera, qw, qh, nullptr, true, px, window_.get())) {
         secReliefPixel_ = double(t.nsecsElapsed()) / 1e9 / (double(qw) * qh);
         RenderResult e;
         e.relief = terrain_;
@@ -243,8 +244,23 @@ void FractalWorker::runRelief(const Request &r) {
         std::shared_ptr<fsx::ReliefData> d = fsx::buildRelief(reliefMap_, s.colors, r.lut, tint, s.relief, s.region, r.width, token);
         if (!d) return;
         terrain_ = d;
+        window_.reset();
     }
-    if (!fsx::renderRelief(*terrain_, s.relief, s.reliefCamera, r.width, r.height, token, false, px)) return;
+    // カメラが近いときは、見えている所だけをさらに細かく計算する。その間は、いまの地形で描いた絵を見せておく
+    const int need = fsx::reliefWindowNeed(*terrain_, s.relief, s.reliefCamera, r.width, r.height, r.reliefCells, window_.get());
+    if (need == 0) window_.reset();
+    if (need == 2) {
+        if (!fsx::renderRelief(*terrain_, s.relief, s.reliefCamera, r.width, r.height, token, true, px)) return;
+        RenderResult e;
+        e.relief = terrain_;
+        emitImage(r, px, r.width, r.height, Q(fsx::T("計算中…")), e);
+        std::shared_ptr<const fsx::ReliefData> d = fsx::buildReliefWindow(*terrain_, *formula_, grid.scene.settings, s.baseScale, s.colors,
+                                                                         r.lut, tint, s.relief, s.reliefCamera, r.width, r.height,
+                                                                         r.reliefCells, token);
+        if (r.stopped()) return;
+        window_ = d;
+    }
+    if (!fsx::renderRelief(*terrain_, s.relief, s.reliefCamera, r.width, r.height, token, false, px, window_.get())) return;
     RenderResult e;
     e.relief = terrain_;
     e.method = Q(fsx::T(fsx::methodName(reliefMap_.method)) + fsx::TF("・地形 %d×%d", gw, gh));

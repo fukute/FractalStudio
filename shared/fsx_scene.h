@@ -35,6 +35,7 @@ struct FrameOptions {
     long long buddhaSamples = 60000000;
     int spaceAA = 1;
     bool reliefDraft = false;          // 高低差を 1 画素 1 点で描く
+    int reliefSamples = 0;          // 高低差：1 画素を n×n 点で描く（0 なら設定どおり）
 };
 
 /// 書き出し用に 1 枚描く（途中経過は出さない）。

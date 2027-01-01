@@ -27,6 +27,13 @@ final class CompiledFormula {
 
 /// 反復回数マップ（色付け前）。値 < 0 は集合の内部。
 /// aux は収束判定時の偏角(0..1)。収束判定でないときは使わないので空
+/// 着色のときに絵全体から求める基準。一部だけを計算し直したときも、全体と同じ基準で塗るために取っておく
+struct ColorNorm {
+    var lo: Float = 0
+    var hi: Float = 1
+    var histogram: [Float] = []
+}
+
 struct IterationMap {
     let width: Int
     let height: Int
@@ -47,6 +54,8 @@ struct IterationMap {
     /// 粗い下絵のとき 1 未満にする。隣の点までの距離が広いぶん傾きが大きく出るので、
     /// 陰影の強さを仕上げの絵とそろえるために掛ける
     var gradScale: Float = 1
+    /// 隣との差に掛ける値。一部だけ細かく計算した地形で、全体と同じ色・陰影にするため
+    var gradK: Float = 1
 
     /// 点を間引いた小さな地図（下絵用）。計算し直さずに作れる
     func thinned(to maxCount: Int) -> IterationMap {
@@ -330,7 +339,8 @@ enum FormulaEngine {
     }
 
     static func colorizePacked(_ map: IterationMap, colors c: ColorSettings, lut: [RGB], phase: Double = 0,
-                               token: CancelToken? = nil) -> [UInt32]? {
+                               token: CancelToken? = nil, norm given: ColorNorm? = nil,
+                               used: ((ColorNorm) -> Void)? = nil) -> [UInt32]? {
         let n = lut.count
         guard n > 0 else { return nil }
         let packedLUT = lut.map { $0.packed }
@@ -351,7 +361,10 @@ enum FormulaEngine {
         }
         let feat = featWork
         var fLo: Float = 0, fHi: Float = 1
-        if method.orbitStat != 0 && method != .binary && method != .fieldLines && !method.isPattern {
+        if let given {
+            fLo = given.lo
+            fHi = given.hi
+        } else if method.orbitStat != 0 && method != .binary && method != .fieldLines && !method.isPattern {
             let incl = c.interiorByMethod && method.canColorInterior
             let q = percentiles(feat, mask: { incl || values[$0] >= 0 }, [0.01, 0.99])
             fLo = q[0]; fHi = max(q[0] + 1e-6, q[1])
@@ -359,7 +372,9 @@ enum FormulaEngine {
         let lo = fLo, span = fHi - fLo
         // ヒストグラム
         var hist: [Float] = []
-        if method == .histogram {
+        if let given {
+            hist = given.histogram
+        } else if method == .histogram {
             var smp: [Float] = []
             let stride = max(1, values.count / 100_000)
             var i = 0
@@ -368,6 +383,8 @@ enum FormulaEngine {
             hist = smp
         }
         let histogram = hist
+        used?(ColorNorm(lo: fLo, hi: fHi, histogram: hist))
+        let gradK = map.gradK
         let ln2: Float = 0.693147
         let la = Float(c.slopeAngle * .pi / 180)
         let lx = -cosf(la) * 0.7, ly = -sinf(la) * 0.7, lz: Float = 0.71
@@ -388,7 +405,7 @@ enum FormulaEngine {
         let hhalf = hh
         let doRelief = (hill > 0.001 || contours > 0) && method != .slope && method != .distance && !conv && !method.isPattern
         let patK = Float(max(1, c.patternCells) * (method == .stainedGlass ? 2 : 1))
-        let patR = max(1, Int((c.patternLine * Double(max(1, map.ss))).rounded()))
+        let patR = max(1, Int((c.patternLine * Double(max(1, map.ss)) * Double(map.gradK)).rounded()))
         let petalsF = Float(max(2, c.petals)), patSize = Float(max(0.2, c.patternSize))
         px.withUnsafeMutableBufferPointer { buf in
             guard let out = buf.baseAddress else { return }
@@ -413,7 +430,7 @@ enum FormulaEngine {
                                         let v = vp[min(h - 1, max(0, yy)) * w + min(w - 1, max(0, xx))]
                                         return v < 0 ? c0 : v
                                     }
-                                    return ((at(x + 1, y) - at(x - 1, y)) * 0.5, (at(x, y + 1) - at(x, y - 1)) * 0.5)
+                                    return ((at(x + 1, y) - at(x - 1, y)) * 0.5 * gradK, (at(x, y + 1) - at(x, y - 1)) * 0.5 * gradK)
                                 }
                                 @inline(__always) func normFeat(_ i: Int) -> Float {
                                     guard let fp else { return 0 }
