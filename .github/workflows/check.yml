@@ -146,6 +146,8 @@ jobs:
         run: |
           mkdir -p out "$HOME/Documents"; BAD=0
           for what in still nature movie relief; do
+            # 同じ名前があると「置き換えますか」で止まるので、先の絵をどけておく
+            [ $what = relief ] && mv "$HOME/Documents/fractal.png" "$HOME/Documents/still.png"
             FSX_SAVETEST=$what build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/$what.log 2>&1 & pid=$!
             sleep 16; [ $what = relief ] && sleep 12; screencapture -x "out/mac-$what-a.png"
             # 「保存」は Return で押せる
@@ -156,7 +158,7 @@ jobs:
           done
           FILES=$(find "$HOME" -maxdepth 2 \( -name "*.png" -o -name "*.mp4" \) -newer FractalStudio.xcodeproj/project.pbxproj 2>/dev/null); echo "$FILES" | while read -r f; do ls -l "$f"; file "$f"; done
           [ "$(echo "$FILES" | grep -c png)" = 3 ] && [ "$(echo "$FILES" | grep -c mp4)" = 1 ] || { echo "::error::保存したファイルがそろわない"; BAD=1; }
-          cp "$HOME/Documents/fractal 2.png" out/relief.png || cp "$HOME/Documents/fractal.png" out/relief.png || true
+          cp "$HOME/Documents/fractal.png" out/relief.png || true
           ls -la "$HOME/Documents"
           for f in out/*.png; do sips -Z 800 -s format jpeg -s formatOptions 45 "$f" --out "${f%.png}.jpg" > /dev/null; echo "IMG $(basename "${f%.png}") $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done
           exit $BAD
