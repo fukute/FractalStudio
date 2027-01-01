@@ -11,6 +11,22 @@ Formula fractals (2D, relief 3D, solid 3D, Buddhabrot), 149 natural objects, aut
 | Linux（x64、Ubuntu 22.04 以降など） | `FractalStudio-@VERSION@-linux-x64.tar.gz` |
 @ANDROID@| Android 9 以降（arm64） | `FractalStudio-@VERSION@-android-arm64.apk` |
 
+### beta1 から変わったこと
+
+- **高低差 3D**：ゆるやかで明るい見え方を初期値にしました。近づくと見えている所を細かく計算し直し、
+  地形を画面いっぱいまで描きます。奥の細い突起が高くそびえて見える問題も直しました。
+- 絵の右下のアイコンから、カメラの距離と視野角をいつでも変えられます（高低差・立体）。
+- 大きい画像の書き出しに、進み具合と中断を付けました。使うメモリも減らしました。
+- カメラをいちばん近づけたあと、何も描かれなくなる問題を直しました。
+
+### What's new since beta1
+
+- **Relief 3D**: gentler, brighter defaults; the visible area is recomputed in finer detail as you get closer, and the
+  terrain now fills the whole view. Thin spikes no longer look taller in the distance.
+- Camera distance and field of view sliders are always available from the icon at the bottom right (relief and solid 3D).
+- Large image exports show progress, can be cancelled, and use less memory.
+- Fixed nothing being drawn after moving the camera as close as possible.
+
 ### 初めて開くとき
 
 - **macOS**：Apple の審査（公証）を受けていないので、開くと止められます。いちど開いたあと、
