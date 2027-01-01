@@ -329,8 +329,8 @@ private struct ReliefSection: View {
                     ParamRow(label: T("柱のすき間"), value: $model.relief.columnGap, range: 0...0.8)
                 }
                 ParamRow(label: T("高さで色付け"), value: $model.relief.heightTint, range: 0...1)
-                ParamRow(label: T("地形の細かさ（画面の画素数に対する倍率）"), value: $model.relief.detail, range: 0.25...3, step: 0.25)
-                Text(T("2.0 で画面の1画素あたり2×2点の高さを計算します（標準）。手前が拡大されても細部が崩れません。大きくするとメモリと時間を多く使います。"))
+                ParamRow(label: T("地形の細かさ（画面の画素数に対する倍率）"), value: $model.relief.detail, range: 0.25...3)
+                Text(T("細かすぎてちらついて見えるときは下げ、ぼんやりして見えるときは上げます（標準 1）。とがって見えるときは「高さ」か「傾斜の上限」を下げます。"))
                     .font(.caption).foregroundColor(.secondary)
                 Divider()
                 Text(T("ライティング")).font(.caption.bold())
@@ -895,6 +895,10 @@ private struct StillExportSection: View {
                     Label(T("PNG で保存"), systemImage: "square.and.arrow.down")
                 }
                 .disabled(saving.busy)
+                if saving.busy {
+                    ProgressBar(value: saving.progress ?? 0)
+                    Button(T("中断")) { saving.cancel() }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

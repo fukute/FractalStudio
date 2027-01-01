@@ -40,20 +40,28 @@ bool FrameRenderer::render(const Scene &s, const FrameOptions &o, CancelToken *t
     if (s.mode == Mode::Buddha) {
         std::unique_ptr<BuddhaSession> b = BuddhaSession::create(*formula_, s.buddha, s.settings, s.region, w, h);
         if (!b) return false;
-        b->run(o.buddhaSamples, token);
+        // 進み具合を出すときは小分けにする
+        const int parts = token && token->report ? 40 : 1;
+        for (int i = 0; i < parts && !(token && token->cancelled()); i++) {
+            b->run(o.buddhaSamples * (i + 1) / parts - o.buddhaSamples * i / parts, token);
+            if (token) token->step(parts);
+        }
         if (token && token->cancelled()) return false;
         px = b->image(s.buddha, lut);
         return true;
     }
     int gw = 0, gh = 0;
     reliefGridSize(w, h, s.relief.detail, o.reliefCells, gw, gh);
+    if (token) token->stage(0, 0.3);
     if (!compute(*formula_, s.settings, s.region, s.baseScale, gw, gh, token, &s.colors, map)) return false;
     std::shared_ptr<ReliefData> d = buildRelief(map, s.colors, lut, gradientTintRange(s.gradient), s.relief, s.region, w, token);
     if (!d) return false;
     std::shared_ptr<const ReliefData> win;
+    if (token) token->stage(0.35, 0.5);
     if (!o.reliefDraft)
         win = buildReliefWindow(*d, *formula_, s.settings, s.baseScale, s.colors, lut, gradientTintRange(s.gradient), s.relief,
                                 s.reliefCamera, w, h, o.reliefCells, token);
+    if (token) token->stage(0.55, 1);
     return !(token && token->cancelled()) && renderRelief(*d, s.relief, s.reliefCamera, w, h, token, o.reliefDraft, px, win.get(), o.reliefSamples);
 }
 

@@ -20,7 +20,7 @@ typealias PlatformColor = UIColor
 //
 //  iPhone / iPad は画素が細かいわりに計算が遅く、メモリも少ない。画面の画素を
 //  そのまま計算すると、切り替えのたびに待たされ、古い iPad ではメモリが足りずに
-//  落ちる。画面に出す絵だけ量を抑える（PNG・動画の書き出しには効かない）。
+//  落ちる。書き出しはそれより多く使うが、メモリに収まる量で止める。
 //  macOS は従来どおり。
 // ======================================================================
 enum RenderBudget {
@@ -33,6 +33,11 @@ enum RenderBudget {
     static let reliefCells = 24_000_000
     /// すぐに出す下絵の画素数
     static let quickPixels = 500_000
+    /// 静止画の書き出しの、地形の点数と、平面の標本数
+    static let exportCells = 24_000_000
+    static let exportSamples = 40_000_000
+    /// 動画の書き出しの、地形の点数
+    static let movieCells = 24_000_000
 #else
     private static let small = ProcessInfo.processInfo.physicalMemory < 3_500_000_000
         || ProcessInfo.processInfo.activeProcessorCount < 4
@@ -40,6 +45,10 @@ enum RenderBudget {
     static let aaSamples = small ? 4_000_000 : 7_000_000
     static let reliefCells = small ? 1_000_000 : 2_500_000
     static let quickPixels = small ? 100_000 : 200_000
+    private static let roomy = ProcessInfo.processInfo.physicalMemory > 5_000_000_000
+    static let exportCells = small ? 2_500_000 : (roomy ? 12_000_000 : 6_000_000)
+    static let exportSamples = small ? 9_000_000 : (roomy ? 34_000_000 : 17_000_000)
+    static let movieCells = small ? 1_500_000 : 4_000_000
 #endif
 
     /// 縦横比を保って、画素数が limit に収まる大きさにする
@@ -231,19 +240,49 @@ final class SaveCenter: ObservableObject {
     @Published private(set) var message: String?
     /// 画像を作っている最中（保存ボタンを続けて押せないようにする）
     @Published private(set) var busy = false
+    /// 0〜1 の進み具合（分からないうちは nil）
+    @Published private(set) var progress: Double?
     private var ticket = 0
+    private var title = ""
+    private var token: CancelToken?
     private init() {}
 
-    func begin(_ text: String) {
+    /// token を渡すと、途中でやめられて、進み具合も出る
+    func begin(_ text: String, token: CancelToken? = nil) {
         ticket += 1
         busy = true
+        title = text
         message = text
+        progress = nil
+        self.token = token
+        let mine = ticket
+        token?.report = { p in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.ticket == mine, self.busy else { return }
+                self.progress = p
+                self.message = self.title + String(format: " %d%%", Int(p * 100))
+            }
+        }
+#if !os(macOS)
+        // 作っている間に画面が消えると、アプリごと止められて終わらない
+        UIApplication.shared.isIdleTimerDisabled = true
+#endif
     }
+
+    var canCancel: Bool { busy && token != nil }
+    func cancel() { token?.cancel() }
 
     /// 保存が終わった。urls が空なら失敗
     func finish(_ urls: [URL], failure: String) {
         ticket += 1
         busy = false
+        progress = nil
+        let stopped = token?.isCancelled ?? false
+        token = nil
+#if !os(macOS)
+        UIApplication.shared.isIdleTimerDisabled = false
+#endif
+        if stopped { message = nil; return }
         guard urls.isEmpty else {
             message = nil
             SaveCenter.share(urls)
@@ -294,14 +333,17 @@ struct SaveBanner: View {
         if let text = center.message {
             HStack(spacing: 10) {
                 if center.busy { ProgressView() }
-                Text(text).font(.callout)
+                Text(text).font(.callout.monospacedDigit())
+                if center.canCancel {
+                    Button(T("中断")) { center.cancel() }.font(.callout.bold())
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.regularMaterial, in: Capsule())
             .shadow(radius: 6)
             .padding(.top, 10)
-            .allowsHitTesting(false)
+            .allowsHitTesting(center.canCancel)
         }
 #endif
     }

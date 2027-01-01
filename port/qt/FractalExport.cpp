@@ -46,7 +46,7 @@ void FractalPane::saveHighRes() {
     o.width = w;
     o.height = h;
     o.reliefCells = isTouchUI() ? 6e6 : 24e6;
-    o.reliefSamples = 3;
+    o.reliefSamples = w * h > 4500000 ? 2 : 3;      // 大きい絵は 1 画素が細かいので、2×2 点で足りる
     o.spaceAA = std::max(2, s.settings3D.antialias);
     // 画素が増えた分だけ標本も増やす（画面での目標を基準に）
     const QSize view = renderSize();
@@ -55,7 +55,9 @@ void FractalPane::saveHighRes() {
     QImage out;
     QString why;
     KeepAwake awake;
-    const bool done = runBusy(this, text, [&](fsx::CancelToken *token) {
+    const bool done = runJob(this, text, [&](Job &job) {
+        fsx::CancelToken *token = &job.token;
+        token->report = [&job](double p) { job.setProgress(p); };
         try {
             fsx::FrameRenderer r(&SpaceGL::shared());
             std::vector<uint32_t> px;

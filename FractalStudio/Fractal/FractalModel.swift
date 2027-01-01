@@ -74,7 +74,14 @@ final class FractalModel: ObservableObject {
     @Published var searchProgress: Double?
     /// 書き出し中のコマ（画面に出して進み具合を目で見る）
     @Published var exportPreview: CGImage?
-    @Published var exportProgress: Double?
+    @Published var exportProgress: Double? {
+        didSet {
+#if !os(macOS)
+            // 動画を作っている間に画面が消えると、アプリごと止められて終わらない
+            if (oldValue == nil) != (exportProgress == nil) { UIApplication.shared.isIdleTimerDisabled = exportProgress != nil }
+#endif
+        }
+    }
     /// 描画の進み具合（0〜1）。分かるのはブッダブロだけ
     @Published private var renderProgress: Double?
     /// 画面に出す進み具合。書き出し中はそちらを優先する
@@ -842,6 +849,7 @@ final class FractalModel: ObservableObject {
         case .map44:
             r.mapping = .potential
             r.steepness = 2.2
+            r.maxSlope = 0
             r.heightScale = 0.3
             r.heightTint = 0.6
             r.specular = 0.8
@@ -858,6 +866,7 @@ final class FractalModel: ObservableObject {
         case .mountain:
             r.mapping = .potential
             r.steepness = 1.6
+            r.maxSlope = 0
             r.heightScale = 0.45
             r.heightTint = 1
             r.specular = 0.1
@@ -888,6 +897,7 @@ final class FractalModel: ObservableObject {
         case .towers:
             r.mapping = .log
             r.columns = true
+            r.maxSlope = 0
             r.columnSize = 6
             r.columnGap = 0.35
             r.heightScale = 0.45
@@ -1364,43 +1374,51 @@ final class FractalModel: ObservableObject {
         let s2 = settings2D, r = region, c = colors, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
         let s3 = settings3D, cam = camera, grad = Renderer3D.gradientData(gradient)
         let rs = relief, rcam = reliefCamera
-        let (gw, gh) = Self.gridSize(w, h, detail: relief.detail)
+        let (gw, gh) = Self.gridSize(w, h, detail: relief.detail, maxCells: Double(RenderBudget.exportCells))
         let bs = buddha
         // 画素数に応じて標本を増やす（画面での目標を基準に）
         let bSamples = Int64(bs.targetMillions * 1_000_000 * max(1, Double(w * h) / max(1, Double(viewPixelSize.width * viewPixelSize.height))))
         statusText = T("画像を書き出し中…")
-        exportProgress = 0
-        SaveCenter.shared.begin(T("画像を書き出し中…"))
+        // 画面側の計算が途中なら止めて、書き出しに全部の力を回す
+        let resume = isRendering && m != .buddha
+        if resume { stopRendering() }
+        let tk = CancelToken()
+        SaveCenter.shared.begin(T("画像を書き出し中…"), token: tk)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var img: CGImage?
             switch m {
             case .plane:
-                if let f, let map = FormulaEngine.computeAA(f, settings: s2, region: r, baseScale: base, width: w, height: h, token: nil, colors: c) {
-                    img = FormulaEngine.colorize(map, colors: c, lut: lut)
+                if let f, let map = FormulaEngine.computeAA(f, settings: s2, region: r, baseScale: base, width: w, height: h, token: tk, colors: c,
+                                                            maxSamples: RenderBudget.exportSamples) {
+                    img = FormulaEngine.colorize(map, colors: c, lut: lut, token: tk)
                 }
             case .relief:
-                if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base, width: gw, height: gh, token: nil, colors: c),
+                tk.stage(0, 0.3)
+                if let f, let map = FormulaEngine.compute(f, settings: s2, region: r, baseScale: base, width: gw, height: gh, token: tk, colors: c),
                    let d = Self.buildRelief(map: map, colors: c, lut: lut, settings: rs, region: r,
-                                            tintRange: tr, grid: gw, outWidth: w) {
+                                            tintRange: tr, grid: gw, outWidth: w, token: tk) {
+                    tk.stage(0.35, 0.5)
                     var rs2 = rs
                     rs2.supersample = true
                     let win = Self.window(for: d, formula: f, settings2D: s2, baseScale: base, colors: c, lut: lut,
-                                          settings: rs2, camera: rcam, tintRange: tr, width: w, height: h, token: nil)
-                    img = ReliefRenderer.render(d, settings: rs2, camera: rcam, width: w, height: h, token: nil, window: win, samples: 3)
+                                          settings: rs2, camera: rcam, tintRange: tr, width: w, height: h, token: tk, maxCells: RenderBudget.exportCells)
+                    tk.stage(0.55, 0.98)
+                    // 大きい絵は 1 画素が細かいので、2×2 点で足りる
+                    img = ReliefRenderer.render(d, settings: rs2, camera: rcam, width: w, height: h, token: tk, window: win, samples: w * h > 4_500_000 ? 2 : 3)
                 }
             case .space:
                 let p = Renderer3D.makeParams(camera: cam, settings: s3, width: w, height: h, aa: max(2, s3.antialias))
-                img = Renderer3D.shared.render(params: p, gradient: grad, width: w, height: h, token: nil)?.image
+                img = Renderer3D.shared.render(params: p, gradient: grad, width: w, height: h, token: tk)?.image
             case .buddha:
                 if let f {
                     img = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r, width: w, height: h,
-                                                       samples: bSamples, lut: lut, token: nil)
+                                                       samples: bSamples, lut: lut, token: tk)
                 }
             }
-            let ok = img.map { ImageSaver.savePNG($0, to: url) } ?? false
+            let ok = tk.isCancelled ? false : img.map { ImageSaver.savePNG($0, to: url) } ?? false
             DispatchQueue.main.async {
-                self?.exportProgress = nil
-                self?.statusText = ok ? String(format: T("保存しました: %@ (%d×%d)"), url.lastPathComponent, w, h) : T("保存に失敗しました")
+                if resume { self?.scheduleRender() }
+                self?.statusText = tk.isCancelled ? T("書き出しを中断しました") : ok ? String(format: T("保存しました: %@ (%d×%d)"), url.lastPathComponent, w, h) : T("保存に失敗しました")
                 SaveCenter.shared.finish(ok ? [url] : [], failure: T("保存に失敗しました"))
             }
         }
@@ -1778,7 +1796,7 @@ final class FractalModel: ObservableObject {
         let c = colors, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
         let s3 = settings3D, grad = Renderer3D.gradientData(gradient)
         let rs = relief, rcam = reliefCamera
-        let (gw, gh) = Self.gridSize(w, h, detail: relief.detail)
+        let (gw, gh) = Self.gridSize(w, h, detail: relief.detail, maxCells: Double(RenderBudget.movieCells))
         let bs = buddha
         let tk = CancelToken()
         exportToken = tk
@@ -1954,9 +1972,9 @@ final class FractalModel: ObservableObject {
     /// カメラが近いときに、見えている所だけを細かく計算し直した地形を作る。要らなければ nil
     static func window(for d: ReliefData, formula f: CompiledFormula, settings2D s: Settings2D, baseScale: Double,
                        colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings, camera: Camera3D, tintRange tr: Float,
-                       width w: Int, height h: Int, token: CancelToken?) -> ReliefData? {
+                       width w: Int, height h: Int, token: CancelToken?, maxCells: Int = RenderBudget.reliefCells) -> ReliefData? {
         guard let plan = ReliefRenderer.planWindow(d, settings: rs, camera: camera, width: w, height: h,
-                                                   maxCells: Double(RenderBudget.reliefCells)) else { return nil }
+                                                   maxCells: Double(maxCells)) else { return nil }
         return buildWindow(plan, base: d, formula: f, settings2D: s, baseScale: baseScale, colors: c, lut: lut,
                            settings: rs, camera: camera, tintRange: tr, outWidth: w, token: token)
     }

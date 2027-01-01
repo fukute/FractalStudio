@@ -186,6 +186,7 @@ bool compute(const CompiledFormula &f, const Settings2D &s, const Region2D &regi
     parallelFor(h, [&](int y) {
         if (token && token->cancelled()) return;
         fc_job_row2(job, y, vp + size_t(y) * w, ap + size_t(y) * w, fp ? fp + size_t(y) * w : nullptr);
+        if (token) token->step(h);
     });
 
     out.method = fc_job_method(job);

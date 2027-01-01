@@ -80,7 +80,17 @@ final class BuddhaSession {
                                width: Int, height: Int, samples: Int64, lut: [RGB], token: CancelToken?) -> CGImage? {
         guard let sess = BuddhaSession(formula: formula, settings: s, settings2D: s2, region: region, width: width, height: height) else { return nil }
         // 画素数に比例して標本を増やす（基準：100万画素）
-        sess.run(samples, token: token)
+        if token?.report == nil {
+            sess.run(samples, token: token)
+        } else {
+            // 進み具合を出すために小分けにする
+            let n: Int64 = 40
+            for i in 0..<n {
+                if let token, token.isCancelled { return nil }
+                sess.run(samples * (i + 1) / n - samples * i / n, token: token)
+                token?.step(of: Int(n))
+            }
+        }
         if let token, token.isCancelled { return nil }
         return sess.image(look: s, lut: lut)
     }

@@ -25,6 +25,33 @@ final class CancelToken {
     var isCancelled: Bool { flag.pointee != 0 }
     func cancel() { flag.pointee = 1 }
     var cPointer: UnsafePointer<Int32> { UnsafePointer(flag) }
+
+    // ---- 進み具合（書き出しのときだけ使う。report を入れなければ何もしない）
+    /// 0〜1 の進み具合を受け取る。どのスレッドから呼ばれるか分からない
+    var report: ((Double) -> Void)?
+    private let lock = NSLock()
+    private var from = 0.0, to = 1.0, count = 0, shown = -1.0
+
+    /// ここからの仕事が、全体の何割から何割に当たるか
+    func stage(_ a: Double, _ b: Double) {
+        guard let report else { return }
+        lock.lock()
+        from = a; to = b; count = 0; shown = a
+        lock.unlock()
+        report(a)
+    }
+
+    /// いまの仕事 total 個のうち n 個が終わった
+    func step(_ n: Int = 1, of total: Int) {
+        guard let report else { return }
+        lock.lock()
+        count += n
+        let p = from + (to - from) * min(1, Double(count) / Double(max(1, total)))
+        let show = p - shown >= 0.01
+        if show { shown = p }
+        lock.unlock()
+        if show { report(p) }
+    }
 }
 
 /// 行ごとに並列で回す。中断されたら残りの行は飛ばす（呼び出し側で中断を確かめて結果を捨てる）

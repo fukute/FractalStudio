@@ -141,6 +141,7 @@ bool renderSpaceCPU(const SpaceParams &p, const std::vector<float> &grad, Cancel
                         (uint32_t(c.z * 255.f + 0.5f) << 16) | 0xFF000000u;
             out.depth[k] = d;
         }
+        if (token) token->step(h);
     });
     return !(token && token->cancelled());
 }

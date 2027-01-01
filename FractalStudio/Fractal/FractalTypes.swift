@@ -352,7 +352,7 @@ enum ReliefStyle: String, CaseIterable, Identifiable, Codable {
 }
 
 struct ReliefSettings: Equatable, Codable {
-    var heightScale: Double = 0.35
+    var heightScale: Double = 0.08
     var mapping: HeightMapping = .potential
     var steepness: Double = 2.2
     var invert: Bool = false
@@ -361,7 +361,7 @@ struct ReliefSettings: Equatable, Codable {
     /// 尖りの抑制（中央値フィルタ）0..1
     var despike: Double = 0
     /// 傾斜の上限（0 = 制限なし）。小さいほど急な針が低くなる
-    var maxSlope: Double = 0
+    var maxSlope: Double = 2
     /// 頂上を丸める 0..1
     var topRound: Double = 0
     /// 陰影のやわらかさ 0..1（法線を広い範囲から求める）
@@ -372,7 +372,7 @@ struct ReliefSettings: Equatable, Codable {
     var columnSize: Int = 4
     var terraces: Int = 0
     /// 地形グリッドの細かさ（画面の画素数に対する倍率）
-    var detail: Double = 2.0
+    var detail: Double = 1.0
     var heightTint: Double = 0
     var lightAzimuth: Double = 135
     var lightElevation: Double = 38

@@ -527,6 +527,7 @@ enum ReliefRenderer {
                                 if let token, token.isCancelled { return }
                                 var local = pp
                                 fc_hf_render_rows(&local, Int32(W), Int32(H), Int32(y), Int32(y + 1), op + y * W)
+                                token?.step(of: H)
                             }
                         }
                     }

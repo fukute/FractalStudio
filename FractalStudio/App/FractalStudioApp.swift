@@ -53,6 +53,14 @@ struct ContentView: View {
             ui.tab = .nature
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             nature.save()
+        } else if what == "large" {
+            // いちばん大きい絵（4096×4096）を、深い所の高低差で書き出す
+            fractal.mode = .relief
+            fractal.region = Region2D(cx: "-0.743643887037158704752", cy: "0.131825904205311970493", scale: 1e-8)
+            fractal.reliefCamera = Camera3D(tx: 0, ty: 0, tz: 0.05, distance: 0.9, yaw: 0.4, pitch: 0.8, fov: 45)
+            fractal.stillSize = .square4k
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            fractal.saveStillImage()
         } else if what == "relief" {
             // 高低差に近づいて、ほぼ真上から見る（細かい地形の計算と、真下のざらつきの確認）
             fractal.mode = .relief

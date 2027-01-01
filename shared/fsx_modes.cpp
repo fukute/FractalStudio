@@ -113,7 +113,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
     switch (i) {
     case 0:
         r.mapping = HeightMapping::Potential;
-        r.steepness = 2.2; r.heightScale = 0.3; r.heightTint = 0.6;
+        r.steepness = 2.2; r.maxSlope = 0; r.heightScale = 0.3; r.heightTint = 0.6;
         r.specular = 0.8; r.shininess = 60; r.fog = 0; r.ao = 0.6;
         r.lightAzimuth = -160; r.lightElevation = 40;
         r.bgTop = RGB::hex(0xF2F2F2); r.bgBottom = RGB::hex(0xA8A8A8);
@@ -123,7 +123,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
         break;
     case 1:
         r.mapping = HeightMapping::Potential;
-        r.steepness = 1.6; r.heightScale = 0.45; r.heightTint = 1;
+        r.steepness = 1.6; r.maxSlope = 0; r.heightScale = 0.45; r.heightTint = 1;
         r.specular = 0.1; r.fog = 0.25; r.water = true; r.waterLevel = 0.06;
         r.bgTop = RGB::hex(0x6E9CD8); r.bgBottom = RGB::hex(0xDCE6F0);
         cam = Camera3D(0, 0, 0.1, 2.0, 0.3, 0.45, 45);
@@ -141,7 +141,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
         break;
     case 3:
         r.mapping = HeightMapping::Log;
-        r.columns = true; r.columnSize = 6; r.columnGap = 0.35;
+        r.columns = true; r.maxSlope = 0; r.columnSize = 6; r.columnGap = 0.35;
         r.heightScale = 0.45; r.specular = 0.5;
         cam = Camera3D(0, 0, 0, 2.4, 0.4, 0.75, 45);
         break;

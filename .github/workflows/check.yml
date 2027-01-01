@@ -141,7 +141,7 @@ jobs:
           set -o pipefail
           xcodebuild -project FractalStudio.xcodeproj -target FractalStudio -configuration Debug SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" \
             ARCHS=arm64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
-            PRODUCT_BUNDLE_IDENTIFIER=io.github.fukute.FractalStudio build 2>&1 | grep -E "error:|\*\*"
+            SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=3 PRODUCT_BUNDLE_IDENTIFIER=io.github.fukute.FractalStudio build 2>&1 | grep -E "error:|\*\*"
       - name: 保存画面を通して保存する
         run: |
           mkdir -p out "$HOME/Documents"; BAD=0
@@ -156,9 +156,16 @@ jobs:
             kill -0 $pid || { echo "::error::$what：落ちた"; cat out/$what.log; BAD=1; }
             kill $pid || true
           done
+          # いちばん大きい絵：進み具合が出て、最後まで終わるか
+          mv "$HOME/Documents/fractal.png" "$HOME/Documents/relief.png"
+          FSX_SAVETEST=large build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/large.log 2>&1 & pid=$!
+          sleep 24; osascript -e 'tell application "System Events" to set frontmost of (first process whose name is "FractalStudio") to true' -e 'delay 1' -e 'tell application "System Events" to key code 36'
+          for i in $(seq 100); do sleep 3; [ $i = 4 ] && screencapture -x out/mac-large-a.png; [ -s "$HOME/Documents/fractal.png" ] && { echo "大きい絵：約 $((i * 3)) 秒"; break; }; done
+          sleep 3; screencapture -x out/mac-large-b.png; ps -o rss= -p $pid; kill $pid || echo "::error::large：落ちた"
+          cp "$HOME/Documents/fractal.png" out/large.png || BAD=1
           FILES=$(find "$HOME" -maxdepth 2 \( -name "*.png" -o -name "*.mp4" \) -newer FractalStudio.xcodeproj/project.pbxproj 2>/dev/null); echo "$FILES" | while read -r f; do ls -l "$f"; file "$f"; done
-          [ "$(echo "$FILES" | grep -c png)" = 3 ] && [ "$(echo "$FILES" | grep -c mp4)" = 1 ] || { echo "::error::保存したファイルがそろわない"; BAD=1; }
-          cp "$HOME/Documents/fractal.png" out/relief.png || true
+          [ "$(echo "$FILES" | grep -c png)" = 4 ] && [ "$(echo "$FILES" | grep -c mp4)" = 1 ] || { echo "::error::保存したファイルがそろわない"; BAD=1; }
+          cp "$HOME/Documents/relief.png" out/relief.png || true
           ls -la "$HOME/Documents"
           for f in out/*.png; do sips -Z 800 -s format jpeg -s formatOptions 45 "$f" --out "${f%.png}.jpg" > /dev/null; echo "IMG $(basename "${f%.png}") $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done
           exit $BAD

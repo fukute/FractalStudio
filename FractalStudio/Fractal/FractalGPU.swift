@@ -248,6 +248,7 @@ final class FractalGPU {
             if cb.status != .completed { return nil }
             pacer.took(Date().timeIntervalSince(t0))
             y += rows
+            token?.step(rows, of: h)
         }
         if let token, token.isCancelled { return nil }
 

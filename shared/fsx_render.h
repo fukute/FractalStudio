@@ -51,6 +51,25 @@ struct CancelToken {
     volatile int flag = 0;
     void cancel() { flag = 1; }
     bool cancelled() const { return flag != 0; }
+
+    // 進み具合（書き出しのときだけ使う。report を入れなければ何もしない）
+    std::function<void(double)> report;      // 0〜1。どのスレッドから呼ばれるか分からない
+    /// ここからの仕事が、全体の何割から何割に当たるか
+    void stage(double a, double b) {
+        if (!report) return;
+        from_ = a; to_ = b; done_ = 0;
+        report(a);
+    }
+    /// いまの仕事 total 個のうち 1 個が終わった
+    void step(int total) {
+        if (!report) return;
+        const int n = ++done_, unit = total / 100 + 1;
+        if (n % unit == 0) report(from_ + (to_ - from_) * (n < total ? double(n) / total : 1.0));
+    }
+
+private:
+    double from_ = 0, to_ = 1;
+    std::atomic<int> done_{0};
 };
 
 /// コンパイル済みの数式（C コアの fc_formula を持つ）

@@ -112,6 +112,8 @@ final class Renderer3D {
             let t0 = Date()
             cb.commit()
             cb.waitUntilCompleted()
+            if cb.status != .completed { return nil }       // 黒い絵を保存してしまわないように
+            token?.step(rows, of: height)
             pacer.took(Date().timeIntervalSince(t0))
             y += rows
         }

@@ -89,21 +89,21 @@ enum class HeightMapping { Linear = 0, Log, Sqrt, Saturate, Potential, Distance 
 const std::vector<const char *> &heightMappingNames();
 
 struct ReliefSettings {
-    double heightScale = 0.35;
+    double heightScale = 0.08;
     HeightMapping mapping = HeightMapping::Potential;
     double steepness = 2.2;
     bool   invert = false;
     double interior = 1.0;
     int    smoothing = 0;
     double despike = 0;              // 尖りの抑制（中央値）
-    double maxSlope = 0;             // 傾斜の上限（0 = 制限なし）
+    double maxSlope = 2;             // 傾斜の上限（0 = 制限なし）
     double topRound = 0;             // 頂上を丸める
     double shadeSoftness = 0;        // 陰影のやわらかさ
     int    wireframe = 0;
     bool   columns = false;
     int    columnSize = 4;
     int    terraces = 0;
-    double detail = 2.0;             // 地形の細かさ（画面の画素数に対する倍率）
+    double detail = 1.0;             // 地形の細かさ（画面の画素数に対する倍率）
     double heightTint = 0;
     double lightAzimuth = 135;
     double lightElevation = 38;

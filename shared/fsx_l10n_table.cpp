@@ -32,7 +32,7 @@ const Entry kEntries[] = {
     {"1コマあたり ×%.3f（毎秒 ×%.2f）／ %s", "×%.3f per frame (×%.2f per second) / %s"},
     {"1本指でなぞる: 回転 / 2本指でなぞる: 移動\nピンチ: 指の位置を中心に拡大縮小 / 長押し: その点を回転中心に", "One-finger drag: rotate / Two-finger drag: pan\nPinch: zoom around your fingers / Long press: rotate around that point"},
     {"1秒あたりの拡大（桁）", "Zoom per second (decades)"},
-    {"2.0 で画面の1画素あたり2×2点の高さを計算します（標準）。手前が拡大されても細部が崩れません。大きくするとメモリと時間を多く使います。", "At 2.0 the height is computed at 2×2 samples per screen pixel (standard). Detail holds up when the foreground is magnified. Higher values use more memory and time."},
+    {"細かすぎてちらついて見えるときは下げ、ぼんやりして見えるときは上げます（標準 1）。とがって見えるときは「高さ」か「傾斜の上限」を下げます。", "Lower it if the terrain looks too busy, raise it if it looks soft (standard: 1). If it looks too spiky, lower Height or the slope limit instead."},
     {"2×2（標準）", "2×2 (standard)"},
     {"4K30 ／ 2×2 ／ ブラー2　（約18倍）", "4K30 / 2×2 / blur 2  (about 18×)"},
     {"4K60 ／ 3×3 ／ ブラー2　（約80倍・数日かかります）", "4K60 / 3×3 / blur 2  (about 80×, takes days)"},

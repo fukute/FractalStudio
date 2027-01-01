@@ -58,7 +58,7 @@ jobs:
           set -o pipefail
           xcodebuild -project FractalStudio.xcodeproj -scheme FractalStudio-iOS -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|\*\*"
+            SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=3 CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|\*\*"
       - name: 古い設定（INFOPLIST_KEY_ だけ）で Info.plist に何が入るか
         run: |
           xcodebuild -project FractalStudio.xcodeproj -scheme FractalStudio-iOS -configuration Debug -sdk iphonesimulator \
@@ -79,6 +79,12 @@ jobs:
               xcrun simctl io "$DEV" screenshot "out/$kind-$what-b.png" > /dev/null 2>&1
               xcrun simctl spawn "$DEV" launchctl list | grep -q $ID || { echo "::error::$kind $what：落ちた"; BAD=1; }
             done
+            # いちばん大きい絵：進み具合が出て、最後まで終わるか
+            SIMCTL_CHILD_FSX_SAVETEST=large xcrun simctl launch --terminate-running-process "$DEV" $ID -AppleLanguages "(ja)" -AppleLocale ja_JP
+            D="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"; M=$(ls "$D"/*.png | wc -l); ok=
+            for i in $(seq 100); do sleep 3; [ $i = 8 ] && xcrun simctl io "$DEV" screenshot "out/$kind-large-a.png" > /dev/null 2>&1; [ "$(ls "$D"/*.png | wc -l)" -gt "$M" ] && { ok=1; echo "$kind 大きい絵：約 $((i * 3)) 秒（待ち時間 17 秒を含む）"; break; }; done
+            sleep 4; xcrun simctl io "$DEV" screenshot "out/$kind-large-b.png" > /dev/null 2>&1
+            [ -n "$ok" ] || { echo "::error::$kind：大きい絵が終わらない"; BAD=1; }
             DOC="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"
             ls -l "$DOC"; N=$(ls "$DOC"/*.png | wc -l); [ "$N" -ge 2 ] || { echo "::error::$kind：PNG が $N 個しかない"; BAD=1; }
             ls "$DOC"/*.mp4 || { echo "::error::$kind：動画が無い"; BAD=1; }

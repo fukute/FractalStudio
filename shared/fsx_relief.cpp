@@ -470,6 +470,7 @@ bool renderRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &
     parallelFor(h, [&](int y) {
         if (token && token->cancelled()) return;
         fc_hf_render_rows(&p, w, h, y, y + 1, out.data() + size_t(y) * w);
+        if (token) token->step(h);
     });
     return !(token && token->cancelled());
 }

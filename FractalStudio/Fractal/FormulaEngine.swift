@@ -181,6 +181,7 @@ enum FormulaEngine {
                     DispatchQueue.concurrentPerform(iterations: h) { y in
                         if let token, token.isCancelled { return }
                         fc_job_row2(job, Int32(y), vp + y * w, ap + y * w, stat != 0 ? fp.map { $0 + y * w } : nil)
+                        token?.step(of: h)
                     }
                 }
             }
