@@ -73,7 +73,7 @@ jobs:
             DEV=$(xcrun simctl list devices available | grep -E "^ +$kind" | head -1 | grep -oE "[0-9A-F-]{36}")
             xcrun simctl bootstatus "$DEV" -b > /dev/null
             xcrun simctl install "$DEV" "$APP"
-            for what in still nature movie; do
+            for what in still nature movie relief; do
               SIMCTL_CHILD_FSX_SAVETEST=$what xcrun simctl launch --terminate-running-process "$DEV" $ID -AppleLanguages "(ja)" -AppleLocale ja_JP
               for i in $(seq 12); do sleep 3; [ $i = 6 ] && xcrun simctl io "$DEV" screenshot "out/$kind-$what-a.png" > /dev/null 2>&1; done
               xcrun simctl io "$DEV" screenshot "out/$kind-$what-b.png" > /dev/null 2>&1

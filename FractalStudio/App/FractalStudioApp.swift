@@ -53,6 +53,13 @@ struct ContentView: View {
             ui.tab = .nature
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             nature.save()
+        } else if what == "relief" {
+            // 高低差に近づいて、ほぼ真上から見る（細かい地形の計算と、真下のざらつきの確認）
+            fractal.mode = .relief
+            fractal.region = Region2D(-0.7436, 0.1318, 0.02)
+            fractal.reliefCamera = Camera3D(tx: 0, ty: 0, tz: 0.05, distance: 1.1, yaw: 0.5, pitch: 1.3, fov: 45)
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            fractal.saveStillImage()
         } else if what == "movie" {
             fractal.anim.width = 320
             fractal.anim.height = 240
