@@ -429,6 +429,70 @@ final class FractalModel: ObservableObject {
         }
     }
 
+    // ------------------------------------------------------------ カメラのスライダ（絵の右下）
+
+    /// 距離のスライダを動かしている間の基準。近い所ほど細かく動くように、対数で扱う
+    private struct DistanceDrag {
+        var value: Double                    // つまみの位置（距離の常用対数）
+        let origin: Double                   // 動かし始めたときの位置
+        let distance: Double                 // 動かし始めたときの距離
+        let range: ClosedRange<Double>       // 途中で範囲が変わると、つまみが跳ねる
+    }
+    @Published private var distanceDrag: DistanceDrag?
+
+    var cameraDistance: Double { mode == .relief ? reliefCamera.distance : camera.distance }
+    var cameraFov: Double { mode == .relief ? reliefCamera.fov : camera.fov }
+    private var distanceExponent: Double { log10(max(1e-9, cameraDistance)) }
+
+    var distanceSliderRange: ClosedRange<Double> {
+        if let d = distanceDrag { return d.range }
+        // 指でもっと近づいているときは、そこまで届くように広げる
+        let v = distanceExponent
+        return mode == .relief ? min(log10(0.05), v)...max(1, v) : min(-3, v)...max(log10(20), v)
+    }
+
+    var distanceSliderValue: Double {
+        get { distanceDrag?.value ?? distanceExponent }
+        set {
+            if distanceDrag == nil { beginDistanceDrag() }
+            guard let d = distanceDrag, newValue != d.value else { return }
+            distanceDrag?.value = newValue
+            beginInteraction()
+            let to = d.distance * pow(10, newValue - d.origin)
+            if mode == .relief { reliefCamera.distance = to } else { camera.distance = to }
+        }
+    }
+
+    private func beginDistanceDrag() {
+        let v = distanceExponent, range = distanceSliderRange
+        if mode == .space {
+            pushHistory()
+            aimAtSurface()       // 見え方は変わらない。物の中まで入ってしまわないようにする
+        }
+        distanceDrag = DistanceDrag(value: v, origin: v, distance: cameraDistance, range: range)
+    }
+
+    func distanceSliderEditing(_ editing: Bool) {
+        guard !editing else { return }
+        DispatchQueue.main.async { [weak self] in self?.distanceDrag = nil }
+    }
+
+    var fovSliderRange: ClosedRange<Double> { mode == .relief ? 10...90 : 5...100 }
+
+    var fovSliderValue: Double {
+        get { min(max(cameraFov, fovSliderRange.lowerBound), fovSliderRange.upperBound) }
+        set {
+            guard newValue != cameraFov else { return }
+            beginInteraction()
+            if mode == .relief { reliefCamera.fov = newValue } else { camera.fov = newValue }
+        }
+    }
+
+    func fovSliderEditing(_ editing: Bool) {
+        guard editing, mode == .space else { return }
+        DispatchQueue.main.async { [weak self] in self?.pushHistory() }
+    }
+
     private var aspectHW: Double { Double(viewPixelSize.height / max(1, viewPixelSize.width)) }
 
     /// 正規化画面座標 → 中心からのずれ（複素平面）
@@ -855,6 +919,8 @@ final class FractalModel: ObservableObject {
         a.waterLevel = 0; b.waterLevel = 0
         a.shininess = 0; b.shininess = 0
         a.shadeSoftness = 0; b.shadeSoftness = 0
+        a.fill = 0; b.fill = 0
+        a.brightness = 1; b.brightness = 1
         if a != b { lookVersion += 1 }
         scheduleRender()
     }
@@ -893,6 +959,8 @@ final class FractalModel: ObservableObject {
             r.ao = 0.6
             r.lightAzimuth = -160
             r.lightElevation = 40
+            r.fill = 0                  // 背景の空が明るいので、足さなくてよい
+            r.brightness = 1
             r.bgTop = RGB(hex: 0xF2F2F2)
             r.bgBottom = RGB(hex: 0xA8A8A8)
             cam = Camera3D(tx: 0, ty: 0, tz: 0.15, distance: 2.2, yaw: 0, pitch: 0.85, fov: 40)
@@ -908,6 +976,8 @@ final class FractalModel: ObservableObject {
             r.fog = 0.25
             r.water = true
             r.waterLevel = 0.06
+            r.fill = 0                  // 背景の空が明るいので、足さなくてよい
+            r.brightness = 1
             r.bgTop = RGB(hex: 0x6E9CD8)
             r.bgBottom = RGB(hex: 0xDCE6F0)
             cam = Camera3D(tx: 0, ty: 0, tz: 0.1, distance: 2.0, yaw: 0.3, pitch: 0.45, fov: 45)
@@ -924,6 +994,8 @@ final class FractalModel: ObservableObject {
             r.heightTint = 1
             r.specular = 0.3
             r.fog = 0.1
+            r.fill = 0                  // 背景の空が明るいので、足さなくてよい
+            r.brightness = 1
             r.bgTop = RGB(hex: 0xBFD3EA)
             r.bgBottom = RGB(hex: 0xF1F1EE)
             cam = Camera3D(tx: 0, ty: 0, tz: 0.1, distance: 2.2, yaw: 0.2, pitch: 0.7, fov: 42)
@@ -1210,7 +1282,8 @@ final class FractalModel: ObservableObject {
             guard let d = data else { return }
             // カメラが近いときは、見えている所だけをさらに細かく計算する。その間は、いまの地形で描いた絵を見せておく
             var window: ReliefData?
-            if let plan = ReliefRenderer.planWindow(d, settings: rs, camera: cam, width: w, height: h, maxCells: Double(RenderBudget.reliefCells)) {
+            let plan = ReliefRenderer.planWindows(d, settings: rs, camera: cam, width: w, height: h, maxCells: Double(RenderBudget.reliefCells))
+            if !plan.isEmpty {
                 if let o = oldWindow, o.base === d, ReliefRenderer.fits(o.data, plan) {
                     window = o.data
                 } else {
@@ -1219,7 +1292,7 @@ final class FractalModel: ObservableObject {
                         guard let self, self.isCurrent(tk) else { return }
                         self.image = mid
                     }
-                    window = Self.buildWindow(plan, base: d, formula: f, settings2D: s, baseScale: base, colors: c, lut: lut,
+                    window = Self.buildWindows(plan, base: d, formula: f, settings2D: s, baseScale: base, colors: c, lut: lut,
                                               settings: rs, camera: cam, tintRange: tr, outWidth: w, token: tk)
                     if tk.isCancelled { return }
                 }
@@ -2033,7 +2106,8 @@ final class FractalModel: ObservableObject {
         var used: [IterationMap] = [], layers: [ReliefLayer] = []
         for k in 0..<3 {
             var l = fc_hf_layer()
-            fc_hf_outer_layout(Int32(d.gw), Int32(d.gh), Double(RenderBudget.outerCells), Int32(k), &l)
+            // 見えている所はあとで細かくするので、ふだんは粗くてよい
+            fc_hf_outer_layout(Int32(d.gw), Int32(d.gh), Double(RenderBudget.outerCells) * (rs.refines ? 0.4 : 0.8), Int32(k), &l)
             let gw = Int(l.gw), gh = Int(l.gh)
             var r = d.region
             r.scale = d.region.scale * (Double(l.cell) * Double(gw) / 2) / aspect
@@ -2068,13 +2142,32 @@ final class FractalModel: ObservableObject {
     static func window(for d: ReliefData, formula f: CompiledFormula, settings2D s: Settings2D, baseScale: Double,
                        colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings, camera: Camera3D, tintRange tr: Float,
                        width w: Int, height h: Int, token: CancelToken?, maxCells: Int = RenderBudget.reliefCells) -> ReliefData? {
-        guard let plan = ReliefRenderer.planWindow(d, settings: rs, camera: camera, width: w, height: h,
-                                                   maxCells: Double(maxCells)) else { return nil }
-        return buildWindow(plan, base: d, formula: f, settings2D: s, baseScale: baseScale, colors: c, lut: lut,
-                           settings: rs, camera: camera, tintRange: tr, outWidth: w, token: token)
+        let plan = ReliefRenderer.planWindows(d, settings: rs, camera: camera, width: w, height: h, maxCells: Double(maxCells))
+        return buildWindows(plan, base: d, formula: f, settings2D: s, baseScale: baseScale, colors: c, lut: lut,
+                            settings: rs, camera: camera, tintRange: tr, outWidth: w, token: token)
     }
 
-    static func buildWindow(_ plan: fc_hf_window, base d: ReliefData, formula f: CompiledFormula, settings2D: Settings2D,
+    /// 奥から順に作り、手前の 1 枚に残りを付けて返す
+    static func buildWindows(_ plan: [fc_hf_window], base d: ReliefData, formula f: CompiledFormula, settings2D: Settings2D,
+                             baseScale: Double, colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings, camera: Camera3D,
+                             tintRange tr: Float, outWidth w: Int, token: CancelToken?) -> ReliefData? {
+        var behind: [ReliefLayer] = []
+        for (i, win) in plan.enumerated().reversed() {
+            guard let t = buildWindow(win, base: d, behind: behind, formula: f, settings2D: settings2D, baseScale: baseScale, colors: c,
+                                      lut: lut, settings: rs, camera: camera, tintRange: tr, outWidth: w, token: token) else { return nil }
+            if i == 0 { return t }
+            var l = fc_hf_layer()
+            l.gw = win.gw
+            l.gh = win.gh
+            l.x0 = win.x0
+            l.z0 = win.z0
+            l.cell = win.cell
+            behind.insert(ReliefLayer(t, layout: l), at: 0)
+        }
+        return nil
+    }
+
+    private static func buildWindow(_ plan: fc_hf_window, base d: ReliefData, behind: [ReliefLayer], formula f: CompiledFormula, settings2D: Settings2D,
                             baseScale: Double, colors c: ColorSettings, lut: [RGB], settings rs: ReliefSettings, camera: Camera3D,
                             tintRange tr: Float, outWidth w: Int, token: CancelToken?) -> ReliefData? {
         let gw = Int(plan.gw), gh = Int(plan.gh)
@@ -2096,7 +2189,7 @@ final class FractalModel: ObservableObject {
         map.lineScale = Float(1.5 * max(1, rs.detail))
         guard let t = buildRelief(map: map, colors: c, lut: lut, settings: rs, region: r, tintRange: tr, grid: gw,
                                   outWidth: w, token: token, base: d) else { return nil }
-        ReliefRenderer.finishWindow(t, plan, base: d, settings: rs, camera: camera)
+        ReliefRenderer.finishWindow(t, plan, base: d, behind: behind, settings: rs, camera: camera)
         return t
     }
 

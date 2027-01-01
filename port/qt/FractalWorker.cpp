@@ -52,7 +52,7 @@ std::string FractalWorker::terrainKey(const Request &r, const std::string &map) 
     t.lightAzimuth = d.lightAzimuth; t.lightElevation = d.lightElevation; t.shadows = d.shadows;
     t.specular = d.specular; t.shininess = d.shininess; t.fog = d.fog; t.supersample = d.supersample;
     t.bgTop = d.bgTop; t.bgBottom = d.bgBottom; t.water = d.water; t.waterLevel = d.waterLevel;
-    t.shadeSoftness = d.shadeSoftness;
+    t.shadeSoftness = d.shadeSoftness; t.fill = d.fill; t.brightness = d.brightness;
     fsx::Snapshot c;
     c.colors = r.scene.colors;
     // 色の設定は保存用の書き方をそのまま使う（項目が増えても数え忘れない）

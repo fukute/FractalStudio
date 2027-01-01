@@ -86,6 +86,7 @@ typedef struct {
     float x0, z0, cell;         // 左上の角と 1 セルの大きさ（ワールド座標）
 } fc_hf_layer;
 #define FC_HF_OUTER 3
+#define FC_HF_WIN 3
 
 typedef void (*fc_sky_fn)(void *ctx, const float rd[3], float out[3]);
 
@@ -105,6 +106,8 @@ typedef struct {
     float ambient, diffuse, specular, shininess;
     int shadows;
     float shadowFill;          // 影に残す直射光の割合（0 = 真っ黒、0.2 程度が自然）
+    float fill;                // 環境光。背景の色によらない白い光で、日の当たらない面も見えるようにする（0 = なし）
+    float brightness;          // 暗い所ほど強く持ち上げる（1 でそのまま、0 も 1 とみなす）
     float strataAmt;           // 地層の強さ。垂直な崖はセル単位の色では横縞を描けないので描画側で付ける
     float strataN;             // 層の数（正規化高さ 1 あたり）
     float strataScale;         // world の y → 正規化高さ に直す係数
@@ -125,10 +128,9 @@ typedef struct {
     float waveAmp;              // 水面の波（0 でさざ波のみ）
     float waveFreq;
     float normalEps;        // 法線を求める幅（セル単位、0 なら 0.75）。大きいほど陰影がやわらか
-    // 見えている所だけの細かい地形（winHeight が NULL なら使わない）。fc_hf_plan_window で決める
-    const float *winHeight, *winColor, *winAo, *winBlockMax;
-    int winGw, winGh;
-    float winX0, winZ0, winCell;
+    // 見えている所だけの細かい地形（手前から奥へ 3 枚まで。0 枚なら使わない）。fc_hf_plan_window で決める
+    int nWin;
+    fc_hf_layer win[FC_HF_WIN];
     // まわりの地形。内側から順に、前の 1 枚をすっぽり含む（0 枚なら地形の外は背景）
     int nOuter;
     fc_hf_layer outer[FC_HF_OUTER];
@@ -152,9 +154,11 @@ void fc_hf_render_rows(const fc_hf_params *p, int W, int H, int y0, int y1, uint
 /// p の gw・gh・heightScale・camPos を決めてから呼ぶ
 void fc_hf_lift_camera(fc_hf_params *p, const float *height);
 float fc_hf_pick(const fc_hf_params *p, int W, int H, float u, float v);
-/// いまのカメラで、細かく計算し直す値打ちのある範囲を決める。要らなければ 0
-int fc_hf_plan_window(const fc_hf_params *p, int W, int H, float detail, double maxCells, int maxSide, fc_hf_window *out);
-/// 細かい地形の縁を全体の地形になじませ、谷の暗さを求める
+/// いまのカメラで、細かく計算し直す値打ちのある範囲を決める。要らなければ 0。
+/// done の範囲はもう細かいものとして、残り（奥のほう）から次の範囲を決める
+int fc_hf_plan_window(const fc_hf_params *p, int W, int H, float detail, double maxCells, int maxSide,
+                      const fc_hf_window *done, int ndone, fc_hf_window *out);
+/// 細かい地形の縁をその下の地形になじませ、谷の暗さを求める（p に奥の細かい地形が入っていれば、それも下とみなす）
 void fc_hf_finish_window(const fc_hf_params *p, const fc_hf_window *w, float aoStrength, float *height, float *color, float *ao);
 
 /// まわりの地形 k 枚目（0 が内側）の大きさと置き場所。全体の地形の点の数から決める

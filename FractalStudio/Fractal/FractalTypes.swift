@@ -378,7 +378,7 @@ struct ReliefSettings: Equatable, Codable {
     var lightElevation: Double = 38
     var shadows: Bool = true
     var ao: Double = 0.7
-    var specular: Double = 0.35
+    var specular: Double = 0.5
     var shininess: Double = 40
     var fog: Double = 0.08
     var water: Bool = false
@@ -399,17 +399,50 @@ struct ReliefSettings: Equatable, Codable {
         set { extend = newValue ? nil : false }
     }
 
+    /// 環境光（日の当たらない面を照らす）と、明るさ（1 でそのまま。暗い所ほど強く持ち上げる）。
+    /// 前に保存したライブラリには無い項目で、そのときは保存したときの明るさのままにする
+    var fill: Double? = 0.6
+    var brightness: Double? = 1.5
+    var fillLight: Double {
+        get { fill ?? 0 }
+        set { fill = newValue }
+    }
+    var brightnessGain: Double {
+        get { brightness ?? 1 }
+        set { brightness = newValue }
+    }
+
     /// beta1 の描き方に切り替える・戻す。初期値のままの項目は、その版の初期値に合わせる
     mutating func setClassic(_ on: Bool) {
         guard on != isClassic else { return }
         classic = on ? true : nil
-        func swap(_ v: inout Double, _ now: Double, _ beta1: Double) {
-            if abs(v - (on ? now : beta1)) < 1e-9 { v = on ? beta1 : now }
+        let keys: [WritableKeyPath<ReliefSettings, Double>] = [\.heightScale, \.maxSlope, \.detail, \.fillLight, \.brightnessGain, \.specular]
+        let now: [Double] = [0.08, 2, 1, 0.6, 1.5, 0.5], beta1: [Double] = [0.35, 0, 2, 0, 1, 0.35]
+        func same(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+        if on {
+            var memo: [Double] = []
+            for (i, k) in keys.enumerated() {
+                memo.append(self[keyPath: k])
+                if same(self[keyPath: k], now[i]) { self[keyPath: k] = beta1[i] }
+                memo.append(self[keyPath: k])
+            }
+            beforeClassic = memo
+            return
         }
-        swap(&heightScale, 0.08, 0.35)
-        swap(&maxSlope, 2, 0)
-        swap(&detail, 1, 2)
+        for (i, k) in keys.enumerated() {
+            if let m = beforeClassic, m.count == 12 {       // 切り替えたあとに変えていない項目は、元の値に戻す
+                if same(self[keyPath: k], m[i * 2 + 1]) { self[keyPath: k] = m[i * 2] }
+            } else if same(self[keyPath: k], beta1[i]) {
+                self[keyPath: k] = now[i]
+            }
+        }
+        beforeClassic = nil
     }
+    /// beta1 に切り替える前の値と、切り替えた直後の値（戻すとき用）
+    var beforeClassic: [Double]?
+
+    /// 見えている所だけを細かく計算し直すか。柱・格子線は 1 マスの大きさに意味があるので、細かくしない
+    var refines: Bool { !isClassic && !columns && wireframe <= 0 }
 }
 
 // MARK: - 3D

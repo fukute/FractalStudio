@@ -107,12 +107,26 @@ void applyBuddhaPreset(int i, BuddhaSettings &s) {
 void setReliefClassic(ReliefSettings &r, bool on) {
     if (r.classic == on) return;
     r.classic = on;
-    auto swap = [on](double &v, double now, double beta1) {
-        if (std::fabs(v - (on ? now : beta1)) < 1e-9) v = on ? beta1 : now;
-    };
-    swap(r.heightScale, 0.08, 0.35);
-    swap(r.maxSlope, 2, 0);
-    swap(r.detail, 1, 2);
+    double *v[] = {&r.heightScale, &r.maxSlope, &r.detail, &r.fill, &r.brightness, &r.specular};
+    static const double now[] = {0.08, 2, 1, 0.6, 1.5, 0.5}, beta1[] = {0.35, 0, 2, 0, 1, 0.35};
+    auto same = [](double a, double b) { return std::fabs(a - b) < 1e-9; };
+    if (on) {
+        r.beforeClassic.clear();
+        for (int i = 0; i < 6; i++) {
+            r.beforeClassic.push_back(*v[i]);
+            if (same(*v[i], now[i])) *v[i] = beta1[i];
+            r.beforeClassic.push_back(*v[i]);
+        }
+        return;
+    }
+    for (int i = 0; i < 6; i++) {
+        if (r.beforeClassic.size() == 12) {          // 切り替えたあとに変えていない項目は、元の値に戻す
+            if (same(*v[i], r.beforeClassic[size_t(i) * 2 + 1])) *v[i] = r.beforeClassic[size_t(i) * 2];
+        } else if (same(*v[i], beta1[i])) {
+            *v[i] = now[i];
+        }
+    }
+    r.beforeClassic.clear();
 }
 
 const std::vector<const char *> &reliefLookNames() {
@@ -132,6 +146,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
         r.steepness = 2.2; r.maxSlope = 0; r.heightScale = 0.3; r.heightTint = 0.6;
         r.specular = 0.8; r.shininess = 60; r.fog = 0; r.ao = 0.6;
         r.lightAzimuth = -160; r.lightElevation = 40;
+        r.fill = 0; r.brightness = 1;        // 背景の空が明るいので、足さなくてよい
         r.bgTop = RGB::hex(0xF2F2F2); r.bgBottom = RGB::hex(0xA8A8A8);
         cam = Camera3D(0, 0, 0.15, 2.2, 0, 0.85, 40);
         col.interior = RGB::hex(0xC8261C);
@@ -141,6 +156,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
         r.mapping = HeightMapping::Potential;
         r.steepness = 1.6; r.maxSlope = 0; r.heightScale = 0.45; r.heightTint = 1;
         r.specular = 0.1; r.fog = 0.25; r.water = true; r.waterLevel = 0.06;
+        r.fill = 0; r.brightness = 1;        // 背景の空が明るいので、足さなくてよい
         r.bgTop = RGB::hex(0x6E9CD8); r.bgBottom = RGB::hex(0xDCE6F0);
         cam = Camera3D(0, 0, 0.1, 2.0, 0.3, 0.45, 45);
         col.interior = RGB::hex(0xF4F6FA);
@@ -150,6 +166,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
         r.mapping = HeightMapping::Potential;
         r.steepness = 1.8; r.heightScale = 0.25; r.despike = 0.8; r.maxSlope = 1.2;
         r.topRound = 0.5; r.shadeSoftness = 0.5; r.heightTint = 1; r.specular = 0.3; r.fog = 0.1;
+        r.fill = 0; r.brightness = 1;        // 背景の空が明るいので、足さなくてよい
         r.bgTop = RGB::hex(0xBFD3EA); r.bgBottom = RGB::hex(0xF1F1EE);
         cam = Camera3D(0, 0, 0.1, 2.2, 0.2, 0.7, 42);
         col.interior = RGB::hex(0x7A5A3A);
@@ -275,6 +292,7 @@ template <class V> void each(ReliefSettings &s, V &v) {
     v("water", s.water); v("waterLevel", s.waterLevel); v("supersample", s.supersample);
     v("bgTop", s.bgTop); v("bgBottom", s.bgBottom); v("columnGap", s.columnGap);
     v("classic", s.classic); v("extend", s.extend);
+    v("fill", s.fill); v("brightness", s.brightness);
 }
 
 template <class V> void each(Settings3D &s, V &v) {
@@ -325,7 +343,11 @@ Json toJson(const Settings3D &s, const Json &b) { return write(s, b); }
 Json toJson(const Camera3D &c, const Json &b) { return write(c, b); }
 Json toJson(const AnimationSettings &a, const Json &b) { return write(a, b); }
 void fromJson(const Json &j, BuddhaSettings &s) { read(j, s); }
-void fromJson(const Json &j, ReliefSettings &s) { read(j, s); }
+void fromJson(const Json &j, ReliefSettings &s) {
+    s.fill = 0;                 // 前に保存したものには無い項目。保存したときの明るさのままにする
+    s.brightness = 1;
+    read(j, s);
+}
 void fromJson(const Json &j, Settings3D &s) { read(j, s); }
 void fromJson(const Json &j, Camera3D &c) { read(j, c); }
 void fromJson(const Json &j, AnimationSettings &a) { read(j, a); }

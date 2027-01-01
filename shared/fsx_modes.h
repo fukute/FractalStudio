@@ -109,7 +109,7 @@ struct ReliefSettings {
     double lightElevation = 38;
     bool   shadows = true;
     double ao = 0.7;
-    double specular = 0.35;
+    double specular = 0.5;
     double shininess = 40;
     double fog = 0.08;
     bool   water = false;
@@ -118,8 +118,13 @@ struct ReliefSettings {
     RGB    bgTop = RGB::hex(0x1C2436);
     RGB    bgBottom = RGB::hex(0x05070C);
     double columnGap = 0.35;
+    double brightness = 1.5;         // 明るさ（1 でそのまま。暗い所ほど強く持ち上げる）
+    double fill = 0.6;               // 環境光（日の当たらない面を照らす）
     bool   extend = true;            // まわりも描いて画面いっぱいにする
     bool   classic = false;          // beta1 の描き方（近づいても細かくしない）
+    std::vector<double> beforeClassic;   // beta1 に切り替える前の値と、切り替えた直後の値（戻すとき用。保存しない）
+    /// 見えている所だけを細かく計算し直すか。柱・格子線は 1 マスの大きさに意味があるので、細かくしない
+    bool refines() const { return !classic && !columns && wireframe <= 0; }
 };
 /// beta1 の描き方に切り替える・戻す。初期値のままの項目は、その版の初期値に合わせる
 void setReliefClassic(ReliefSettings &r, bool on);

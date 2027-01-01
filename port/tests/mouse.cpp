@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
+#include <QSlider>
+#include <QToolButton>
 #include <QtTest/QtTest>
 #include <cmath>
 #include <cstdio>
@@ -122,6 +124,31 @@ int main(int argc, char **argv) {
         const double s1 = region().scale;
         dragTo(view, {300, 300}, {360, 320}, Qt::LeftButton, Qt::ShiftModifier);
         check(region().scale == s1 && pane->snapshot().reliefCamera.yaw != c0.yaw, "高低差：Shift + ドラッグで回転");
+    }
+
+    // ---- 右下のアイコンで出す、カメラの距離と視野角のスライダ
+    {
+        auto *button = view->findChild<QToolButton *>("cameraButton");
+        auto *panel = view->findChild<QWidget *>("cameraPanel");
+        auto *dist = view->findChild<QSlider *>("cameraDistance"), *fov = view->findChild<QSlider *>("cameraFov");
+        if (!panel->isVisible()) QTest::mouseClick(button, Qt::LeftButton);
+        check(panel->isVisible(), "アイコンでカメラのスライダが出る");
+        const fsx::Snapshot s0 = pane->snapshot();
+        dist->setSliderDown(true);
+        for (int i = 0; i < 20; i++) { dist->setValue(dist->value() + 5); QTest::qWait(10); }
+        dist->setSliderDown(false);
+        fov->setValue(fov->value() - 100);
+        const fsx::Snapshot s1 = pane->snapshot();
+        check(s1.reliefCamera.distance > s0.reliefCamera.distance * 1.3 && s1.reliefCamera.fov < s0.reliefCamera.fov - 5 &&
+              s1.region.scale == s0.region.scale, "スライダで距離と視野角が変わる");
+        QTest::mouseClick(panel, Qt::LeftButton, Qt::ShiftModifier, QPoint(3, 3));
+        check(region().scale == s0.region.scale, "スライダの板を押しても絵は動かない");
+        QTest::qWait(1000);
+        if (argc > 2) w.grab().save(argv[2]);
+        QTest::mouseClick(button, Qt::LeftButton);
+        check(!panel->isVisible(), "もう一度押すとしまう");
+        pane->applySnapshot(s0);
+        QTest::qWait(1500);
     }
 
     // ---- 立体：ドラッグで回転、Shift で囲んで近づく

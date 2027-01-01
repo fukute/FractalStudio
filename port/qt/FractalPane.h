@@ -109,6 +109,7 @@ private:
     ImageView *view_ = nullptr;
     class DrawerLayout *drawer_ = nullptr;
     class InfoOverlay *info_ = nullptr;
+    class CameraOverlay *cameraUI_ = nullptr;
     QLabel *methodHelp_ = nullptr;
     GradientBar *gradBar_ = nullptr;
 

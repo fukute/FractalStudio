@@ -91,10 +91,13 @@ typedef struct {
 typedef struct {
     const fc_hf_params *p;
     float X0, Z0, cs, hs, hmax;
-    hfgrid g[2];
-    int ng;
+    hfgrid g[1];                // 全体の地形
+    hfgrid w[FC_HF_WIN];        // 見えている所だけの細かい地形
+    int nw;
     hfgrid o[FC_HF_OUTER];      // まわりの地形（内側から順）
     int no;
+    const hfgrid *list[1 + FC_HF_WIN + FC_HF_OUTER];    // 細かい順。重なる所では前のものを使う。最後はいちばん外側
+    int nl;
     float EX0, EZ0, EX1, EZ1;   // まわりも含めた端
 } hfctx;
 
@@ -159,7 +162,8 @@ static inline const hfgrid *baseAt(const hfctx *H, float x, float z) {
 }
 /// その場所の色や高さを読む地形（細かいほうがあればそちら）
 static inline const hfgrid *gridAt(const hfctx *H, float x, float z) {
-    return H->ng > 1 && inside(&H->g[1], x, z) ? &H->g[1] : baseAt(H, x, z);
+    for (int k = 0; k < H->nl - 1; k++) if (inside(H->list[k], x, z)) return H->list[k];
+    return H->list[H->nl - 1];
 }
 
 /// レイと 1 枚の地形の交差を tminLimit〜tmaxLimit の間で調べる。成功で 1
@@ -301,25 +305,19 @@ static int clip_grid(const hfgrid *w, v3 ro, v3 rd, float *a, float *b) {
     return *a < *b;
 }
 
-/// 全体の地形と、そのまわりの地形を、手前から順に調べる。level 0 が全体の地形、1 からがまわり
-static int trace_rings(const hfctx *H, int level, v3 ro, v3 rd, float t0, float t1, float *tHit, v3 *nHit, int anyHit) {
-    if (level == 0) return trace_grid(H, &H->g[0], ro, rd, t0, t1, tHit, nHit, anyHit);
-    const hfgrid *G = &H->o[level - 1];
+/// 重なった地形を、手前から順に調べる。k 番目より後ろの地形だけを使う
+static int trace_list(const hfctx *H, int k, v3 ro, v3 rd, float t0, float t1, float *tHit, v3 *nHit, int anyHit) {
+    const hfgrid *G = H->list[k];
+    if (k == H->nl - 1) return trace_grid(H, G, ro, rd, t0, t1, tHit, nHit, anyHit);
     float a = t0, b = t1;
-    if (!clip_grid(level > 1 ? &H->o[level - 2] : &H->g[0], ro, rd, &a, &b)) return trace_grid(H, G, ro, rd, t0, t1, tHit, nHit, anyHit);
-    if (a > t0 && trace_grid(H, G, ro, rd, t0, a, tHit, nHit, anyHit)) return 1;
-    if (trace_rings(H, level - 1, ro, rd, a, b, tHit, nHit, anyHit)) return 1;
-    return b < t1 && trace_grid(H, G, ro, rd, b, t1, tHit, nHit, anyHit);
+    if (!clip_grid(G, ro, rd, &a, &b)) return trace_list(H, k + 1, ro, rd, t0, t1, tHit, nHit, anyHit);
+    if (a > t0 && trace_list(H, k + 1, ro, rd, t0, a, tHit, nHit, anyHit)) return 1;
+    if (trace_grid(H, G, ro, rd, a, b, tHit, nHit, anyHit)) return 1;
+    return b < t1 && trace_list(H, k + 1, ro, rd, b, t1, tHit, nHit, anyHit);
 }
 
-/// 地形と、細かい地形（あれば）を、手前から順に調べる
 static int trace(const hfctx *H, v3 ro, v3 rd, float tmax, float *tHit, v3 *nHit, int anyHit) {
-    const hfgrid *w = &H->g[1];
-    float a = 0, b = tmax;
-    if (H->ng < 2 || !clip_grid(w, ro, rd, &a, &b)) return trace_rings(H, H->no, ro, rd, 0, tmax, tHit, nHit, anyHit);
-    if (a > 0 && trace_rings(H, H->no, ro, rd, 0, a, tHit, nHit, anyHit)) return 1;
-    if (trace_grid(H, w, ro, rd, a, b, tHit, nHit, anyHit)) return 1;
-    return b < tmax && trace_rings(H, H->no, ro, rd, b, tmax, tHit, nHit, anyHit);
+    return trace_list(H, 0, ro, rd, 0, tmax, tHit, nHit, anyHit);
 }
 
 static v3 skyColor(const fc_hf_params *p, v3 rd) {
@@ -380,9 +378,21 @@ static v3 shade_ground(const hfctx *H, v3 ro, v3 rd, float t, v3 n, int doShadow
     float spec = p->specular * powf(fmaxf(0, vdot(n, hv)), p->shininess > 1 ? p->shininess : 1) * sh;
     v3 skyAmb = skyColor(p, V3(n.x * 0.5f, fmaxf(0.2f, n.y), n.z * 0.5f));
     v3 amb = vmul(skyAmb, p->ambient * ao * (0.6f + 0.4f * n.y));
+    if (p->fill > 0) {
+        // 形が分かるように、日の反対側の斜め上を向いた面を少し明るくする
+        const float back = fmaxf(0, n.y * L.y - n.x * L.x - n.z * L.z);
+        // 日の当たっている面は十分明るいので、控えめにする（平らな所が白く飛ばないように）
+        const float f = p->fill * ao * (0.6f + 0.2f * n.y + 0.5f * back) * (1.f - 0.8f * diff * sh);
+        amb = vadd(amb, V3(f, f, f));
+    }
     v3 sun = vmul(vload(p->sunColor), p->diffuse * diff * sh);
     v3 lit = V3(col.x * (amb.x + sun.x), col.y * (amb.y + sun.y), col.z * (amb.z + sun.z));
     lit = vadd(lit, vmul(vload(p->sunColor), spec));
+    if (p->brightness > 0 && p->brightness != 1.f) {
+        // 白はそのままに、暗い所ほど強く持ち上げる。いちばん強い色で決めるので、色合いは変わらない
+        const float m = fminf(1.f, fmaxf(lit.x, fmaxf(lit.y, lit.z)));
+        lit = vmul(lit, p->brightness / (1.f + m * (p->brightness - 1.f)));
+    }
     return lit;
 }
 
@@ -502,21 +512,16 @@ static void make_ctx(const fc_hf_params *p, hfctx *H) {
     g->gw = p->gw; g->gh = p->gh; g->height = p->height; g->color = p->color; g->ao = p->ao; g->blockMax = p->blockMax;
     g->X0 = H->X0; g->Z0 = H->Z0; g->cs = H->cs;
     g->X1 = -H->X0; g->Z1 = 1.f;
-    H->ng = 1;
-    if (p->winHeight && !p->columns) {
-        g = &H->g[1];
-        g->gw = p->winGw; g->gh = p->winGh; g->height = p->winHeight; g->color = p->winColor; g->ao = p->winAo; g->blockMax = p->winBlockMax;
-        g->X0 = p->winX0; g->Z0 = p->winZ0; g->cs = p->winCell;
-        g->X1 = g->X0 + g->gw * g->cs; g->Z1 = g->Z0 + g->gh * g->cs;
-        H->ng = 2;
-    }
+    H->nw = p->columns || p->nWin < 0 ? 0 : (p->nWin > FC_HF_WIN ? FC_HF_WIN : p->nWin);
+    for (int k = 0; k < H->nw; k++) set_layer(&H->w[k], &p->win[k]);
     H->no = p->nOuter < 0 ? 0 : (p->nOuter > FC_HF_OUTER ? FC_HF_OUTER : p->nOuter);
     for (int k = 0; k < H->no; k++) set_layer(&H->o[k], &p->outer[k]);
     const hfgrid *e = H->no ? &H->o[H->no - 1] : &H->g[0];
     H->EX0 = e->X0; H->EZ0 = e->Z0; H->EX1 = e->X1; H->EZ1 = e->Z1;
     float m = 0;
-    for (int k = 0; k < H->ng + H->no; k++) {
-        g = k < H->ng ? &H->g[k] : &H->o[k - H->ng];
+    H->nl = 0;
+    for (int k = 0; k < 1 + H->nw + H->no; k++) {
+        g = k == 0 ? &H->g[0] : (k <= H->nw ? &H->w[k - 1] : &H->o[k - 1 - H->nw]);
         g->B = B;
         const float in = g->cs * (1 + (p->normalEps > 0.75f ? p->normalEps : 0.75f)), near = H->cs * 0.5f;
         g->cX0 = g->X0 > H->EX0 + near ? g->X0 + in : g->X0;
@@ -526,7 +531,13 @@ static void make_ctx(const fc_hf_params *p, hfctx *H) {
         g->nbx = (g->gw + B - 1) / B;
         g->nbz = (g->gh + B - 1) / B;
         for (int i = 0, nb = g->blockMax ? g->nbx * g->nbz : 0; i < nb; i++) if (g->blockMax[i] > m) m = g->blockMax[i];
+        // 細かい順に並べる。いちばん外側は、どこでも受け止められるように最後に置く
+        int at = H->nl++;
+        if (g != e) while (at > 0 && H->list[at - 1]->cs > g->cs) { H->list[at] = H->list[at - 1]; at--; }
+        H->list[at] = g;
     }
+    for (int k = 0; k < H->nl - 1; k++)
+        if (H->list[k] == e) { H->list[k] = H->list[k + 1]; H->list[k + 1] = e; }
     H->hmax = m * H->hs;
 }
 
@@ -612,10 +623,11 @@ static int cmp_float(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double maxCells, int maxSide, fc_hf_window *out) {
+int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double maxCells, int maxSide,
+                      const fc_hf_window *done, int ndone, fc_hf_window *out) {
     if (p->columns || W < 1 || Hh < 1) return 0;
     fc_hf_params q = *p;
-    q.winHeight = NULL;
+    q.nWin = 0;
     hfctx H;
     make_ctx(&q, &H);
     v3 ro = vload(p->camPos), f = vload(p->camFwd), r = vload(p->camRight), u = vload(p->camUp);
@@ -635,12 +647,18 @@ int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double
             if (!trace(&H, ro, rd, 1e30f, &t, &nn, 0)) continue;
             sx[n] = ro.x + rd.x * t;
             sz[n] = ro.z + rd.z * t;
+            int skip = 0;
+            for (int k = 0; k < ndone; k++) {
+                const fc_hf_window *w = &done[k];
+                if (sx[n] > w->x0 && sz[n] > w->z0 && sx[n] < w->x0 + w->gw * w->cell && sz[n] < w->z0 + w->gh * w->cell) skip = 1;
+            }
+            if (skip) continue;
             want[n] = fmaxf(MINCELL, t * vdot(rd, f) * pix / detail);      // ほしいセルの大きさ
             cur[n] = baseAt(&H, sx[n], sz[n])->cs;      // いまのセルの大きさ
             n++;
         }
     int found = 0;
-    if (n >= 8) {
+    if (n >= (ndone > 0 ? NX * NY / 60 : 8)) {
         memcpy(sorted, want, sizeof(float) * n);
         qsort(sorted, (size_t)n, sizeof(float), cmp_float);
         // 手前から何割を覆うかを変えてみて、全体としていちばん細かくなるものを選ぶ
@@ -663,8 +681,8 @@ int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double
             double c = low;
             c = fmax(c, sqrt(area / maxCells));
             c = fmax(c, fmax(x1 - x0, z1 - z0) / maxSide);
-            // 全体の地形より粗くなる所には重ねない
-            if (c > H.cs / 1.25 && (!H.no || (x0 < -H.X0 && x1 > H.X0 && z0 < 1.f && z1 > -1.f))) continue;
+            // まわりの地形が無ければ、全体の地形より粗いものを重ねても意味がない（あるときは、細かいほうが使われる）
+            if (c > H.cs / 1.25 && !H.no) continue;
             float score = 0;
             for (int i = 0; i < n; i++) {
                 if (sx[i] < x0 || sx[i] > x1 || sz[i] < z0 || sz[i] > z1) continue;
@@ -688,9 +706,7 @@ int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double
 
 void fc_hf_finish_window(const fc_hf_params *p, const fc_hf_window *w, float aoStrength, float *height, float *color, float *ao) {
     hfctx H;
-    fc_hf_params q = *p;
-    q.winHeight = NULL;
-    make_ctx(&q, &H);
+    make_ctx(p, &H);
     const hfgrid *G = &H.g[0];
     // 縁では全体の地形と高さ・色をそろえて、つなぎ目が見えないようにする（地形の端に接する辺はそのまま）
     const int band = 20;
@@ -707,7 +723,7 @@ void fc_hf_finish_window(const fc_hf_params *p, const fc_hf_window *w, float aoS
             if (e >= band) continue;
             const float a = (float)e / band;
             const float wx = w->x0 + (i + 0.5f) * w->cell, wz = w->z0 + (j + 0.5f) * w->cell;
-            const hfgrid *G = baseAt(&H, wx, wz);
+            const hfgrid *G = gridAt(&H, wx, wz);
             const float gx = (wx - G->X0) / G->cs, gz = (wz - G->Z0) / G->cs;
             const size_t k = (size_t)j * w->gw + i;
             height[k] = height[k] * a + Hbil(G, gx, gz) * (1 - a);
@@ -766,9 +782,9 @@ static int imin4(int a, int b, int c, int d) {
 }
 
 void fc_hf_outer_layout(int gw, int gh, double maxCells, int k, fc_hf_layer *out) {
-    static const double radius[FC_HF_OUTER] = {2, 5, 13}, share[FC_HF_OUTER] = {0.8, 0.8, 0.8};
+    static const double radius[FC_HF_OUTER] = {2, 5, 13};
     const double R = radius[k] * fmax(1, (double)gw / gh);
-    const int n = (int)fmax(48, floor(sqrt(fmin((double)gw * gh, maxCells) * share[k])));
+    const int n = (int)fmax(48, floor(sqrt(fmin(0.8 * gw * gh, maxCells))));
     memset(out, 0, sizeof *out);
     out->gw = out->gh = n;
     out->cell = (float)(2 * R / n);
@@ -778,7 +794,7 @@ void fc_hf_outer_layout(int gw, int gh, double maxCells, int k, fc_hf_layer *out
 void fc_hf_finish_outer(const fc_hf_params *p, int k, float aoStrength, float *height, float *color, float *ao) {
     hfctx H;
     fc_hf_params q = *p;
-    q.winHeight = NULL;
+    q.nWin = 0;
     make_ctx(&q, &H);
     const hfgrid *g = &H.o[k];
     const int w = g->gw, h = g->gh;

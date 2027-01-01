@@ -109,6 +109,7 @@ set(UI_SOURCES
     ${QTDIR_SRC}/Controls.cpp
     ${QTDIR_SRC}/DrawerLayout.cpp
     ${QTDIR_SRC}/InfoOverlay.cpp
+    ${QTDIR_SRC}/CameraOverlay.cpp
     ${QTDIR_SRC}/BusyDialog.cpp
     ${QTDIR_SRC}/TouchUI.cpp
     ${QTDIR_SRC}/Tr.cpp
@@ -122,6 +123,7 @@ set(UI_SOURCES
     ${QTDIR_SRC}/Controls.h
     ${QTDIR_SRC}/DrawerLayout.h
     ${QTDIR_SRC}/InfoOverlay.h
+    ${QTDIR_SRC}/CameraOverlay.h
     ${QTDIR_SRC}/BusyDialog.h
     ${QTDIR_SRC}/TouchUI.h
     ${QTDIR_SRC}/Tr.h

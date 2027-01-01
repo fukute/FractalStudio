@@ -18,6 +18,7 @@
 #include "DrawerLayout.h"
 #include "FormBuilder.h"
 #include "GradientBar.h"
+#include "CameraOverlay.h"
 #include "InfoOverlay.h"
 #include "SpaceGL.h"
 #include "TouchUI.h"
@@ -43,6 +44,18 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
 
     // 座標・計算方式・状態は絵の右上に重ね、▼ で出し入れする
     info_ = new InfoOverlay(view_);
+
+    // カメラの距離と視野角は、絵の右下のアイコンでいつでも出せる
+    cameraUI_ = new CameraOverlay(view_);
+    cameraUI_->onGrab = [this] {
+        if (mode_ != fsx::Mode::Space) return;
+        // 近づいても物の中に入ってしまわないように、画面中央に見えている表面を注視点にする（見え方は変わらない）
+        pushHistory();
+        fsx::Vec3 hit;
+        if (depth_ && fsx::pickSpace(depth_->depth, depth_->width, depth_->height, depth_->camera, 0.5, 0.5, hit))
+            camera_.retarget(hit);
+    };
+    cameraUI_->onChange = [this] { beginInteraction(); };
 
     // 設定は左。広い窓では並べて置き、狭い窓では絵の上に引き出す
     drawer_ = new DrawerLayout(buildPanel(), left, 380, 420, this);
@@ -857,6 +870,9 @@ void FractalPane::updateModeUI() {
         w->setVisible(!space && !buddha);
     view_->setKind(space ? ImageView::Kind::Space : mode_ == fsx::Mode::Relief ? ImageView::Kind::Relief : ImageView::Kind::Plane);
     info_->setProgress(-1);
+    if (space) cameraUI_->setCamera(&camera_, 0.001, 20, 5, 100);
+    else if (mode_ == fsx::Mode::Relief) cameraUI_->setCamera(&reliefCamera_, 0.05, 10, 10, 90);
+    else cameraUI_->setCamera(nullptr, 0.05, 10, 10, 90);
     undoButton_->setEnabled(space ? !history3D_.empty() : !history2D_.empty());
     moviePanel_->sync();
 }
@@ -979,6 +995,7 @@ std::vector<uint32_t> FractalPane::currentLut() const { return gradient_.packedL
 void FractalPane::scheduleRender() {
     if (loading_) return;
     note_.clear();
+    cameraUI_->sync();
     if (interacting_) {
         // 向きを変えている間は、待たずに次々に描く
         if (!debounce_->isActive() || debounce_->interval() > 16) debounce_->start(16);

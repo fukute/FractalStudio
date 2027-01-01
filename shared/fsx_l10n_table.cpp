@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 998 項目（macOS 版から 889、移植版で足したもの 109）
+// 1002 項目（macOS 版から 893、移植版で足したもの 109）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -146,6 +146,8 @@ const Entry kEntries[] = {
     {"カエデ（紅葉）", "Maple (autumn)"},
     {"カタツムリの殻", "Snail shell"},
     {"カメラ", "Camera"},
+    {"カメラの距離", "Camera distance"},
+    {"カメラの距離と視野角", "Camera distance and field of view"},
     {"カメラ距離", "Camera distance"},
     {"カラーグラデーション", "Colour gradient"},
     {"カードをダブルクリックでも読み込めます", "You can also double-click a card to load it"},
@@ -699,6 +701,7 @@ const Entry kEntries[] = {
     {"瑪瑙", "Agate"},
     {"環境光", "Ambient light"},
     {"環境光の遮蔽(AO)", "Ambient occlusion (AO)"},
+    {"環境光（日の当たらない面の明るさ）", "Ambient light (brightness of unlit faces)"},
     {"環礁", "Atoll"},
     {"生物・地質の模様", "Biological and geological patterns"},
     {"画像を書き出し中…", "Exporting image…"},
@@ -887,6 +890,7 @@ const Entry kEntries[] = {
     {"見積もりを中断しました", "Estimation stopped"},
     {"見積もり：全体で約 %s（%d コマ × %d 枚合成%s、1コマあたり平均 %.1f 秒）", "Estimate: about %s in total (%d frames × %d sub-frames%s, averaging %.1fs per frame)"},
     {"視点の高さ", "Viewpoint height"},
+    {"視野角", "Field of view"},
     {"視野角(°)", "Field of view (°)"},
     {"解像度の倍率", "Resolution multiplier"},
     {"言語", "Language"},
@@ -1010,7 +1014,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 998;
+const int kCount = 1002;
 
 }  // namespace l10n_table
 }  // namespace fsx

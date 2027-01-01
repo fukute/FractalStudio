@@ -128,7 +128,13 @@ struct FractalView: View {
                 .padding(8)
             }
             .overlay(alignment: .bottomTrailing) {
-                ZoomBar(model: model).padding(12)
+                VStack(alignment: .trailing, spacing: 8) {
+                    if model.mode == .relief || model.mode == .space {
+                        CameraSliders(model: model)
+                    }
+                    ZoomBar(model: model)
+                }
+                .padding(12)
             }
     }
 
@@ -354,6 +360,8 @@ private struct ReliefSection: View {
                     .font(.caption).foregroundColor(.secondary)
                 Divider()
                 Text(T("ライティング")).font(.caption.bold())
+                ParamRow(label: T("明るさ"), value: $model.relief.brightnessGain, range: 0.5...4)
+                ParamRow(label: T("環境光（日の当たらない面の明るさ）"), value: $model.relief.fillLight, range: 0...2)
                 ParamRow(label: T("光源の方位(°)"), value: $model.relief.lightAzimuth, range: -180...180, digits: 0)
                 ParamRow(label: T("光源の高さ(°)"), value: $model.relief.lightElevation, range: 3...90, digits: 0)
                 Toggle(T("影"), isOn: $model.relief.shadows)
@@ -442,6 +450,62 @@ private struct Space3DSection: View {
             ParamRow(label: T("c（虚部）"), value: $model.settings3D.reliefIm, range: -2...2, digits: 5)
         case .menger, .sierpinski:
             EmptyView()
+        }
+    }
+}
+
+// MARK: - 画面上のカメラのスライダ
+
+/// カメラの距離と視野角。絵の右下のアイコンで、いつでも出し入れできる。
+/// 設定を開かずに、絵を見ながら変えられるようにする
+struct CameraSliders: View {
+    @ObservedObject var model: FractalModel
+    @AppStorage("showsCameraSliders") private var isOpen = false
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            if isOpen {
+                VStack(spacing: 2) {
+                    row(T("距離"), String(format: "%.3g", model.cameraDistance)) {
+                        Slider(value: Binding(get: { model.distanceSliderValue }, set: { model.distanceSliderValue = $0 }),
+                               in: model.distanceSliderRange, onEditingChanged: { model.distanceSliderEditing($0) })
+                            .accessibilityLabel(T("カメラの距離"))
+                    }
+                    row(T("視野角"), String(format: "%.0f°", model.cameraFov)) {
+                        Slider(value: Binding(get: { model.fovSliderValue }, set: { model.fovSliderValue = $0 }),
+                               in: model.fovSliderRange, onEditingChanged: { model.fovSliderEditing($0) })
+                            .accessibilityLabel(T("視野角"))
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: 300)
+                .background(.regularMaterial)
+                .cornerRadius(8)
+            }
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { isOpen.toggle() }
+            } label: {
+                Image(systemName: "camera.aperture")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 36, height: 36)
+                    .background(isOpen ? Color.accentColor : Color.black.opacity(0.55))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .foregroundColor(.white)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(T("カメラの距離と視野角"))
+            .help(T("カメラの距離と視野角"))
+        }
+    }
+
+    private func row<S: View>(_ title: String, _ value: String, @ViewBuilder slider: () -> S) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: 46, alignment: .leading)
+            slider().frame(minWidth: 60)
+            Text(value).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: 44, alignment: .trailing)
         }
     }
 }

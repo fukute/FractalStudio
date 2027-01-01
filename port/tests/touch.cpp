@@ -180,7 +180,7 @@ int main(int argc, char **argv) {
 
     // ---- 情報の ▼ と 設定の ☰
     QToolButton *info = nullptr;
-    for (auto *q : view->findChildren<QToolButton *>()) info = q;
+    for (auto *q : view->findChildren<QToolButton *>()) if (q->objectName() != "cameraButton") info = q;
     QString before = info->text();
     tapC(info);
     check(info->text() != before, "▼ を指で押せる");
@@ -268,8 +268,43 @@ int main(int argc, char **argv) {
         auto wait = [&](int ms) { for (int i = 0; i < ms / 50; i++) QTest::qWait(50); };
         auto same = [](const fsx::Camera3D &x, const fsx::Camera3D &y) { return x == y; };
 
+        // 右下のアイコンで出す、カメラの距離と視野角のスライダ
+        auto *camButton = view->findChild<QToolButton *>("cameraButton");
+        auto *camPanel = view->findChild<QWidget *>("cameraPanel");
+        auto *camDist = view->findChild<QSlider *>("cameraDistance");
+        auto *camFov = view->findChild<QSlider *>("cameraFov");
+        mode->setCurrentIndex(0);   // 前の確認で、ほかの表示方式になっていることがある
+        check(!camButton->isVisible() && !camPanel->isVisible(), "平面ではカメラのアイコンを出さない");
+        auto slide = [&](QSlider *sl, double from, double to) {
+            const int W = sl->width(), y = sl->height() / 2;
+            drag(sl, QPoint(int(W * from), y), QPoint(int(W * to), y));
+        };
+        auto place = [](const QSlider *sl) { return double(sl->value() - sl->minimum()) / (sl->maximum() - sl->minimum()); };
+
         mode->setCurrentIndex(1);
         wait(3000);
+        {
+            const fsx::Snapshot s0 = pane->snapshot();
+            if (camPanel->isVisible()) tapC(camButton);
+            check(camButton->isVisible() && !camPanel->isVisible(), "高低差：カメラのアイコンがある");
+            tapC(camButton);
+            check(camPanel->isVisible() && view->rect().contains(camPanel->geometry()), "指で押すとスライダが出る");
+            view->grab().save("camera.png");
+            slide(camDist, place(camDist), place(camDist) - 0.2);
+            slide(camFov, place(camFov), place(camFov) + 0.3);
+            const fsx::Snapshot s1 = pane->snapshot();
+            std::printf("      距離 %.3f→%.3f  視野角 %.1f→%.1f\n", s0.reliefCamera.distance, s1.reliefCamera.distance,
+                        s0.reliefCamera.fov, s1.reliefCamera.fov);
+            check(s1.reliefCamera.distance < s0.reliefCamera.distance * 0.6 && s1.reliefCamera.fov > s0.reliefCamera.fov + 10 &&
+                  s1.reliefCamera.yaw == s0.reliefCamera.yaw && s1.region.scale == s0.region.scale && s1.region.cx == s0.region.cx,
+                  "高低差：スライダで距離と視野角だけが変わる");
+            wait(1500);
+            view->grab().save("camera2.png");
+            tapC(camButton);
+            check(!camPanel->isVisible(), "もう一度押すとしまう");
+            pane->applySnapshot(s0);
+            wait(2500);
+        }
         fsx::Snapshot s = pane->snapshot();
         check(s.mode == fsx::Mode::Relief && !view->image().isNull(), "高低差に切り替わる");
         QImage r0 = view->grab().toImage();
@@ -313,6 +348,25 @@ int main(int argc, char **argv) {
         s = pane->snapshot();
         view->grab().save("space.png");
         check(s.mode == fsx::Mode::Space, "立体に切り替わる");
+        {
+            tapC(camButton);
+            slide(camDist, place(camDist), place(camDist) - 0.25);
+            const fsx::Snapshot s1 = pane->snapshot();
+            std::printf("      距離 %.3f→%.4f\n", s.camera.distance, s1.camera.distance);
+            check(s1.camera.distance < s.camera.distance * 0.2 && std::fabs(s1.camera.yaw - s.camera.yaw) < 1e-9, "立体：スライダで近づく");
+            wait(3000);
+            // 物の中に入ると真っ黒になる
+            QImage in = view->image().convertToFormat(QImage::Format_RGB32).scaled(64, 64);
+            double sum = 0;
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) sum += qGray(in.pixel(x, y));
+            std::printf("      明るさの平均 %.1f\n", sum / 4096);
+            check(sum / 4096 > 12, "立体：近づいても物の中に入らない");
+            view->grab().save("camera3.png");
+            tapC(camButton);
+            pane->applySnapshot(s);
+            wait(3000);
+            s = pane->snapshot();
+        }
         drag(view, QPoint(120, 400), QPoint(200, 440));
         q = pane->snapshot();
         check(std::fabs((s.camera.yaw - q.camera.yaw) - 80 * 0.008) < 0.08 && std::fabs(q.camera.pitch - s.camera.pitch - 40 * 0.008) < 0.08 &&

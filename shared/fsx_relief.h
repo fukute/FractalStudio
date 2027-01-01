@@ -25,6 +25,8 @@ struct ReliefData {
     // 全体の一部だけを細かくした地形のときの、置き場所（ワールド座標）
     float x0 = 0, z0 = 0, cell = 0;
     float core[4] = {0, 0, 0, 0};
+    // 見えている所だけの細かい地形は、手前から奥へ 3 枚まで重ねる。その次の 1 枚。無ければ null
+    std::shared_ptr<const ReliefData> far;
     // まわりの地形（内側から順。画面いっぱいに描かないときは空）
     std::vector<std::shared_ptr<ReliefData>> outer;
 };

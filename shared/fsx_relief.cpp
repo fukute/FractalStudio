@@ -384,6 +384,8 @@ static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, con
     p.shininess = float(r.shininess);
     p.normalEps = float(0.5 + r.shadeSoftness * 3.5);
     p.shadows = r.shadows ? 1 : 0;
+    p.fill = float(r.fill);
+    p.brightness = float(r.brightness);
     p.fogDensity = float(r.fog) / float(std::max(0.05, cam.distance));
     RGB top = r.bgTop.linear(), bot = r.bgBottom.linear();
     put(p.fogColor, bot.r, bot.g, bot.b);
@@ -398,25 +400,41 @@ static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, con
     return p;
 }
 
+static bool windowFits(const ReliefData *old, const fc_hf_window &win) {
+    return old && old->cell < win.cell * 1.3f && old->cell > win.cell * 0.5f && old->x0 <= win.core[0] &&
+           old->z0 <= win.core[1] && old->x0 + old->cell * old->gw >= win.core[2] &&
+           old->z0 + old->cell * old->gh >= win.core[3];
+}
+
+/// win は手前から順（要らないものは gw が 0）
 static int planWindow(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,
-                      const ReliefData *old, fc_hf_params &p, fc_hf_window &win) {
+                      const ReliefData *old, fc_hf_params &p, fc_hf_window win[FC_HF_WIN]) {
     // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
-    if (r.classic || r.columns || r.wireframe > 0 || w < 1 || h < 1) return 0;
+    if (!r.refines() || w < 1 || h < 1) return 0;
     p = makeParams(base, r, cam);
-    win = fc_hf_window{};
-    const double want = 1.4 * double(w) * h * r.detail * r.detail;
-    if (!fc_hf_plan_window(&p, w, h, float(std::max(0.25, r.detail)), std::min(maxCells, want), 8192, &win)) return 0;
-    const bool fits = old && old->cell < win.cell * 1.3f && old->cell > win.cell * 0.5f && old->x0 <= win.core[0] &&
-                      old->z0 <= win.core[1] && old->x0 + old->cell * old->gw >= win.core[2] &&
-                      old->z0 + old->cell * old->gh >= win.core[3];
-    return fits ? 1 : 2;
+    const double want = double(w) * h * r.detail * r.detail;
+    const float detail = float(std::max(0.25, r.detail));
+    int n = 0;
+    bool fits = true;
+    for (int k = 0; k < FC_HF_WIN; k++) win[k] = fc_hf_window{};
+    for (; n < (r.extend ? FC_HF_WIN : 1); n++) {
+        const double cells = n == 0 ? std::min(maxCells, 1.2 * want) : std::min(std::min(maxCells, 6e6), want) * 0.6;
+        if (!fc_hf_plan_window(&p, w, h, detail, cells, 8192, win, n, &win[n])) break;
+        fits = fits && windowFits(old, win[n]);
+        if (old) old = old->far.get();
+    }
+    return n == 0 ? 0 : (fits ? 1 : 2);
 }
 
 int reliefWindowNeed(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,
                      const ReliefData *old) {
     fc_hf_params p;
-    fc_hf_window win;
+    fc_hf_window win[FC_HF_WIN];
     return planWindow(base, r, cam, w, h, maxCells, old, p, win);
+}
+
+static fc_hf_layer layerOf(const ReliefData &d) {
+    return {d.height.data(), d.color.data(), d.ao.data(), d.blockMax.data(), d.gw, d.gh, d.x0, d.z0, d.cell};
 }
 
 std::shared_ptr<const ReliefData> buildReliefWindow(const ReliefData &base, const CompiledFormula &f, const Settings2D &s2,
@@ -426,37 +444,48 @@ std::shared_ptr<const ReliefData> buildReliefWindow(const ReliefData &base, cons
                                                     double maxCells, CancelToken *token,
                                                     std::shared_ptr<const ReliefData> old) {
     fc_hf_params p;
-    fc_hf_window win;
-    const int need = planWindow(base, r, cam, w, h, maxCells, old.get(), p, win);
+    fc_hf_window wins[FC_HF_WIN];
+    const int need = planWindow(base, r, cam, w, h, maxCells, old.get(), p, wins);
     if (need < 2) return need == 1 ? old : nullptr;
 
-    Region2D reg = base.region;
-    double dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
-    reliefToComplex(base, win.x0, win.z0, dx0, dy0);
-    reliefToComplex(base, double(win.x0) + double(win.cell) * win.gw, double(win.z0) + double(win.cell) * win.gh, dx1, dy1);
-    reg.scale = dx1 - dx0;
-    const int dg = reg.digits();
-    reg.cx = bigOffset(base.region.cx, (dx0 + dx1) / 2, dg);
-    reg.cy = bigOffset(base.region.cy, (dy0 + dy1) / 2, dg);
     Settings2D s = s2;
     s.autoIter = false;                 // 反復の上限は全体と同じにする（内側と外側の境目を変えないため）
     s.maxIter = s2.effectiveIter(base.region.scale, baseScale);
-    IterationMap map;
-    if (!compute(f, s, reg, baseScale, win.gw, win.gh, token, &c, map)) return nullptr;
-    const float cs = 2.f / float(base.gh);
-    map.gradK = cs / win.cell;
-    map.lineScale = float(1.5 * std::max(1.0, r.detail));
-    std::shared_ptr<ReliefData> d = buildRelief(map, c, lut, tintRange, r, reg, w, token, &base);
-    if (!d) return nullptr;
-    d->x0 = win.x0;
-    d->z0 = win.z0;
-    d->cell = win.cell;
-    std::copy(win.core, win.core + 4, d->core);
-    fc_hf_finish_window(&p, &win, float(r.ao), d->height.data(), d->color.data(), d->ao.data());
-    d->blockMax.assign(size_t(fc_hf_block_count(d->gw, d->gh, d->blockSize)), 0.f);
-    fc_hf_build_blocks(d->gw, d->gh, d->height.data(), d->blockSize, d->blockMax.data());
-    if (token && token->cancelled()) return nullptr;
-    return d;
+    auto make = [&](const fc_hf_window &win) -> std::shared_ptr<ReliefData> {
+        Region2D reg = base.region;
+        double dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
+        reliefToComplex(base, win.x0, win.z0, dx0, dy0);
+        reliefToComplex(base, double(win.x0) + double(win.cell) * win.gw, double(win.z0) + double(win.cell) * win.gh, dx1, dy1);
+        reg.scale = dx1 - dx0;
+        const int dg = reg.digits();
+        reg.cx = bigOffset(base.region.cx, (dx0 + dx1) / 2, dg);
+        reg.cy = bigOffset(base.region.cy, (dy0 + dy1) / 2, dg);
+        IterationMap map;
+        if (!compute(f, s, reg, baseScale, win.gw, win.gh, token, &c, map)) return nullptr;
+        map.gradK = 2.f / float(base.gh) / win.cell;
+        map.lineScale = float(1.5 * std::max(1.0, r.detail));
+        std::shared_ptr<ReliefData> d = buildRelief(map, c, lut, tintRange, r, reg, w, token, &base);
+        if (!d) return nullptr;
+        d->x0 = win.x0;
+        d->z0 = win.z0;
+        d->cell = win.cell;
+        std::copy(win.core, win.core + 4, d->core);
+        fc_hf_finish_window(&p, &win, float(r.ao), d->height.data(), d->color.data(), d->ao.data());
+        d->blockMax.assign(size_t(fc_hf_block_count(d->gw, d->gh, d->blockSize)), 0.f);
+        fc_hf_build_blocks(d->gw, d->gh, d->height.data(), d->blockSize, d->blockMax.data());
+        return token && token->cancelled() ? nullptr : d;
+    };
+    // 奥から順に作る。縁は、1 つ奥の細かい地形になじませる
+    std::shared_ptr<const ReliefData> near;
+    for (int k = FC_HF_WIN - 1; k >= 0; k--) {
+        if (wins[k].gw <= 0) continue;
+        std::shared_ptr<ReliefData> d = make(wins[k]);
+        if (!d) return nullptr;
+        d->far = near;
+        near = d;
+        if (k > 0) p.win[p.nWin++] = layerOf(*near);
+    }
+    return near;
 }
 
 bool addReliefOuter(ReliefData &d, const CompiledFormula &f, const Settings2D &s2, double baseScale, const ColorSettings &c,
@@ -471,7 +500,8 @@ bool addReliefOuter(ReliefData &d, const CompiledFormula &f, const Settings2D &s
     std::vector<std::shared_ptr<ReliefData>> out;
     for (int k = 0; k < FC_HF_OUTER; k++) {
         fc_hf_layer l;
-        fc_hf_outer_layout(d.gw, d.gh, maxCells, k, &l);
+        // 見えている所はあとで細かくするので、ふだんは粗くてよい
+        fc_hf_outer_layout(d.gw, d.gh, maxCells * (r.refines() ? 0.4 : 0.8), k, &l);
         Region2D reg = d.region;
         reg.scale = d.region.scale * (double(l.cell) * l.gw / 2) / (double(d.gw) / d.gh);
         IterationMap own;
@@ -523,15 +553,7 @@ bool renderRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &
     clearVectorState();
     fc_hf_params p = makeParams(d, r, cam);
     if (window && !r.columns) {
-        p.winHeight = window->height.data();
-        p.winColor = window->color.data();
-        p.winAo = window->ao.data();
-        p.winBlockMax = window->blockMax.data();
-        p.winGw = window->gw;
-        p.winGh = window->gh;
-        p.winX0 = window->x0;
-        p.winZ0 = window->z0;
-        p.winCell = window->cell;
+        for (const ReliefData *q = window; q && p.nWin < FC_HF_WIN; q = q->far.get()) p.win[p.nWin++] = layerOf(*q);
     }
     if (samples > 0) p.supersample = samples;
     if (draft) p.supersample = 1;

@@ -201,6 +201,7 @@
     <ClCompile Include="..\qt\Controls.cpp" />
     <ClCompile Include="..\qt\DrawerLayout.cpp" />
     <ClCompile Include="..\qt\InfoOverlay.cpp" />
+    <ClCompile Include="..\qt\CameraOverlay.cpp" />
     <ClCompile Include="..\qt\BusyDialog.cpp" />
     <ClCompile Include="..\qt\TouchUI.cpp" />
     <ClCompile Include="..\qt\Tr.cpp" />
@@ -215,6 +216,7 @@
     <ClInclude Include="..\fc_port.h" />
     <ClInclude Include="..\qt\Tr.h" />
     <ClInclude Include="..\qt\InfoOverlay.h" />
+    <ClInclude Include="..\qt\CameraOverlay.h" />
     <ClInclude Include="..\qt\BusyDialog.h" />
     <ClInclude Include="..\qt\TouchUI.h" />
     <ClInclude Include="..\qt\FormBuilder.h" />

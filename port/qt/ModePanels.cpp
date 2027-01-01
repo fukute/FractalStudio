@@ -54,6 +54,8 @@ ReliefPanel::ReliefPanel(fsx::ReliefSettings *s, fsx::Camera3D *cam, QWidget *pa
     f.slider("地形の細かさ（画面の画素数に対する倍率）", 0.25, 3.0, &s->detail);
 
     f.heading("ライティング");
+    f.slider("明るさ", 0.5, 4.0, &s->brightness);
+    f.slider("環境光（日の当たらない面の明るさ）", 0.0, 2.0, &s->fill);
     f.slider("光源の方位(°)", -180.0, 180.0, &s->lightAzimuth, 0);
     f.slider("光源の高さ(°)", 3.0, 90.0, &s->lightElevation, 0);
     f.check("影", &s->shadows);

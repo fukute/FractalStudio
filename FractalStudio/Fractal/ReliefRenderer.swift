@@ -62,6 +62,8 @@ final class ReliefData {
     var x0: Float = 0
     var z0: Float = 0
     var cell: Float = 0
+    /// 見えている所だけの細かい地形（いちばん手前）のときの、その奥に続く細かい地形
+    var behind: [ReliefLayer] = []
     /// まわりの地形（内側から順。画面いっぱいに描かないときは空）
     var outer: [ReliefLayer] = []
 
@@ -462,6 +464,8 @@ enum ReliefRenderer {
         p.shininess = Float(r.shininess)
         p.normalEps = Float(0.5 + r.shadeSoftness * 3.5)
         p.shadows = r.shadows ? 1 : 0
+        p.fill = Float(r.fillLight)
+        p.brightness = Float(r.brightnessGain)
         p.fogDensity = Float(r.fog) / Float(max(0.05, cam.distance))
         let top = r.bgTop.linear, bot = r.bgBottom.linear
         p.fogColor = (bot.r, bot.g, bot.b)
@@ -479,16 +483,15 @@ enum ReliefRenderer {
 
     // MARK: - 見えている所だけの細かい地形
 
-    /// いまのカメラで細かい地形を置く範囲。要らなければ nil
-    static func planWindow(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
-                           maxCells: Double) -> fc_hf_window? {
-        // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
-        guard !r.isClassic, !r.columns, r.wireframe <= 0, W > 0, H > 0 else { return nil }
+    /// いまのカメラで細かい地形を置く範囲。手前から奥へ 3 枚まで。要らなければ空
+    static func planWindows(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
+                            maxCells: Double) -> [fc_hf_window] {
+        guard r.refines, W > 0, H > 0 else { return [] }
         defer { withExtendedLifetime(d) {} }
         let base = makeParams(d, settings: r, camera: camera)
-        let want = 1.4 * Double(W) * Double(H) * r.detail * r.detail
-        var win = fc_hf_window()
-        var found: Int32 = 0
+        let want = Double(W) * Double(H) * r.detail * r.detail
+        let behind = min(maxCells, want, Double(RenderBudget.outerCells) * 2) * 0.6
+        var wins: [fc_hf_window] = []
         d.height.withUnsafeBufferPointer { hb in
             d.color.withUnsafeBufferPointer { cb in
                 d.blockMax.withUnsafeBufferPointer { bb in
@@ -496,32 +499,59 @@ enum ReliefRenderer {
                     p.height = hb.baseAddress
                     p.color = cb.baseAddress
                     p.blockMax = bb.baseAddress
-                    found = fc_hf_plan_window(&p, Int32(W), Int32(H), Float(max(0.25, r.detail)), min(maxCells, want), 8192, &win)
+                    while wins.count < (r.fillsView ? 3 : 1) {
+                        var win = fc_hf_window()
+                        let cells = wins.isEmpty ? min(maxCells, 1.2 * want) : behind
+                        let found = wins.withUnsafeBufferPointer {
+                            fc_hf_plan_window(&p, Int32(W), Int32(H), Float(max(0.25, r.detail)), cells, 8192, $0.baseAddress, Int32($0.count), &win)
+                        }
+                        if found == 0 { break }
+                        wins.append(win)
+                    }
                 }
             }
         }
-        return found != 0 ? win : nil
+        return wins
     }
 
     /// 前に作った細かい地形 w が、この範囲にそのまま使えるか
-    static func fits(_ w: ReliefData, _ win: fc_hf_window) -> Bool {
-        guard w.cell < win.cell * 1.3, w.cell > win.cell * 0.5 else { return false }
-        guard w.x0 <= win.core.0, w.z0 <= win.core.1 else { return false }
-        return w.x0 + w.cell * Float(w.gw) >= win.core.2 && w.z0 + w.cell * Float(w.gh) >= win.core.3
+    static func fits(_ w: ReliefData, _ wins: [fc_hf_window]) -> Bool {
+        func ok(_ gw: Int, _ gh: Int, _ x0: Float, _ z0: Float, _ cell: Float, _ win: fc_hf_window) -> Bool {
+            guard cell < win.cell * 1.3, cell > win.cell * 0.5, x0 <= win.core.0, z0 <= win.core.1 else { return false }
+            return x0 + cell * Float(gw) >= win.core.2 && z0 + cell * Float(gh) >= win.core.3
+        }
+        guard let first = wins.first, w.behind.count >= wins.count - 1, ok(w.gw, w.gh, w.x0, w.z0, w.cell, first) else { return false }
+        return zip(w.behind, wins.dropFirst()).allSatisfy { ok(Int($0.c.gw), Int($0.c.gh), $0.c.x0, $0.c.z0, $0.c.cell, $1) }
     }
 
-    /// 細かい地形の縁を全体になじませ、谷の暗さを求めて仕上げる
-    static func finishWindow(_ w: ReliefData, _ plan: fc_hf_window, base d: ReliefData, settings r: ReliefSettings, camera: Camera3D) {
+    /// 細かい地形を 1 枚、描画の設定に足す
+    private static func addWindow(_ p: inout fc_hf_params, _ l: fc_hf_layer) {
+        switch p.nWin {
+        case 0: p.win.0 = l
+        case 1: p.win.1 = l
+        case 2: p.win.2 = l
+        default: return
+        }
+        p.nWin += 1
+    }
+
+    /// 細かい地形の縁をその下（奥の細かい地形 behind があればそれも）になじませ、谷の暗さを求めて仕上げる
+    static func finishWindow(_ w: ReliefData, _ plan: fc_hf_window, base d: ReliefData, behind: [ReliefLayer],
+                             settings r: ReliefSettings, camera: Camera3D) {
         var win = plan
         w.x0 = win.x0
         w.z0 = win.z0
         w.cell = win.cell
+        w.behind = behind
         defer { withExtendedLifetime(d) {} }
-        let bp = makeParams(d, settings: r, camera: camera)
+        defer { withExtendedLifetime(behind) {} }
+        var bp = makeParams(d, settings: r, camera: camera)
+        for l in behind { addWindow(&bp, l.c) }
+        let done = bp
         d.height.withUnsafeBufferPointer { hb in
             d.color.withUnsafeBufferPointer { cb in
                 d.blockMax.withUnsafeBufferPointer { bb in
-                    var p = bp
+                    var p = done
                     p.height = hb.baseAddress
                     p.color = cb.baseAddress
                     p.blockMax = bb.baseAddress
@@ -545,20 +575,15 @@ enum ReliefRenderer {
     /// 細かい地形があれば、描画の設定に足してから body を呼ぶ
     private static func withWindow(_ w: ReliefData?, _ base: fc_hf_params, _ body: (fc_hf_params) -> Void) {
         guard let w, base.columns == 0 else { body(base); return }
+        defer { withExtendedLifetime(w) {} }
         w.height.withUnsafeBufferPointer { hb in
             w.color.withUnsafeBufferPointer { cb in
                 w.ao.withUnsafeBufferPointer { ab in
                     w.blockMax.withUnsafeBufferPointer { bb in
                         var p = base
-                        p.winHeight = hb.baseAddress
-                        p.winColor = cb.baseAddress
-                        p.winAo = ab.baseAddress
-                        p.winBlockMax = bb.baseAddress
-                        p.winGw = Int32(w.gw)
-                        p.winGh = Int32(w.gh)
-                        p.winX0 = w.x0
-                        p.winZ0 = w.z0
-                        p.winCell = w.cell
+                        addWindow(&p, fc_hf_layer(height: hb.baseAddress, color: cb.baseAddress, ao: ab.baseAddress, blockMax: bb.baseAddress,
+                                                  gw: Int32(w.gw), gh: Int32(w.gh), x0: w.x0, z0: w.z0, cell: w.cell))
+                        for l in w.behind { addWindow(&p, l.c) }
                         body(p)
                     }
                 }
