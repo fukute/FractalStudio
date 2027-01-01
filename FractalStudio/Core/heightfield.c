@@ -86,6 +86,7 @@ typedef struct {
     int gw, gh, nbx, nbz, B;
     const float *height, *color, *ao, *blockMax;
     float X0, Z0, X1, Z1, cs;
+    float cX0, cZ0, cX1, cZ1;   // 受け持つ範囲。まわりに続きの地形があれば、縁は向こうに任せる（縁では傾きが正しく出ないため）
 } hfgrid;
 typedef struct {
     const fc_hf_params *p;
@@ -149,7 +150,7 @@ static inline float aoAt(const hfgrid *g, float gx, float gz) {
     if (j >= g->gh) j = g->gh - 1;
     return g->ao[(size_t)j * g->gw + i];
 }
-static inline int inside(const hfgrid *g, float x, float z) { return x >= g->X0 && x <= g->X1 && z >= g->Z0 && z <= g->Z1; }
+static inline int inside(const hfgrid *g, float x, float z) { return x >= g->cX0 && x <= g->cX1 && z >= g->cZ0 && z <= g->cZ1; }
 /// その場所の地形（細かい窓は除く）
 static inline const hfgrid *baseAt(const hfctx *H, float x, float z) {
     if (!H->no || inside(&H->g[0], x, z)) return &H->g[0];
@@ -286,7 +287,7 @@ static int trace_grid(const hfctx *H, const hfgrid *G, v3 ro, v3 rd, float tminL
 
 /// レイが地形 w の真上（真下）を通る区間を a〜b に狭める。通らなければ 0
 static int clip_grid(const hfgrid *w, v3 ro, v3 rd, float *a, float *b) {
-    const float o[2] = {ro.x, ro.z}, d[2] = {rd.x, rd.z}, lo[2] = {w->X0, w->Z0}, hi[2] = {w->X1, w->Z1};
+    const float o[2] = {ro.x, ro.z}, d[2] = {rd.x, rd.z}, lo[2] = {w->cX0, w->cZ0}, hi[2] = {w->cX1, w->cZ1};
     for (int k = 0; k < 2; k++) {
         if (fabsf(d[k]) < 1e-12f) {
             if (o[k] < lo[k] || o[k] > hi[k]) return 0;
@@ -517,6 +518,11 @@ static void make_ctx(const fc_hf_params *p, hfctx *H) {
     for (int k = 0; k < H->ng + H->no; k++) {
         g = k < H->ng ? &H->g[k] : &H->o[k - H->ng];
         g->B = B;
+        const float in = g->cs * (1 + (p->normalEps > 0.75f ? p->normalEps : 0.75f)), near = H->cs * 0.5f;
+        g->cX0 = g->X0 > H->EX0 + near ? g->X0 + in : g->X0;
+        g->cX1 = g->X1 < H->EX1 - near ? g->X1 - in : g->X1;
+        g->cZ0 = g->Z0 > H->EZ0 + near ? g->Z0 + in : g->Z0;
+        g->cZ1 = g->Z1 < H->EZ1 - near ? g->Z1 - in : g->Z1;
         g->nbx = (g->gw + B - 1) / B;
         g->nbz = (g->gh + B - 1) / B;
         for (int i = 0, nb = g->blockMax ? g->nbx * g->nbz : 0; i < nb; i++) if (g->blockMax[i] > m) m = g->blockMax[i];
