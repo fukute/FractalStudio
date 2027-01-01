@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 994 項目（macOS 版から 885、移植版で足したもの 109）
+// 997 項目（macOS 版から 888、移植版で足したもの 109）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -32,7 +32,6 @@ const Entry kEntries[] = {
     {"1コマあたり ×%.3f（毎秒 ×%.2f）／ %s", "×%.3f per frame (×%.2f per second) / %s"},
     {"1本指でなぞる: 回転 / 2本指でなぞる: 移動\nピンチ: 指の位置を中心に拡大縮小 / 長押し: その点を回転中心に", "One-finger drag: rotate / Two-finger drag: pan\nPinch: zoom around your fingers / Long press: rotate around that point"},
     {"1秒あたりの拡大（桁）", "Zoom per second (decades)"},
-    {"細かすぎてちらついて見えるときは下げ、ぼんやりして見えるときは上げます（標準 1）。とがって見えるときは「高さ」か「傾斜の上限」を下げます。", "Lower it if the terrain looks too busy, raise it if it looks soft (standard: 1). If it looks too spiky, lower Height or the slope limit instead."},
     {"2×2（標準）", "2×2 (standard)"},
     {"4K30 ／ 2×2 ／ ブラー2　（約18倍）", "4K30 / 2×2 / blur 2  (about 18×)"},
     {"4K60 ／ 3×3 ／ ブラー2　（約80倍・数日かかります）", "4K60 / 3×3 / blur 2  (about 80×, takes days)"},
@@ -66,6 +65,7 @@ const Entry kEntries[] = {
     {"OpenGL を始められませんでした", "OpenGL could not be started"},
     {"PNG で保存", "Save as PNG"},
     {"SII（金色の硫黄）", "SII (golden sulphur)"},
+    {"beta1 の描き方と見比べます", "Compare with the beta1 rendering"},
     {"c = 画素（マンデルブロ型）", "c = pixel (Mandelbrot)"},
     {"c の実部", "Real part of c"},
     {"c の虚部", "Imaginary part of c"},
@@ -78,6 +78,7 @@ const Entry kEntries[] = {
     {"ffmpeg を始められません", "ffmpeg could not be started"},
     {"z² + c/z（ジュリア型）", "z² + c/z (Julia)"},
     {"z₀ = 画素（ジュリア型）", "z₀ = pixel (Julia)"},
+    {"いまの版", "Current"},
     {"いまの状態で上書き", "Overwrite with current state"},
     {"いま画面に出ている場所とは別の経路です", "This path differs from the view on screen"},
     {"うろこ雲", "Mackerel sky"},
@@ -539,6 +540,7 @@ const Entry kEntries[] = {
     {"拡大（2倍）", "Zoom in (2×)"},
     {"指数 exp(z)+c", "Exponential exp(z)+c"},
     {"指数平滑化", "Exponential smoothing"},
+    {"描き方", "Rendering"},
     {"描けませんでした", "Could not render"},
     {"描画先を作れませんでした", "no usable render target"},
     {"摂動法", "Perturbation"},
@@ -761,6 +763,7 @@ const Entry kEntries[] = {
     {"細かさ", "Detail"},
     {"細かさ（オクターブ）", "Detail (octaves)"},
     {"細かさ（分割回数）", "Detail (subdivisions)"},
+    {"細かすぎてちらついて見えるときは下げ、ぼんやりして見えるときは上げます（標準 1）。とがって見えるときは「高さ」か「傾斜の上限」を下げます。", "Lower it if the terrain looks too busy, raise it if it looks soft (standard: 1). If it looks too spiky, lower Height or the slope limit instead."},
     {"細胞", "Cells"},
     {"紺と氷", "Navy and ice"},
     {"終了", "Quit"},
@@ -1006,7 +1009,7 @@ const Entry kEntries[] = {
     {"（残り約 %s）", " (about %s remaining)"},
 };
 
-const int kCount = 994;
+const int kCount = 997;
 
 }  // namespace l10n_table
 }  // namespace fsx

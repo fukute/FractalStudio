@@ -62,7 +62,7 @@ bool FrameRenderer::render(const Scene &s, const FrameOptions &o, CancelToken *t
         win = buildReliefWindow(*d, *formula_, s.settings, s.baseScale, s.colors, lut, gradientTintRange(s.gradient), s.relief,
                                 s.reliefCamera, w, h, o.reliefCells, token);
     if (token) token->stage(0.55, 1);
-    return !(token && token->cancelled()) && renderRelief(*d, s.relief, s.reliefCamera, w, h, token, o.reliefDraft, px, win.get(), o.reliefSamples);
+    return !(token && token->cancelled()) && renderRelief(*d, s.relief, s.reliefCamera, w, h, token, o.reliefDraft, px, win.get(), s.relief.classic ? 0 : o.reliefSamples);
 }
 
 // ------------------------------------------------------------------ 動画

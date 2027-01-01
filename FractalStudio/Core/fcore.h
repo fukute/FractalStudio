@@ -137,6 +137,9 @@ void fc_hf_compute_ao(int gw, int gh, const float *h, float heightScale, float s
 /// 出力は RGBX（メモリ順 R,G,B,X）、行 y0..y1-1
 void fc_hf_render_rows(const fc_hf_params *p, int W, int H, int y0, int y1, uint32_t *out);
 /// 正規化画面座標(u,v)のレイが当たる点までの距離（外れは -1）
+/// カメラが地形の中に入っていたら、地面のすぐ上まで持ち上げる（中に入ると画面が一色になってしまう）。
+/// p の gw・gh・heightScale・camPos を決めてから呼ぶ
+void fc_hf_lift_camera(fc_hf_params *p, const float *height);
 float fc_hf_pick(const fc_hf_params *p, int W, int H, float u, float v);
 /// いまのカメラで、細かく計算し直す値打ちのある範囲を決める。要らなければ 0
 int fc_hf_plan_window(const fc_hf_params *p, int W, int H, float detail, double maxCells, int maxSide, fc_hf_window *out);

@@ -90,6 +90,20 @@ struct FractalView: View {
                         ProgressView()
                             .controlSize(.small)
                             .opacity(model.isRendering ? 1 : 0)
+                        if model.mode == .relief {
+                            Button {
+                                model.relief.setClassic(!model.relief.isClassic)
+                            } label: {
+                                Text("beta1")
+                                    .font(.caption.bold())
+                                    .frame(width: 48, height: 30)
+                                    .background(model.relief.isClassic ? Color.accentColor : Color.black.opacity(0.55))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    .foregroundColor(.white)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(T("beta1 の描き方と見比べます"))
+                        }
                         Button {
                             model.undoView()
                         } label: {
@@ -306,6 +320,11 @@ private struct ReliefSection: View {
                         Button(T(st.rawValue)) { model.applyReliefStyle(st) }
                     }
                 }
+                Picker(T("描き方"), selection: Binding(get: { model.relief.isClassic }, set: { model.relief.setClassic($0) })) {
+                    Text(T("いまの版")).tag(false)
+                    Text("beta1").tag(true)
+                }
+                .pickerStyle(.segmented)
                 ParamRow(label: T("高さ"), value: $model.relief.heightScale, range: 0.01...1.5)
                 Picker(T("高さの対応"), selection: $model.relief.mapping) {
                     ForEach(HeightMapping.allCases) { Text(T($0.rawValue)).tag($0) }

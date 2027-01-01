@@ -195,7 +195,7 @@ static int trace_grid(const hfctx *H, const hfgrid *G, v3 ro, v3 rd, float tminL
     int lastAxis = entryAxis == 1 ? -1 : (entryAxis == 0 ? 0 : (entryAxis == 2 ? 2 : -1));
     // なめらかな面は、四隅の点が変わる所（セルの中心どうしを結んだ線）で区切って進む
     const float off = cols ? 0.f : 0.5f;
-    while (tb0 < t1 && bx >= 0 && bz >= 0 && bx < G->nbx && bz < G->nbz) {
+    for (int blocks = 2 * (G->nbx + G->nbz) + 8; blocks > 0 && tb0 < t1 && bx >= 0 && bz >= 0 && bx < G->nbx && bz < G->nbz; blocks--) {
         float tb1 = fmaxf(tb0, fminf(fminf(nextX, nextZ), t1));
         float ya = ro.y + rd.y * tb0, yb = ro.y + rd.y * tb1;
         float bm = G->blockMax[bz * G->nbx + bx] * hs;
@@ -218,7 +218,8 @@ static int trace_grid(const hfctx *H, const hfgrid *G, v3 ro, v3 rd, float tminL
             int la = lastAxis;
             float d0 = 0;
             if (!cols) d0 = ya - Hbil(G, gx + off, gz + off) * hs;
-            while (t < tb1) {
+            // 1 ブロックで通るマスの数には上限がある（丸めで進めなくなっても、必ず終わるように）
+            for (int guard = 4 * B + 16; t < tb1 && guard > 0; guard--) {
                 float te = fmaxf(t, fminf(fminf(cnx, cnz), tb1));
                 float y0 = ro.y + rd.y * t, y1 = ro.y + rd.y * te;
                 if (cols) {
@@ -516,6 +517,22 @@ void fc_hf_render_rows(const fc_hf_params *p, int W, int Hh, int y0, int y1, uin
     }
 }
 
+void fc_hf_lift_camera(fc_hf_params *p, const float *height) {
+    const float cs = 2.f / p->gh, X0 = -(float)p->gw / p->gh;
+    const float gx = (p->camPos[0] - X0) / cs, gz = (p->camPos[2] + 1.f) / cs;
+    if (!(gx >= 0 && gz >= 0 && gx < p->gw && gz < p->gh)) return;
+    const int r = (int)ceilf(0.02f / cs), ci = (int)gx, cj = (int)gz;
+    float m = 0;
+    for (int j = cj - r; j <= cj + r; j++)
+        for (int i = ci - r; i <= ci + r; i++) {
+            if (i < 0 || j < 0 || i >= p->gw || j >= p->gh) continue;
+            const float h = height[(size_t)j * p->gw + i];
+            if (h > m) m = h;
+        }
+    const float y = m * p->heightScale + 0.012f;
+    if (p->camPos[1] < y) p->camPos[1] = y;
+}
+
 float fc_hf_pick(const fc_hf_params *p, int W, int Hh, float uu, float vv) {
     hfctx H;
     make_ctx(p, &H);
@@ -547,6 +564,9 @@ int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double
     v3 ro = vload(p->camPos), f = vload(p->camFwd), r = vload(p->camRight), u = vload(p->camUp);
     const float aspect = (float)W / Hh, pix = 2 * p->tanHalf / Hh;
     enum { NX = 80, NY = 50 };
+    // 位置は単精度（±2 の範囲で約 1e-7 刻み）なので、これより細かい点は表せない。
+    // 細かすぎると、光線が 1 マスも進めずに終わらなくなる
+    const float MINCELL = 4e-6f;
     float *sx = (float *)malloc(sizeof(float) * NX * NY * 4);
     float *sz = sx + NX * NY, *want = sz + NX * NY, *sorted = want + NX * NY;
     int n = 0;
@@ -558,7 +578,7 @@ int fc_hf_plan_window(const fc_hf_params *p, int W, int Hh, float detail, double
             if (!trace(&H, ro, rd, 1e30f, &t, &nn, 0)) continue;
             sx[n] = ro.x + rd.x * t;
             sz[n] = ro.z + rd.z * t;
-            want[n] = fmaxf(1e-9f, t * vdot(rd, f) * pix / detail);      // ほしいセルの大きさ
+            want[n] = fmaxf(MINCELL, t * vdot(rd, f) * pix / detail);      // ほしいセルの大きさ
             n++;
         }
     int found = 0;

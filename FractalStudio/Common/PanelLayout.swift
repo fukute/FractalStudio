@@ -37,27 +37,32 @@ struct PanelLayout<Panel: View, Content: View>: View {
                 content(wide)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.leading, wide && isOpen ? panelWidth + 1 : 0)
-                if isOpen {
-                    if wide {
-                        HStack(spacing: 0) {
-                            panel(true).frame(width: panelWidth)
-                            Divider()
-                        }
-                        .transition(.move(edge: .leading))
-                    } else {
-                        // 絵を暗くして、どこを触っても閉じられるようにする
-                        Color.black.opacity(0.45)
-                            .ignoresSafeArea()
-                            .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { isOpen = false } }
-                        panel(false)
-                            .frame(width: min(panelWidth, max(240, geo.size.width - 52)))
-                            .background(PanelBackground())
-                            .transition(.move(edge: .leading))
-                    }
+                if isOpen && !wide {
+                    // 絵を暗くして、どこを触っても閉じられるようにする
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { isOpen = false } }
                 }
+                // パネルは、閉じている間も画面の外に置いておく。
+                // 消してしまうと、開き直すたびにいちばん上まで戻ってしまう
+                let width = wide ? panelWidth : min(panelWidth, max(240, geo.size.width - 52))
+                HStack(spacing: 0) {
+                    panel(wide).frame(width: width)
+                    if wide { Divider() }
+                }
+                .background(PanelBackground().opacity(wide ? 0 : 1))
+                .offset(x: isOpen ? 0 : -(width + 60))
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
             }
             // 広い⇔狭いが変わったら、それらしい初期状態に戻す
             .onAppear { isOpen = wide }
+#if !os(macOS)
+            .onChange(of: isOpen) { open in
+                // 見えなくなった欄に、キーボードが出たままにならないように
+                if !open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+            }
+#endif
             .onChange(of: wide) { nowWide in
                 withAnimation(.easeOut(duration: 0.2)) { isOpen = nowWide }
             }

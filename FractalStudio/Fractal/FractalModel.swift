@@ -110,7 +110,10 @@ final class FractalModel: ObservableObject {
     /// 見えている所だけの細かい地形と、その元にした全体の地形
     private var reliefWindow: (base: ReliefData, data: ReliefData)?
     /// 表示方式ごとの、描き終わった絵と、そのときの設定
-    private var finished: [FractalDimensionMode: (inputs: RenderInputs, image: CGImage, method: String, status: String)] = [:]
+    private typealias Finished = (inputs: RenderInputs, image: CGImage, method: String, status: String)
+    private var finished: [FractalDimensionMode: Finished] = [:]
+    /// 高低差の、描き方（beta1 かどうか）ごとの絵
+    private var reliefLooks: [Bool: Finished] = [:]
     /// いま画面に出ている絵を描いた表示方式
     private var imageMode: FractalDimensionMode = .plane
     private var lastDepth: (values: [Float], w: Int, h: Int, camera: Camera3D)?
@@ -207,6 +210,7 @@ final class FractalModel: ObservableObject {
     private func remember(_ i: RenderInputs) {
         guard mode != .buddha, i == currentInputs, let image else { return }
         finished[mode] = (i, image, methodText, statusText)
+        if mode == .relief { reliefLooks[relief.isClassic] = finished[mode] }
     }
 
     /// tk で始めた計算の結果を、まだ画面に出してよいか
@@ -525,6 +529,7 @@ final class FractalModel: ObservableObject {
 
     private func retarget(_ cam: inout Camera3D, to hit: SIMD3<Double>) {
         let pos = cam.position
+        guard simd_length(pos - hit) > 1e-9 else { return }     // 向きが決まらない
         var c = cam
         c.target = hit
         c.distance = max(1e-6, simd_length(pos - hit))
@@ -692,7 +697,7 @@ final class FractalModel: ObservableObject {
     }
 
     private func zoom3D(center: CGPoint, fraction: Double) {
-        if let hit = hitPoint(at: center) {
+        if let hit = hitPoint(at: center), simd_length(hit - camera.position) > 1e-12 {
             let pos = camera.position
             let dist = simd_length(hit - pos)
             let u = simd_normalize(pos - hit)
@@ -806,6 +811,23 @@ final class FractalModel: ObservableObject {
     }
 
     private func reliefChanged(old: ReliefSettings) {
+        if old.isClassic != relief.isClassic {
+            lookVersion += 1
+            // 見比べるために行き来するので、前に描いた絵があればすぐに出す
+            if mode == .relief, let f = reliefLooks[relief.isClassic], f.inputs == currentInputs {
+                stopRendering()
+                scheduleID += 1
+                renderScheduled = false
+                isRendering = false
+                image = f.image
+                methodText = f.method
+                statusText = f.status
+                finished[.relief] = f
+            } else {
+                scheduleRender()
+            }
+            return
+        }
         // 光やカメラだけなら地形は作り直さない
         var a = old, b = relief
         a.lightAzimuth = 0; b.lightAzimuth = 0
@@ -906,6 +928,7 @@ final class FractalModel: ObservableObject {
         case .night:
             break
         }
+        r.setClassic(relief.isClassic)
         colors = col
         relief = r
         reliefCamera = cam

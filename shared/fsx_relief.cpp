@@ -360,6 +360,7 @@ static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, con
     auto put = [](float *o, double x, double y, double z) { o[0] = float(x); o[1] = float(y); o[2] = float(z); };
     Camera3D::Basis b = cam.basis();
     put(p.camPos, b.pos.x, b.pos.y, b.pos.z);
+    fc_hf_lift_camera(&p, p.height);
     put(p.camFwd, b.fwd.x, b.fwd.y, b.fwd.z);
     put(p.camRight, b.right.x, b.right.y, b.right.z);
     put(p.camUp, b.up.x, b.up.y, b.up.z);
@@ -391,7 +392,7 @@ static fc_hf_params makeParams(const ReliefData &d, const ReliefSettings &r, con
 static int planWindow(const ReliefData &base, const ReliefSettings &r, const Camera3D &cam, int w, int h, double maxCells,
                       const ReliefData *old, fc_hf_params &p, fc_hf_window &win) {
     // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
-    if (r.columns || r.wireframe > 0 || w < 1 || h < 1) return 0;
+    if (r.classic || r.columns || r.wireframe > 0 || w < 1 || h < 1) return 0;
     p = makeParams(base, r, cam);
     win = fc_hf_window{};
     const double want = 1.4 * double(w) * h * r.detail * r.detail;
@@ -480,7 +481,7 @@ bool pickRelief(const ReliefData &d, const ReliefSettings &r, const Camera3D &ca
     fc_hf_params p = makeParams(d, r, cam);
     float t = fc_hf_pick(&p, w, h, float(u), float(v));
     if (!(t > 0)) return false;
-    hit = cam.position() + cam.rayDirection(u, v, double(w) / double(h)) * double(t);
+    hit = Vec3(p.camPos[0], p.camPos[1], p.camPos[2]) + cam.rayDirection(u, v, double(w) / double(h)) * double(t);
     return true;
 }
 

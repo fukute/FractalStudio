@@ -387,6 +387,22 @@ struct ReliefSettings: Equatable, Codable {
     var bgTop: RGB = RGB(hex: 0x1C2436)
     var bgBottom: RGB = RGB(hex: 0x05070C)
     var columnGap: Double = 0.35
+    /// beta1 の描き方（近づいても細かくしない）。
+    /// 前に保存したライブラリには無い項目なので、省けるようにしておく（省けないとライブラリ全体が読めなくなる）
+    var classic: Bool?
+    var isClassic: Bool { classic == true }
+
+    /// beta1 の描き方に切り替える・戻す。初期値のままの項目は、その版の初期値に合わせる
+    mutating func setClassic(_ on: Bool) {
+        guard on != isClassic else { return }
+        classic = on ? true : nil
+        func swap(_ v: inout Double, _ now: Double, _ beta1: Double) {
+            if abs(v - (on ? now : beta1)) < 1e-9 { v = on ? beta1 : now }
+        }
+        swap(&heightScale, 0.08, 0.35)
+        swap(&maxSlope, 2, 0)
+        swap(&detail, 1, 2)
+    }
 }
 
 // MARK: - 3D

@@ -104,6 +104,22 @@ void applyBuddhaPreset(int i, BuddhaSettings &s) {
 }
 
 // ---------------------------------------------------------------- 高低差
+void setReliefClassic(ReliefSettings &r, bool on) {
+    if (r.classic == on) return;
+    r.classic = on;
+    auto swap = [on](double &v, double now, double beta1) {
+        if (std::fabs(v - (on ? now : beta1)) < 1e-9) v = on ? beta1 : now;
+    };
+    swap(r.heightScale, 0.08, 0.35);
+    swap(r.maxSlope, 2, 0);
+    swap(r.detail, 1, 2);
+}
+
+const std::vector<const char *> &reliefLookNames() {
+    static const std::vector<const char *> v = {"いまの版", "beta1"};
+    return v;
+}
+
 Camera3D reliefDefaultCamera() { return Camera3D(0, 0, 0.05, 2.5, 0, 0.62, 45); }
 
 void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSettings &col, GradientPalette &g) {
@@ -147,6 +163,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
         break;
     default: break;
     }
+    setReliefClassic(r, out.classic);
     out = r;
     camOut = cam;
 }
@@ -256,6 +273,7 @@ template <class V> void each(ReliefSettings &s, V &v) {
     v("ao", s.ao); v("specular", s.specular); v("shininess", s.shininess); v("fog", s.fog);
     v("water", s.water); v("waterLevel", s.waterLevel); v("supersample", s.supersample);
     v("bgTop", s.bgTop); v("bgBottom", s.bgBottom); v("columnGap", s.columnGap);
+    v("classic", s.classic);
 }
 
 template <class V> void each(Settings3D &s, V &v) {

@@ -384,6 +384,7 @@ enum ReliefRenderer {
         p.columns = r.columns ? 1 : 0
         let b = cam.basis()
         p.camPos = (Float(b.pos.x), Float(b.pos.y), Float(b.pos.z))
+        d.height.withUnsafeBufferPointer { fc_hf_lift_camera(&p, $0.baseAddress) }
         p.camFwd = (Float(b.fwd.x), Float(b.fwd.y), Float(b.fwd.z))
         p.camRight = (Float(b.right.x), Float(b.right.y), Float(b.right.z))
         p.camUp = (Float(b.up.x), Float(b.up.y), Float(b.up.z))
@@ -419,7 +420,7 @@ enum ReliefRenderer {
     static func planWindow(_ d: ReliefData, settings r: ReliefSettings, camera: Camera3D, width W: Int, height H: Int,
                            maxCells: Double) -> fc_hf_window? {
         // 柱・格子線は 1 マスの大きさに意味があるので、細かくしない
-        guard !r.columns, r.wireframe <= 0, W > 0, H > 0 else { return nil }
+        guard !r.isClassic, !r.columns, r.wireframe <= 0, W > 0, H > 0 else { return nil }
         let base = makeParams(d, settings: r, camera: camera)
         let want = 1.4 * Double(W) * Double(H) * r.detail * r.detail
         var win = fc_hf_window()
@@ -507,7 +508,7 @@ enum ReliefRenderer {
                        token: CancelToken?, draft: Bool = false, window: ReliefData? = nil, samples: Int = 0) -> CGImage? {
         var out = [UInt32](repeating: 0xFF00_0000, count: W * H)
         var base = makeParams(d, settings: r, camera: camera)
-        if samples > 0 { base.supersample = Int32(samples) }
+        if samples > 0, !r.isClassic { base.supersample = Int32(samples) }
         if draft { base.supersample = 1 }
         let start = base
         withWindow(window, start) { base in
@@ -557,7 +558,7 @@ enum ReliefRenderer {
         }
         guard t > 0 else { return nil }
         let dir = camera.rayDirection(u: u, v: v, aspect: Double(W) / Double(H))
-        return camera.position + dir * Double(t)
+        return SIMD3(Double(base.camPos.0), Double(base.camPos.1), Double(base.camPos.2)) + dir * Double(t)
     }
 
     /// ワールド座標 (x, z) → 2D の複素平面上の位置（中心からのずれ）
