@@ -322,17 +322,14 @@ final class SaveCenter: ObservableObject {
     }
 }
 
-/// 画面の上に出す「作っています」の知らせ（iOS / iPadOS だけ）
+/// 画面の上に出す「作っています」の知らせ
 struct SaveBanner: View {
     @ObservedObject private var center = SaveCenter.shared
 
     var body: some View {
-#if os(macOS)
-        EmptyView()
-#else
         if let text = center.message {
             HStack(spacing: 10) {
-                if center.busy { ProgressView() }
+                if center.busy { ProgressView().controlSize(.small) }
                 Text(text).font(.callout.monospacedDigit())
                 if center.canCancel {
                     Button(T("中断")) { center.cancel() }.font(.callout.bold())
@@ -345,6 +342,5 @@ struct SaveBanner: View {
             .padding(.top, 10)
             .allowsHitTesting(center.canCancel)
         }
-#endif
     }
 }
