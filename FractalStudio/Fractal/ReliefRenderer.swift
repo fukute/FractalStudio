@@ -221,7 +221,7 @@ enum ReliefRenderer {
             // 遠くの地形はマスが粗い。そのままだと、細い突起の幅がマスの大きさまで太り、
             // 上限（マスの幅 × 傾斜）も上がるので、奥へ行くほど高くそびえて見える。
             // 3 マスより細い突起は、全体の地形の細かさで作ってから粗くしたときと同じ高さにそろえる（係数は比べて決めた）
-            if gradK < 0.9 {
+            if gradK < 0.9, !r.isPrevious {
                 h = capThinPeaks(h, gw, gh, d * gradK * min(1.5, max(1, 0.25 + 0.25 / gradK)))
             }
             for _ in 0..<6 where !stopped { h = limitPeaks(h, gw, gh, d) }

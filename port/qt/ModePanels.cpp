@@ -26,8 +26,9 @@ ReliefPanel::ReliefPanel(fsx::ReliefSettings *s, fsx::Camera3D *cam, QWidget *pa
     form_ = std::make_unique<FormBuilder>(this, new QVBoxLayout(this), [this] { emit changed(); });
     FormBuilder &f = *form_;
     f.action("おすすめのスタイルを適用", fsx::reliefStyleNames(), [this](int i) { emit styleChosen(i); });
-    f.choice("描き方", fsx::reliefLookNames(), [s] { return s->classic ? 1 : 0; }, [this, s](int i) {
-        fsx::setReliefClassic(*s, i == 1);
+    f.choice("描き方", fsx::reliefLookNames(), [s] { return s->previous ? 1 : 0; }, [this, s](int i) {
+        fsx::setReliefClassic(*s, false);      // beta1 の描き方で保存したものも、選び直せばいまの版になる
+        s->previous = i == 1;
         form_->sync();
     });
     f.check("まわりも描いて画面いっぱいにする", &s->extend);

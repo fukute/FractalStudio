@@ -92,17 +92,18 @@ struct FractalView: View {
                             .opacity(model.isRendering ? 1 : 0)
                         if model.mode == .relief {
                             Button {
-                                model.relief.setClassic(!model.relief.isClassic)
+                                model.relief.isPrevious.toggle()
                             } label: {
-                                Text("beta1")
+                                Text("Prev.Ver")
                                     .font(.caption.bold())
-                                    .frame(width: 48, height: 30)
-                                    .background(model.relief.isClassic ? Color.accentColor : Color.black.opacity(0.55))
+                                    .lineLimit(1)
+                                    .frame(width: 64, height: 30)
+                                    .background(model.relief.isPrevious ? Color.accentColor : Color.black.opacity(0.55))
                                     .clipShape(RoundedRectangle(cornerRadius: 7))
                                     .foregroundColor(.white)
                             }
                             .buttonStyle(.borderless)
-                            .help(T("beta1 の描き方と見比べます"))
+                            .help(T("ひとつ前の版の描き方と見比べます"))
                         }
                         Button {
                             model.undoView()
@@ -318,6 +319,15 @@ private struct FormulaSection: View {
 private struct ReliefSection: View {
     @ObservedObject var model: FractalModel
 
+    private var lookBinding: Binding<Int> {
+        Binding(get: { model.relief.isClassic ? 2 : model.relief.isPrevious ? 1 : 0 }, set: { v in
+            var r = model.relief
+            r.setClassic(v == 2)
+            r.isPrevious = v == 1
+            model.relief = r
+        })
+    }
+
     var body: some View {
         GroupBox(T("高低差（反復回数を高さに）")) {
             VStack(alignment: .leading, spacing: 8) {
@@ -326,9 +336,11 @@ private struct ReliefSection: View {
                         Button(T(st.rawValue)) { model.applyReliefStyle(st) }
                     }
                 }
-                Picker(T("描き方"), selection: Binding(get: { model.relief.isClassic }, set: { model.relief.setClassic($0) })) {
-                    Text(T("いまの版")).tag(false)
-                    Text("beta1").tag(true)
+                Picker(T("描き方"), selection: lookBinding) {
+                    Text(T("いまの版")).tag(0)
+                    Text("Prev.Ver").tag(1)
+                    // beta1 の描き方で保存したものを開いたときだけ出す
+                    if model.relief.isClassic { Text("beta1").tag(2) }
                 }
                 .pickerStyle(.segmented)
                 Toggle(T("まわりも描いて画面いっぱいにする"), isOn: $model.relief.fillsView)

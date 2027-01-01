@@ -781,7 +781,7 @@ enum LocalizationTable {
         ("描き方", "Rendering"),
         ("まわりも描いて画面いっぱいにする", "Extend terrain to fill the view"),
         ("いまの版", "Current"),
-        ("beta1 の描き方と見比べます", "Compare with the beta1 rendering"),
+        ("ひとつ前の版の描き方と見比べます", "Compare with the previous version's rendering"),
         ("高低差", "Relief"),
         ("高低差 3D", "Relief 3D"),
         ("高低差（反復回数を高さに）", "Relief (iterations as height)"),

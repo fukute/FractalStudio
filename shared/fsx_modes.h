@@ -122,6 +122,9 @@ struct ReliefSettings {
     double fill = 0.6;               // 環境光（日の当たらない面を照らす）
     bool   extend = true;            // まわりも描いて画面いっぱいにする
     bool   classic = false;          // beta1 の描き方（近づいても細かくしない）
+    /// ひとつ前の版の描き方（見比べるためのもの。保存しない）。描き方を変えたら、分かれ目を入れ替える。
+    /// いまは iOS ビルド 6 と同じ：奥の細い突起の高さを抑えていない
+    bool   previous = false;
     std::vector<double> beforeClassic;   // beta1 に切り替える前の値と、切り替えた直後の値（戻すとき用。保存しない）
     /// 見えている所だけを細かく計算し直すか。柱・格子線は 1 マスの大きさに意味があるので、細かくしない
     bool refines() const { return !classic && !columns && wireframe <= 0; }

@@ -130,7 +130,7 @@ void setReliefClassic(ReliefSettings &r, bool on) {
 }
 
 const std::vector<const char *> &reliefLookNames() {
-    static const std::vector<const char *> v = {"いまの版", "beta1"};
+    static const std::vector<const char *> v = {"いまの版", "Prev.Ver"};
     return v;
 }
 
@@ -182,6 +182,7 @@ void applyReliefStyle(int i, ReliefSettings &out, Camera3D &camOut, ColorSetting
     }
     setReliefClassic(r, out.classic);
     r.extend = out.extend;
+    r.previous = out.previous;
     out = r;
     camOut = cam;
 }

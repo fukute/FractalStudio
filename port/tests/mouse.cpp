@@ -126,6 +126,23 @@ int main(int argc, char **argv) {
         check(region().scale == s1 && pane->snapshot().reliefCamera.yaw != c0.yaw, "高低差：Shift + ドラッグで回転");
     }
 
+    // ---- ひとつ前の版の描き方と見比べる
+    {
+        QComboBox *look = nullptr;
+        for (auto *c : pane->findChildren<QComboBox *>()) if (c->findText("Prev.Ver") >= 0) look = c;
+        check(look && look->count() == 2 && look->currentIndex() == 0, "描き方は、いまの版と Prev.Ver の 2 つ");
+        if (look) {
+            QTest::qWait(3000);          // 回転のあとの、きれいな絵が出るのを待つ
+            const QImage now = view->image();
+            look->setCurrentIndex(1);
+            QTest::qWait(3000);
+            check(pane->snapshot().relief.previous && view->image() != now, "Prev.Ver に切り替わる");
+            look->setCurrentIndex(0);
+            QTest::qWait(3000);
+            check(!pane->snapshot().relief.previous && view->image() == now, "いまの版に戻すと元の絵になる");
+        }
+    }
+
     // ---- 右下のアイコンで出す、カメラの距離と視野角のスライダ
     {
         auto *button = view->findChild<QToolButton *>("cameraButton");

@@ -56,7 +56,7 @@ std::string FractalWorker::terrainKey(const Request &r, const std::string &map) 
     fsx::Snapshot c;
     c.colors = r.scene.colors;
     // 色の設定は保存用の書き方をそのまま使う（項目が増えても数え忘れない）
-    std::string k = map + fsx::toJson(t).dump() + fsx::snapshotToJson(c)["colors"].dump();
+    std::string k = map + (t.previous ? "prev" : "") + fsx::toJson(t).dump() + fsx::snapshotToJson(c)["colors"].dump();
     uint64_t h = 1469598103934665603ULL;
     for (uint32_t v : r.lut) h = (h ^ v) * 1099511628211ULL;
     return k + std::to_string(h);

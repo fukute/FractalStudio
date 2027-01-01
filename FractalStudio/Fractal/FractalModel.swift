@@ -114,7 +114,7 @@ final class FractalModel: ObservableObject {
     /// 表示方式ごとの、描き終わった絵と、そのときの設定
     private typealias Finished = (inputs: RenderInputs, image: CGImage, method: String, status: String)
     private var finished: [FractalDimensionMode: Finished] = [:]
-    /// 高低差の、描き方（beta1 かどうか）ごとの絵
+    /// 高低差の、描き方（ひとつ前の版かどうか）ごとの絵
     private var reliefLooks: [Bool: Finished] = [:]
     /// いま画面に出ている絵を描いた表示方式
     private var imageMode: FractalDimensionMode = .plane
@@ -212,7 +212,7 @@ final class FractalModel: ObservableObject {
     private func remember(_ i: RenderInputs) {
         guard mode != .buddha, i == currentInputs, let image else { return }
         finished[mode] = (i, image, methodText, statusText)
-        if mode == .relief { reliefLooks[relief.isClassic] = finished[mode] }
+        if mode == .relief { reliefLooks[relief.isPrevious] = finished[mode] }
     }
 
     /// tk で始めた計算の結果を、まだ画面に出してよいか
@@ -888,10 +888,10 @@ final class FractalModel: ObservableObject {
     }
 
     private func reliefChanged(old: ReliefSettings) {
-        if old.isClassic != relief.isClassic {
+        if old.isPrevious != relief.isPrevious {
             lookVersion += 1
             // 見比べるために行き来するので、前に描いた絵があればすぐに出す
-            if mode == .relief, let f = reliefLooks[relief.isClassic], f.inputs == currentInputs {
+            if mode == .relief, let f = reliefLooks[relief.isPrevious], f.inputs == currentInputs {
                 stopRendering()
                 scheduleID += 1
                 renderScheduled = false
@@ -1015,6 +1015,7 @@ final class FractalModel: ObservableObject {
         }
         r.setClassic(relief.isClassic)
         r.extend = relief.extend
+        r.previous = relief.previous
         colors = col
         relief = r
         reliefCamera = cam
@@ -1556,6 +1557,7 @@ final class FractalModel: ObservableObject {
         s.colors = colors
         s.gradient = gradient
         s.relief = relief
+        s.relief.previous = nil      // 見比べるためのものなので残さない
         s.reliefCamera = reliefCamera
         s.settings3D = settings3D
         s.camera = camera

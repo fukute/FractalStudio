@@ -392,6 +392,15 @@ struct ReliefSettings: Equatable, Codable {
     var classic: Bool?
     var isClassic: Bool { classic == true }
 
+    /// ひとつ前の版の描き方で描く（Prev.Ver ボタンで見比べるためのもの。ライブラリには保存しない）。
+    /// 描き方を変えたときは、これがオンのときに前の版と同じになるように、分かれ目を入れ替える。
+    /// いまは iOS ビルド 6：奥の細い突起の高さを抑えていない（ReliefRenderer の capThinPeaks）
+    var previous: Bool?
+    var isPrevious: Bool {
+        get { previous == true }
+        set { previous = newValue ? true : nil }
+    }
+
     /// まわりも描いて画面いっぱいにする（省いてあればオン）
     var extend: Bool?
     var fillsView: Bool {

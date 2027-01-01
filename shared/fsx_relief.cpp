@@ -235,7 +235,7 @@ std::shared_ptr<ReliefData> buildRelief(const IterationMap &map, const ColorSett
         // 遠くの地形はマスが粗い。そのままだと、細い突起の幅がマスの大きさまで太り、
         // 上限（マスの幅 × 傾斜）も上がるので、奥へ行くほど高くそびえて見える。
         // 3 マスより細い突起は、全体の地形の細かさで作ってから粗くしたときと同じ高さにそろえる（係数は比べて決めた）
-        if (gradK < 0.9f) {
+        if (gradK < 0.9f && !r.previous) {
             const float one = float(r.maxSlope) * (2.f / float(base ? base->gw : gw)) / std::max(0.01f, float(r.heightScale));
             const float rise = one * std::min(1.5f, std::max(1.f, 0.25f + 0.25f / gradK));
             std::vector<float> lo(N), open(N);
