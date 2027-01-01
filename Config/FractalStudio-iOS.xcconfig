@@ -20,3 +20,7 @@ INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO
 INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = 書き出した画像と動画を「写真」に保存します。 Saves exported images and videos to Photos.
 
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.graphics-design
+
+// Xcode が自動で作る Info.plist に足すもの。「ファイル」アプリにフォルダを出す指定は、
+// INFOPLIST_KEY_ では入らないことがあるので、ここでじかに書く
+INFOPLIST_FILE = Config/FractalStudio-iOS-Info.plist

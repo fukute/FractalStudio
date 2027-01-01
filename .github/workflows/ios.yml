@@ -41,6 +41,10 @@ jobs:
           [ "$(get CFBundleIdentifier)" = io.github.fukute.FractalStudio ]
           [ "$(get ITSAppUsesNonExemptEncryption)" = false ]
           test -f "$APP/PrivacyInfo.xcprivacy"
+          # 「ファイル」アプリにフォルダを出す指定と、写真に入れるときの説明
+          [ "$(get UIFileSharingEnabled)" = true ]
+          [ "$(get LSSupportsOpeningDocumentsInPlace)" = true ]
+          get NSPhotoLibraryAddUsageDescription
           lipo -archs "$APP/$(get CFBundleExecutable)"
 
   save:
@@ -55,6 +59,12 @@ jobs:
           xcodebuild -project FractalStudio.xcodeproj -scheme FractalStudio-iOS -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|\*\*"
+      - name: 古い設定（INFOPLIST_KEY_ だけ）で Info.plist に何が入るか
+        run: |
+          xcodebuild -project FractalStudio.xcodeproj -scheme FractalStudio-iOS -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath "$RUNNER_TEMP/old" INFOPLIST_FILE= \
+            CODE_SIGNING_ALLOWED=NO build > /dev/null 2>&1 || true
+          for d in dd old; do echo "== $d"; plutil -p "$RUNNER_TEMP/$d"/Build/Products/Debug-iphonesimulator/*.app/Info.plist | grep -E "FileSharing|OpeningDocuments|CFBundleVersion"; done
       - name: 保存して、共有の画面が出るか見る
         run: |
           APP=$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app); ID=io.github.fukute.FractalStudio
