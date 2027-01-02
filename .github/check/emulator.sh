@@ -67,4 +67,21 @@ for p in mp4:
 for p in js: json.load(open(p, encoding="utf-8")); print("OK", p)
 if (len(png), len(mp4), len(js)) != (2, 2, 1): sys.exit(f"::error::保存したファイルの数が違う: {png} {mp4} {js}")
 PY
+
+# ---- お気に入りの共有：共有ファイルを作り、起動し直したあとも同じファイルに書けるか
+adb shell "run-as $P sh -c 'echo share > cache/go'"
+sleep 6; press_save || BADSAVE=1
+for _ in $(seq 1 30); do [ "$(count "share on")" -ge 1 ] && break; sleep 1; done
+sleep 2; shot share
+for _ in $(seq 1 30); do [ "$(count "save end share")" -ge 1 ] && break; sleep 1; done
+sleep 1; shot share_library
+adb shell am force-stop $P; sleep 2
+adb shell am start -W -n $P/org.qtproject.qt.android.bindings.QtActivity
+for _ in $(seq 1 40); do [ "$(count "share again")" -ge 1 ] && break; sleep 1; done
+adb logcat -d | grep -o "SELFTEST share.*"
+adb pull "/sdcard/Download/FractalStudio Favorites.json" out/share.json || adb pull "/sdcard/Documents/FractalStudio Favorites.json" out/share.json
+python3 -c '
+import json
+n = sorted(i["name"] + ("（絵あり）" if i.get("thumb") else "") for i in json.load(open("out/share.json", encoding="utf-8"))["items"]); print(n)
+assert n == ["Android から（絵あり）", "起動し直したあと"]' || { echo "::error::共有ファイルの中身が違う"; logs 40; BADSAVE=1; }
 exit $BADSAVE

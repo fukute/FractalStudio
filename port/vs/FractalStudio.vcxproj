@@ -196,6 +196,8 @@
     <ClCompile Include="..\qt\KeepAwake.cpp" />
     <ClCompile Include="..\qt\NaturePane.cpp" />
     <ClCompile Include="..\qt\LibraryPane.cpp" />
+    <ClCompile Include="..\qt\LibraryShare.cpp" />
+    <ClCompile Include="..\qt\FavoriteButton.cpp" />
     <ClCompile Include="..\qt\ImageView.cpp" />
     <ClCompile Include="..\qt\GradientBar.cpp" />
     <ClCompile Include="..\qt\Controls.cpp" />
@@ -217,6 +219,7 @@
     <ClInclude Include="..\qt\Tr.h" />
     <ClInclude Include="..\qt\InfoOverlay.h" />
     <ClInclude Include="..\qt\CameraOverlay.h" />
+    <ClInclude Include="..\qt\FavoriteButton.h" />
     <ClInclude Include="..\qt\BusyDialog.h" />
     <ClInclude Include="..\qt\TouchUI.h" />
     <ClInclude Include="..\qt\FormBuilder.h" />
@@ -288,6 +291,14 @@
       <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
       <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
     </CustomBuild>
+    <CustomBuild Include="..\qt\LibraryShare.h">
+      <FileType>Document</FileType>
+      <Message>moc LibraryShare.h</Message>
+      <Command>if not exist "$(GenDir)" mkdir "$(GenDir)"
+"$(QtBin)\moc.exe" "%(FullPath)" -o "$(GenDir)moc_%(Filename).cpp"</Command>
+      <Outputs>$(GenDir)moc_%(Filename).cpp</Outputs>
+      <AdditionalInputs>$(QtBin)\moc.exe</AdditionalInputs>
+    </CustomBuild>
     <CustomBuild Include="..\qt\ImageView.h">
       <FileType>Document</FileType>
       <Message>moc ImageView.h</Message>
@@ -340,6 +351,7 @@
     <ClCompile Include="$(GenDir)moc_ModePanels.cpp" />
     <ClCompile Include="$(GenDir)moc_NaturePane.cpp" />
     <ClCompile Include="$(GenDir)moc_LibraryPane.cpp" />
+    <ClCompile Include="$(GenDir)moc_LibraryShare.cpp" />
     <ClCompile Include="$(GenDir)moc_ImageView.cpp" />
     <ClCompile Include="$(GenDir)moc_GradientBar.cpp" />
     <ClCompile Include="$(GenDir)moc_Controls.cpp" />

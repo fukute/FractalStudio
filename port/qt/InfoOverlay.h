@@ -26,6 +26,8 @@ public:
     void setMethod(const QString &s);
     /// 進み具合（0〜1、負なら出さない）。情報を隠していても、▼ の隣に出す
     void setProgress(double p);
+    /// ▼ の左に別のボタンを置くとき、その部品（進み具合はさらに左に出す）
+    void setNeighbor(QWidget *w) { neighbor_ = w; place(); }
 
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
@@ -33,8 +35,10 @@ protected:
 private:
     void refresh();
     void place();
+    void placePercent();
 
     QWidget *host_ = nullptr;
+    QWidget *neighbor_ = nullptr;
     QToolButton *button_ = nullptr;
     QLabel *label_ = nullptr;
     QLabel *percent_ = nullptr;

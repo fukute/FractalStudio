@@ -70,7 +70,12 @@ void InfoOverlay::setProgress(double p) {
     if (p < 0) return;
     percent_->setText(QString::number(int(p * 100)) + "%");
     percent_->adjustSize();
-    percent_->move(button_->x() - 6 - percent_->width(), button_->y() + (button_->height() - percent_->height()) / 2);
+    placePercent();
+}
+
+void InfoOverlay::placePercent() {
+    const QWidget *right = neighbor_ ? neighbor_ : button_;
+    percent_->move(right->x() - 6 - percent_->width(), button_->y() + (button_->height() - percent_->height()) / 2);
 }
 
 void InfoOverlay::refresh() {
@@ -96,7 +101,7 @@ void InfoOverlay::place() {
     label_->setWordWrap(true);
     label_->resize(w, label_->heightForWidth(w));
     label_->move(W - m - w, m + button_->height() + 6);
-    percent_->move(button_->x() - 6 - percent_->width(), button_->y() + (button_->height() - percent_->height()) / 2);
+    placePercent();
     label_->raise();
     button_->raise();
 }

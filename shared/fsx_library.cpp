@@ -1,5 +1,7 @@
 #include "fsx_library.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -349,6 +351,13 @@ std::string Library::newUUID() {
     return s;
 }
 
+static std::string isoText(const std::tm &t) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+                  t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+    return buf;
+}
+
 std::string Library::nowISO8601() {
     std::time_t t = std::time(nullptr);
     std::tm tmv{};
@@ -357,11 +366,7 @@ std::string Library::nowISO8601() {
 #else
     gmtime_r(&t, &tmv);
 #endif
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%04d-%02d-%02dT%02d:%02d:%02dZ",
-                  tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
-                  tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-    return buf;
+    return isoText(tmv);
 }
 
 int Library::indexOf(const std::string &id) const {
@@ -375,27 +380,95 @@ const LibraryItem *Library::find(const std::string &id) const {
     return i < 0 ? nullptr : &items_[size_t(i)];
 }
 
+bool Library::isUUID(const std::string &s) {
+    if (s.size() != 36) return false;
+    for (size_t i = 0; i < s.size(); i++) {
+        const bool dash = (i == 8 || i == 13 || i == 18 || i == 23);
+        if (dash ? s[i] != '-' : !std::isxdigit((unsigned char)s[i])) return false;
+    }
+    return true;
+}
+
+// ------------------------------------------------------------------ 1 件分の読み書き
+static LibraryItem itemFromJson(const Json &j) {
+    LibraryItem it;
+    it.id = j["id"].str();
+    // id はサムネイルのファイル名にもなる。よそから来たファイルに変なものが入っていても、外の場所を指さないように
+    if (!Library::isUUID(it.id)) it.id = Library::newUUID();
+    it.name = j["name"].str();
+    it.created = j["created"].isString() ? j["created"].str() : Library::nowISO8601();
+    it.modified = j["modified"].str();
+    it.note = j["note"].str();
+    for (const Json &t : j["tags"].items()) it.tags.push_back(t.str());
+    it.raw = j["snapshot"];
+    snapshotFromJson(it.raw, it.snapshot);
+    return it;
+}
+
+static Json itemToJson(const LibraryItem &it) {
+    Json j = Json::object();
+    j.set("id", Json(it.id));
+    j.set("name", Json(it.name));
+    j.set("created", Json(it.created));
+    if (!it.modified.empty()) j.set("modified", Json(it.modified));
+    j.set("note", Json(it.note));
+    Json tags = Json::array();
+    for (const std::string &t : it.tags) tags.push(Json(t));
+    j.set("tags", std::move(tags));
+    j.set("snapshot", snapshotToJson(it.snapshot, it.raw));
+    return j;
+}
+
 static bool parseItems(const std::string &text, std::vector<LibraryItem> &out, std::string &err) {
     Json root = Json::parse(text, &err);
     if (!root.isArray()) {
         if (err.empty()) err = "形式が違います（配列ではありません）";
         return false;
     }
-    for (const Json &j : root.items()) {
-        LibraryItem it;
-        it.id = j["id"].str();
-        if (it.id.empty()) it.id = Library::newUUID();
-        it.name = j["name"].str();
-        it.created = j["created"].isString() ? j["created"].str() : Library::nowISO8601();
-        it.note = j["note"].str();
-        for (const Json &t : j["tags"].items()) it.tags.push_back(t.str());
-        it.raw = j["snapshot"];
-        snapshotFromJson(it.raw, it.snapshot);
-        out.push_back(std::move(it));
-    }
+    for (const Json &j : root.items()) out.push_back(itemFromJson(j));
     return true;
 }
 
+static LibraryDeletions deletionsFromJson(const Json &j) {
+    LibraryDeletions out;
+    for (const Json &d : j.items()) {
+        const std::string id = d["id"].str(), at = d["at"].str();
+        if (!Library::isUUID(id) || at.empty()) continue;
+        std::string &v = out[id];
+        if (at > v) v = at;
+    }
+    return out;
+}
+
+static Json deletionsToJson(const LibraryDeletions &m) {
+    Json a = Json::array();
+    for (const auto &kv : m) {
+        Json d = Json::object();
+        d.set("id", Json(kv.first));
+        d.set("at", Json(kv.second));
+        a.push(std::move(d));
+    }
+    return a;
+}
+
+/// いまの時刻。ほかの端末の時計が進んでいても、前の時刻より必ず後になるようにする
+static std::string nowAfter(const std::string &prev) {
+    const std::string now = Library::nowISO8601();
+    int y, mo, d, h, mi, s;
+    if (now > prev || std::sscanf(prev.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &s) != 6) return now;
+    std::tm t{};
+    t.tm_year = y - 1900; t.tm_mon = mo - 1; t.tm_mday = d; t.tm_hour = h; t.tm_min = mi; t.tm_sec = s + 1;
+#if defined(_WIN32)
+    const std::time_t v = _mkgmtime(&t);
+    gmtime_s(&t, &v);
+#else
+    const std::time_t v = timegm(&t);
+    gmtime_r(&v, &t);
+#endif
+    return isoText(t);
+}
+
+// ------------------------------------------------------------------ 読み書き
 bool Library::load() {
     items_.clear();
     std::string text;
@@ -410,26 +483,16 @@ bool Library::load() {
 }
 
 bool Library::save() {
-    Json root = Json::array();
-    for (const LibraryItem &it : items_) {
-        Json j = Json::object();
-        j.set("id", Json(it.id));
-        j.set("name", Json(it.name));
-        j.set("created", Json(it.created));
-        j.set("note", Json(it.note));
-        Json tags = Json::array();
-        for (const std::string &t : it.tags) tags.push(Json(t));
-        j.set("tags", std::move(tags));
-        j.set("snapshot", snapshotToJson(it.snapshot, it.raw));
-        root.push(std::move(j));
-    }
-    if (!writeFile(joinPath(folder_, "index.json"), root.dump(2))) {
+    revision_++;
+    if (!exportAll(joinPath(folder_, "index.json"))) {
         lastError_ = "ライブラリを保存できませんでした";
         return false;
     }
     lastError_.clear();
     return true;
 }
+
+void Library::touch(LibraryItem &it) { it.modified = nowAfter(it.stamp()); }
 
 std::string Library::add(const std::string &name, const Snapshot &s) {
     LibraryItem it;
@@ -446,6 +509,10 @@ bool Library::remove(const std::string &id) {
     int i = indexOf(id);
     if (i < 0) return false;
     removeFile(thumbnailPath(id));
+    if (sharing_) {
+        deleted_[id] = nowAfter(items_[size_t(i)].stamp());
+        saveDeletions();
+    }
     items_.erase(items_.begin() + i);
     return save();
 }
@@ -454,6 +521,7 @@ bool Library::rename(const std::string &id, const std::string &name) {
     int i = indexOf(id);
     if (i < 0) return false;
     items_[size_t(i)].name = name;
+    touch(items_[size_t(i)]);
     return save();
 }
 
@@ -461,6 +529,7 @@ bool Library::setNote(const std::string &id, const std::string &note) {
     int i = indexOf(id);
     if (i < 0) return false;
     items_[size_t(i)].note = note;
+    touch(items_[size_t(i)]);
     return save();
 }
 
@@ -470,6 +539,7 @@ bool Library::duplicate(const std::string &id, std::string *newID) {
     LibraryItem copy = items_[size_t(i)];
     copy.id = newUUID();
     copy.created = nowISO8601();
+    copy.modified.clear();
     copy.name = items_[size_t(i)].name + T(" のコピー");
     // サムネイルも複製する
     std::string src;
@@ -483,23 +553,13 @@ bool Library::update(const std::string &id, const Snapshot &s) {
     int i = indexOf(id);
     if (i < 0) return false;
     items_[size_t(i)].snapshot = s;
+    touch(items_[size_t(i)]);
     return save();
 }
 
 bool Library::exportAll(const std::string &path) const {
     Json root = Json::array();
-    for (const LibraryItem &it : items_) {
-        Json j = Json::object();
-        j.set("id", Json(it.id));
-        j.set("name", Json(it.name));
-        j.set("created", Json(it.created));
-        j.set("note", Json(it.note));
-        Json tags = Json::array();
-        for (const std::string &t : it.tags) tags.push(Json(t));
-        j.set("tags", std::move(tags));
-        j.set("snapshot", snapshotToJson(it.snapshot, it.raw));
-        root.push(std::move(j));
-    }
+    for (const LibraryItem &it : items_) root.push(itemToJson(it));
     return writeFile(path, root.dump(2));
 }
 
@@ -518,12 +578,140 @@ int Library::importFile(const std::string &path) {
     int n = 0;
     for (auto it = add.rbegin(); it != add.rend(); ++it) {
         if (indexOf(it->id) >= 0) continue;
+        // 前に消したものを入れ直したときは、消した記録より新しくする（共有ですぐ消えないように）
+        auto d = deleted_.find(it->id);
+        if (d != deleted_.end() && d->second >= it->stamp()) it->modified = nowAfter(d->second);
         items_.insert(items_.begin(), *it);
         n++;
     }
     if (n) save();
     lastError_.clear();
     return n;
+}
+
+// ------------------------------------------------------------------ 共有
+void Library::setSharing(bool on) {
+    sharing_ = on;
+    deleted_.clear();
+    const std::string path = joinPath(folder_, "deleted.json");
+    if (!on) {
+        removeFile(path);
+        return;
+    }
+    std::string text;
+    if (readFile(path, text)) deleted_ = deletionsFromJson(Json::parse(text));
+}
+
+void Library::saveDeletions() const {
+    writeFile(joinPath(folder_, "deleted.json"), deletionsToJson(deleted_).dump(2));
+}
+
+LibraryMerge Library::merge(const std::vector<LibraryItem> &items, const LibraryDeletions &deleted,
+                            const std::string &fileText, const LibraryThumbIO &io) {
+    LibraryMerge out;
+    Json root = Json::object();
+    const bool blank = fileText.find_first_not_of(" \t\r\n") == std::string::npos;
+    if (!blank) {
+        root = Json::parse(fileText);
+        if (root.isNull()) { out.error = LibraryMerge::Error::Broken; return out; }
+        if (!root.isObject() || root["kind"].str() != "FractalStudioLibrary" || !root["items"].isArray()) {
+            out.error = LibraryMerge::Error::NotShareFile;
+            return out;
+        }
+    }
+
+    // 消した記録は、新しい方の時刻で 1 つにまとめる
+    const LibraryDeletions fileDeleted = deletionsFromJson(root["deleted"]);
+    out.deleted = fileDeleted;
+    for (const auto &kv : deleted) {
+        std::string &v = out.deleted[kv.first];
+        if (kv.second > v) v = kv.second;
+    }
+    auto isDeleted = [&](const std::string &id, const std::string &stamp) {
+        auto d = out.deleted.find(id);
+        return d != out.deleted.end() && d->second >= stamp;
+    };
+    out.fileChanged = blank || out.deleted != fileDeleted;
+    out.localChanged = out.deleted != deleted;
+
+    std::map<std::string, const LibraryItem *> mine;
+    for (const LibraryItem &it : items) mine[it.id] = &it;
+
+    Json list = Json::array();
+    std::map<std::string, bool> done;
+    for (const Json &j : root["items"].items()) {
+        const std::string id = j["id"].str();
+        if (!isUUID(id)) { list.push(j); continue; }   // 知らない形のものは、触らずに残す
+        if (done[id]) { out.fileChanged = true; continue; }
+        done[id] = true;
+        const std::string stamp = std::max(j["created"].str(), j["modified"].str());
+        auto m = mine.find(id);
+        const LibraryItem *local = m == mine.end() ? nullptr : m->second;
+        if (isDeleted(id, local ? std::max(stamp, local->stamp()) : stamp)) {
+            out.fileChanged = true;
+            if (local) { out.removed.push_back(id); out.localChanged = true; }
+            continue;
+        }
+        if (local && local->stamp() > stamp) {
+            // 手元の方が新しい
+            Json n = itemToJson(*local);
+            n.set("thumb", Json(io.load(id)));
+            list.push(std::move(n));
+            out.items.push_back(*local);
+            out.fileChanged = true;
+            continue;
+        }
+        const std::string thumb = j["thumb"].str();
+        const bool take = !local || stamp > local->stamp();
+        if (take) {
+            out.items.push_back(itemFromJson(j));
+            out.received++;
+            out.localChanged = true;
+        } else {
+            out.items.push_back(*local);
+        }
+        if (!thumb.empty() && (take || !io.exists(id))) io.save(id, thumb);
+        // 共有ファイルの中身はそのまま残す（新しい版のアプリが書いた、知らない項目を消さないため）
+        Json keep = j;
+        if (thumb.empty() && io.exists(id)) {
+            keep.set("thumb", Json(io.load(id)));
+            out.fileChanged = true;
+        }
+        list.push(std::move(keep));
+    }
+    for (const LibraryItem &it : items) {
+        if (done.count(it.id)) continue;
+        if (isDeleted(it.id, it.stamp())) {
+            out.removed.push_back(it.id);
+            out.localChanged = true;
+            continue;
+        }
+        Json n = itemToJson(it);
+        n.set("thumb", Json(io.load(it.id)));
+        list.push(std::move(n));
+        out.items.push_back(it);
+        out.fileChanged = true;
+    }
+    std::stable_sort(out.items.begin(), out.items.end(),
+                     [](const LibraryItem &a, const LibraryItem &b) { return a.created > b.created; });
+
+    if (out.fileChanged) {
+        root.set("kind", Json("FractalStudioLibrary"));
+        if (!root.has("version")) root.set("version", Json(1));
+        root.set("items", std::move(list));
+        root.set("deleted", deletionsToJson(out.deleted));
+        out.text = root.dump();
+    }
+    return out;
+}
+
+bool Library::apply(const LibraryMerge &m) {
+    if (m.error != LibraryMerge::Error::None || !m.localChanged) return true;
+    for (const std::string &id : m.removed) removeFile(thumbnailPath(id));
+    items_ = m.items;
+    deleted_ = m.deleted;
+    saveDeletions();
+    return save();
 }
 
 }  // namespace fsx

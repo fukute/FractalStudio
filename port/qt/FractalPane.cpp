@@ -19,6 +19,7 @@
 #include "FormBuilder.h"
 #include "GradientBar.h"
 #include "CameraOverlay.h"
+#include "FavoriteButton.h"
 #include "InfoOverlay.h"
 #include "SpaceGL.h"
 #include "TouchUI.h"
@@ -44,6 +45,9 @@ FractalPane::FractalPane(QWidget *parent) : QWidget(parent) {
 
     // 座標・計算方式・状態は絵の右上に重ね、▼ で出し入れする
     info_ = new InfoOverlay(view_);
+    auto *favorite = new FavoriteButton(view_, isTouchUI() ? 48 : 36);   // ▼ の左
+    info_->setNeighbor(favorite);
+    connect(favorite, &QToolButton::clicked, this, &FractalPane::favoriteRequested);
 
     // カメラの距離と視野角は、絵の右下のアイコンでいつでも出せる
     cameraUI_ = new CameraOverlay(view_);

@@ -3,11 +3,13 @@
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QMenu>
 #include <QMessageBox>
 #include <QStandardPaths>
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "LibraryShare.h"
 #include "TouchUI.h"
 #include "Tr.h"
 #include "fsx_l10n.h"
@@ -22,6 +24,30 @@ LibraryPane::LibraryPane(QWidget *parent)
     auto *v = new QVBoxLayout(this);
     v->setContentsMargins(6, 6, 6, 6);
     v->setSpacing(6);
+
+    share_ = new LibraryShare(&store_, this);
+    {
+        auto *row = new QHBoxLayout;
+        auto *add = new QPushButton(this);
+        add->setObjectName("libraryAdd");
+        trSet(add, "＋ お気に入りに追加");
+        trTip(add, "いま「数式」か「自然物」の画面に出ている絵を、設定ごと保存します");
+        connect(add, &QPushButton::clicked, this, &LibraryPane::requestAdd);
+        row->addWidget(add);
+        row->addStretch(1);
+        shareButton_ = new QPushButton(this);
+        shareButton_->setObjectName("libraryShare");
+        connect(shareButton_, &QPushButton::clicked, this, [this] { showShareDialog(this, share_); });
+        connect(share_, &LibraryShare::stateChanged, this, &LibraryPane::showShare);
+        connect(share_, &LibraryShare::merged, this, [this](int received, int removed) {
+            refresh();
+            emit statusChanged(QString::fromUtf8(
+                fsx::TF("ほかの端末と合わせました（受け取り %d 件・削除 %d 件）", received, removed).c_str()));
+        });
+        trWatch(shareButton_, [this] { showShare(); });
+        row->addWidget(shareButton_);
+        v->addLayout(row);
+    }
 
     {
         auto *row = new QHBoxLayout;
@@ -58,17 +84,31 @@ LibraryPane::LibraryPane(QWidget *parent)
     } else {
         connect(list_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *) { loadSelected(); });
     }
-    connect(list_, &QListWidget::currentRowChanged, this, [this](int) {
-        const fsx::LibraryItem *it = selected();
-        if (!it) {
-            infoLabel_->clear();
-            return;
-        }
-        std::string s = fsx::TF("%s ／ 倍率 %.4g 倍 ／ %s",
-                                fsx::T(it->snapshot.kindName().c_str()),
-                                it->snapshot.magnitude(), it->created.c_str());
-        infoLabel_->setText(QString::fromUtf8(s.c_str()));
+    connect(list_, &QListWidget::currentRowChanged, this, [this](int) { showInfo(); });
+    // 右クリック（指では長押し）で、その 1 件への操作を出す
+    list_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(list_, &QListWidget::customContextMenuRequested, this, [this](const QPoint &p) {
+        QListWidgetItem *it = list_->itemAt(p);
+        if (!it) return;
+        list_->setCurrentItem(it);
+        QMenu m(this);
+        m.addAction(TQ("呼び戻す"), this, [this] { loadSelected(); });
+        m.addAction(TQ("いまの状態で上書き"), this, [this] {
+            if (const fsx::LibraryItem *one = selected()) emit requestOverwrite(QString::fromUtf8(one->id.c_str()));
+        });
+        m.addAction(TQ("名前を変える"), this, [this] { renameSelected(); });
+        m.addAction(TQ("複製"), this, [this] { duplicateSelected(); });
+        m.addSeparator();
+        m.addAction(TQ("削除"), this, [this] { removeSelected(); });
+        m.exec(list_->viewport()->mapToGlobal(p));
     });
+    emptyLabel_ = new QLabel(list_->viewport());
+    emptyLabel_->setAlignment(Qt::AlignCenter);
+    emptyLabel_->setWordWrap(true);
+    emptyLabel_->setStyleSheet("color:#888;");
+    emptyLabel_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    auto *el = new QVBoxLayout(list_->viewport());
+    el->addWidget(emptyLabel_);
     enableFingerScroll(list_);
     v->addWidget(list_, 1);
 
@@ -89,39 +129,15 @@ LibraryPane::LibraryPane(QWidget *parent)
 
         auto *ren = new QPushButton(this);
         trSet(ren, "名前を変える");
-        connect(ren, &QPushButton::clicked, this, [this] {
-            const fsx::LibraryItem *it = selected();
-            if (!it) return;
-            bool ok = false;
-            QString name = QInputDialog::getText(this, TQ("名前を変える"), TQ("名前"),
-                                                 QLineEdit::Normal,
-                                                 QString::fromUtf8(it->name.c_str()), &ok);
-            if (!ok || name.isEmpty()) return;
-            store_.rename(it->id, name.toUtf8().constData());
-            refresh();
-        });
+        connect(ren, &QPushButton::clicked, this, [this] { renameSelected(); });
 
         auto *dup = new QPushButton(this);
         trSet(dup, "複製");
-        connect(dup, &QPushButton::clicked, this, [this] {
-            const fsx::LibraryItem *it = selected();
-            if (!it) return;
-            store_.duplicate(it->id);
-            refresh();
-        });
+        connect(dup, &QPushButton::clicked, this, [this] { duplicateSelected(); });
 
         auto *del = new QPushButton(this);
         trSet(del, "削除");
-        connect(del, &QPushButton::clicked, this, [this] {
-            const fsx::LibraryItem *it = selected();
-            if (!it) return;
-            QString name = QString::fromUtf8(it->name.c_str());
-            if (QMessageBox::question(this, TQ("削除"),
-                                      TQ("削除しますか") + "\n" + name) != QMessageBox::Yes)
-                return;
-            store_.remove(it->id);
-            refresh();
-        });
+        connect(del, &QPushButton::clicked, this, [this] { removeSelected(); });
 
         auto *exp = new QPushButton(this);
         trSet(exp, "書き出す");
@@ -160,6 +176,7 @@ LibraryPane::LibraryPane(QWidget *parent)
                 return;
             }
             refresh();
+            share_->poke();
             emit statusChanged(QString::fromUtf8(fsx::TF("%d / %d 件", n, int(store_.items().size())).c_str()));
         });
 
@@ -180,6 +197,68 @@ LibraryPane::LibraryPane(QWidget *parent)
 
     refresh();
     trWatch(this, [this] { refresh(); });
+}
+
+LibraryPane::~LibraryPane() {
+    delete share_;   // store_ を使うので、store_ より先に片づける
+}
+
+void LibraryPane::showEvent(QShowEvent *e) {
+    QWidget::showEvent(e);
+    share_->syncNow();
+}
+
+void LibraryPane::showShare() {
+    const bool bad = share_->isOn() && !share_->problem().isEmpty();
+    shareButton_->setText(TQ(!share_->isOn() ? "クラウドで共有…" : bad ? "⚠ 共有できていません" : "✓ 共有中"));
+    shareButton_->setToolTip(bad ? TQ(share_->problem()) : TQ("お気に入りを、ほかの端末と同じ内容に保ちます"));
+}
+
+void LibraryPane::showInfo() {
+    const fsx::LibraryItem *it = selected();
+    if (!it) {
+        infoLabel_->clear();
+        return;
+    }
+    std::string s = fsx::TF("%s ／ 倍率 %.4g 倍 ／ %s",
+                            fsx::T(it->snapshot.kindName().c_str()),
+                            it->snapshot.magnitude(), it->created.c_str());
+    infoLabel_->setText(QString::fromUtf8(s.c_str()));
+}
+
+// 名前や確認を聞いている間に、ほかの端末の変更で一覧が入れ替わることがある。
+// 中身を指したまま待たずに、id を写しておく
+void LibraryPane::renameSelected() {
+    const fsx::LibraryItem *it = selected();
+    if (!it) return;
+    const std::string id = it->id;
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, TQ("名前を変える"), TQ("名前"), QLineEdit::Normal,
+                                               QString::fromUtf8(it->name.c_str()), &ok);
+    if (!ok || name.isEmpty()) return;
+    store_.rename(id, name.toUtf8().constData());
+    share_->poke();
+    refresh();
+}
+
+void LibraryPane::duplicateSelected() {
+    const fsx::LibraryItem *it = selected();
+    if (!it) return;
+    store_.duplicate(std::string(it->id));
+    share_->poke();
+    refresh();
+}
+
+void LibraryPane::removeSelected() {
+    const fsx::LibraryItem *it = selected();
+    if (!it) return;
+    const std::string id = it->id;
+    QString text = TQ("削除しますか") + "\n" + QString::fromUtf8(it->name.c_str());
+    if (share_->isOn()) text += "\n\n" + TQ("共有しているほかの端末からも消えます。");
+    if (QMessageBox::question(this, TQ("削除"), text) != QMessageBox::Yes) return;
+    store_.remove(id);
+    share_->poke();
+    refresh();
 }
 
 const fsx::LibraryItem *LibraryPane::selected() const {
@@ -219,16 +298,33 @@ void LibraryPane::refresh() {
         if (!keep.isEmpty() && QString::fromUtf8(it.id.c_str()) == keep) keepRow = list_->count() - 1;
     }
     if (keepRow >= 0) list_->setCurrentRow(keepRow);
+    emptyLabel_->setVisible(list_->count() == 0);
+    emptyLabel_->setText(store_.items().empty()
+                             ? TQ("まだ保存がありません。気に入った絵が出たら「お気に入りに追加」で追加してください。")
+                             : TQ("見つかりませんでした"));
 }
 
 void LibraryPane::addItem(const QString &name, const fsx::Snapshot &s, const QImage &thumb) {
     std::string id = store_.add(name.toUtf8().constData(), s);
-    if (!thumb.isNull()) {
-        QImage small = thumb.width() > 480
-                           ? thumb.scaledToWidth(480, Qt::SmoothTransformation)
-                           : thumb;
-        small.save(QString::fromUtf8(store_.thumbnailPath(id).c_str()), "PNG");
-    }
+    saveThumb(id, thumb);
+    share_->poke();
+    refresh();
+    for (int i = 0; i < list_->count(); i++)
+        if (list_->item(i)->data(Qt::UserRole).toString() == QString::fromUtf8(id.c_str())) list_->setCurrentRow(i);
+    emit statusChanged(TQ("お気に入りに追加しました"));
+}
+
+void LibraryPane::overwriteItem(const QString &id, const fsx::Snapshot &s, const QImage &thumb) {
+    const std::string key = id.toUtf8().constData();
+    if (!store_.update(key, s)) return;
+    saveThumb(key, thumb);
+    share_->poke();
     refresh();
     emit statusChanged(TQ("保存しました"));
+}
+
+void LibraryPane::saveThumb(const std::string &id, const QImage &thumb) {
+    if (thumb.isNull()) return;
+    const QImage small = thumb.width() > 480 ? thumb.scaledToWidth(480, Qt::SmoothTransformation) : thumb;
+    small.save(QString::fromUtf8(store_.thumbnailPath(id).c_str()), "PNG");
 }

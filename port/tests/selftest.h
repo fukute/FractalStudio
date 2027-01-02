@@ -10,6 +10,8 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QPushButton>
+#include <QApplication>
+#include <QDialog>
 #include <QStandardPaths>
 #include <QString>
 #include <QTabWidget>
@@ -19,6 +21,8 @@
 #include <cstdio>
 
 #include "FractalPane.h"
+#include "LibraryPane.h"
+#include "LibraryShare.h"
 #include "SpaceGL.h"
 #include "VideoWriter.h"
 #include "glprobe.h"
@@ -101,6 +105,41 @@ inline bool movie(const QString &path, int mode, int w, int h, double sec, bool 
     return true;
 }
 
+/// お気に入りの共有：本物の画面から共有ファイルを作る。場所を選ぶ画面は外から操作する
+inline void share(QWidget *window) {
+    auto *lib = window->findChild<LibraryPane *>();
+    auto *pane = window->findChild<FractalPane *>();
+    window->findChild<QTabWidget *>()->setCurrentIndex(2);
+    lib->addItem("Android から", pane->snapshot(), pane->currentImage());
+    QTimer::singleShot(800, window, [] {
+        QWidget *d = QApplication::activeModalWidget();
+        if (auto *b = d ? d->findChild<QPushButton *>("shareCreate") : nullptr) b->click();
+    });
+    auto *t = new QTimer(window);
+    QObject::connect(t, &QTimer::timeout, window, [lib, t] {
+        LibraryShare *s = lib->share();
+        if (!s->isOn() || s->isBusy()) return;
+        t->deleteLater();
+        say("share on " + s->place() + " 問題[" + s->problem() + "]");
+        // 絵に撮れるように、少し出したままにしてから閉じる
+        QTimer::singleShot(8000, lib, [] { if (auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget())) d->accept(); });
+    });
+    t->start(500);
+    lib->findChild<QPushButton *>("libraryShare")->click();
+}
+
+/// 前に共有を始めてあれば、起動し直したあとも読み書きできるか
+inline void shareAgain(QWidget *window) {
+    auto *lib = window->findChild<LibraryPane *>();
+    if (!lib->share()->isOn()) return;
+    lib->addItem("起動し直したあと", window->findChild<FractalPane *>()->snapshot(), QImage());
+    QTimer::singleShot(5000, lib, [lib] {
+        LibraryShare *s = lib->share();
+        say(QString("share again %1 問題[%2] %3 件 %4").arg(s->place(), s->problem()).arg(lib->store().items().size())
+                .arg(s->lastSync().isValid() ? "ok" : "まだ合っていない"));
+    });
+}
+
 /// 合図（cache/go に書かれた言葉）を待って、本物の保存ボタンを押す。保存画面は外（emulator.sh）から操作する
 inline void waitForSave(QWidget *window) {
     auto *t = new QTimer(window);
@@ -112,6 +151,13 @@ inline void waitForSave(QWidget *window) {
         f.close();
         f.remove();
         t->stop();
+        if (what == "share") {
+            say("save begin share");
+            share(window);
+            say("save end share");
+            t->start(500);
+            return;
+        }
         auto *tabs = window->findChild<QTabWidget *>();
         const int page = what == "nature" ? 1 : what == "library" ? 2 : 0;
         tabs->setCurrentIndex(page);
@@ -142,6 +188,7 @@ inline void waitForSave(QWidget *window) {
 inline void runInApp(QWidget *window) {
     auto *pane = window->findChild<FractalPane *>();
     waitForSave(window);
+    QTimer::singleShot(2000, window, [window] { shareAgain(window); });
     SpaceGL::shared().setForced(true);       // エミュレータの GPU（SwiftShader）でも試す
     QTimer::singleShot(6000, window, [pane] {
         glprobe::run();

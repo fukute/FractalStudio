@@ -15,6 +15,7 @@ import UniformTypeIdentifiers
 //  保存先： ~/Library/Application Support/FractalStudio/Library/
 //      index.json      … 全件のパラメータ
 //      <UUID>.png      … サムネイル
+//      deleted.json    … 消したものの記録（クラウドで共有している間だけ）
 // =====================================================================
 
 /// 保存される中身（画面の状態すべて）
@@ -59,10 +60,22 @@ struct FractalSnapshot: Codable, Equatable {
 struct LibraryItem: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
-    var created = Date()
+    var created = Date.wholeSecond
+    /// 最後に変えた時刻（変えていなければ nil）。共有のとき、新しい方を残すのに使う
+    var modified: Date?
     var note: String = ""
     var tags: [String] = []
     var snapshot: FractalSnapshot
+
+    /// 新しさを比べる時刻
+    var stamp: Date { max(created, modified ?? created) }
+}
+
+extension Date {
+    /// いまの時刻。ファイルには秒までしか残らないので、比べるときにずれないように端数を落とす
+    static var wholeSecond: Date { Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down)) }
+    /// いまの時刻。ほかの端末の時計が進んでいても、前の時刻より必ず後になるようにする
+    static func nowAfter(_ previous: Date) -> Date { max(wholeSecond, previous.addingTimeInterval(1)) }
 }
 
 final class LibraryStore: ObservableObject {
@@ -72,6 +85,14 @@ final class LibraryStore: ObservableObject {
     @Published var lastError: String?
 
     private var thumbCache: [UUID: PlatformImage] = [:]
+
+    /// 消したものの記録（id と、消した時刻）。共有している間だけ残す
+    private(set) var deleted: [UUID: Date] = [:]
+    private(set) var isSharing = false
+    /// 中身が変わるたびに増える番号。合わせている間に手元が変わったかを見るのに使う
+    private(set) var revision = 0
+    /// 手元で何か変えたときに呼ぶ（LibraryShare が使う）
+    var onEdit: (() -> Void)?
 
     let folder: URL
 
@@ -95,7 +116,14 @@ final class LibraryStore: ObservableObject {
         items = (try? dec.decode([LibraryItem].self, from: data)) ?? []
     }
 
+    /// 手元で変えたとき
     private func save() {
+        write()
+        onEdit?()
+    }
+
+    private func write() {
+        revision += 1
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         enc.dateEncodingStrategy = .iso8601
@@ -120,6 +148,10 @@ final class LibraryStore: ObservableObject {
     }
 
     func remove(_ id: UUID) {
+        if isSharing, let item = items.first(where: { $0.id == id }) {
+            deleted[id] = .nowAfter(item.stamp)
+            writeDeleted()
+        }
         items.removeAll { $0.id == id }
         thumbCache[id] = nil
         try? FileManager.default.removeItem(at: thumbnailURL(id))
@@ -129,12 +161,14 @@ final class LibraryStore: ObservableObject {
     func rename(_ id: UUID, to name: String) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].name = name
+        items[i].modified = .nowAfter(items[i].stamp)
         save()
     }
 
     func setNote(_ id: UUID, _ note: String) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].note = note
+        items[i].modified = .nowAfter(items[i].stamp)
         save()
     }
 
@@ -143,7 +177,8 @@ final class LibraryStore: ObservableObject {
         guard let item = items.first(where: { $0.id == id }) else { return }
         var copy = item
         copy.id = UUID()
-        copy.created = Date()
+        copy.created = .wholeSecond
+        copy.modified = nil
         copy.name = item.name + T(" のコピー")
         if let img = thumbnail(id)?.cg {
             writeThumbnail(img, for: copy.id)
@@ -156,6 +191,7 @@ final class LibraryStore: ObservableObject {
     func update(_ id: UUID, snapshot: FractalSnapshot, thumbnail: CGImage?) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].snapshot = snapshot
+        items[i].modified = .nowAfter(items[i].stamp)
         if let t = thumbnail {
             writeThumbnail(t, for: id)
             thumbCache[id] = nil
@@ -219,7 +255,44 @@ final class LibraryStore: ObservableObject {
             return
         }
         let have = Set(items.map(\.id))
-        items.insert(contentsOf: add.filter { !have.contains($0.id) }, at: 0)
+        items.insert(contentsOf: add.filter { !have.contains($0.id) }.map { item in
+            // 前に消したものを入れ直したときは、消した記録より新しくする（共有ですぐ消えないように）
+            guard let at = deleted[item.id], at >= item.stamp else { return item }
+            var back = item
+            back.modified = .nowAfter(at)
+            return back
+        }, at: 0)
         save()
+    }
+
+    // MARK: - 共有（LibraryShare が使う）
+
+    private var deletedURL: URL { folder.appendingPathComponent("deleted.json") }
+
+    /// 消した記録を残すか。やめると記録も捨てる
+    func setSharing(_ on: Bool) {
+        isSharing = on
+        deleted = [:]
+        if on {
+            if let data = try? Data(contentsOf: deletedURL) { deleted = LibraryMerge.deletions(from: try? JSONSerialization.jsonObject(with: data)) }
+        } else {
+            try? FileManager.default.removeItem(at: deletedURL)
+        }
+    }
+
+    private func writeDeleted() {
+        try? JSONSerialization.data(withJSONObject: LibraryMerge.json(of: deleted), options: [.prettyPrinted, .sortedKeys])
+            .write(to: deletedURL, options: .atomic)
+    }
+
+    /// 共有ファイルと合わせた結果を手元に入れる
+    func apply(_ m: LibraryMerge) {
+        guard m.localChanged else { return }
+        for id in m.removed { try? FileManager.default.removeItem(at: thumbnailURL(id)) }
+        thumbCache = [:]
+        items = m.items
+        deleted = m.deleted
+        writeDeleted()
+        write()
     }
 }

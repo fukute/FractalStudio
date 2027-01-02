@@ -54,6 +54,8 @@
     <ClCompile Include="..\qt\KeepAwake.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
     <ClCompile Include="..\qt\NaturePane.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
     <ClCompile Include="..\qt\LibraryPane.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\LibraryShare.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
+    <ClCompile Include="..\qt\FavoriteButton.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
     <ClCompile Include="..\qt\ImageView.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
     <ClCompile Include="..\qt\GradientBar.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
     <ClCompile Include="..\qt\Controls.cpp"><Filter>画面 (Qt)</Filter></ClCompile>
@@ -90,6 +92,7 @@
     <CustomBuild Include="..\qt\ModePanels.h"><Filter>画面 (Qt)</Filter></CustomBuild>
     <CustomBuild Include="..\qt\NaturePane.h"><Filter>画面 (Qt)</Filter></CustomBuild>
     <CustomBuild Include="..\qt\LibraryPane.h"><Filter>画面 (Qt)</Filter></CustomBuild>
+    <CustomBuild Include="..\qt\LibraryShare.h"><Filter>画面 (Qt)</Filter></CustomBuild>
     <CustomBuild Include="..\qt\ImageView.h"><Filter>画面 (Qt)</Filter></CustomBuild>
     <CustomBuild Include="..\qt\GradientBar.h"><Filter>画面 (Qt)</Filter></CustomBuild>
     <CustomBuild Include="..\qt\Controls.h"><Filter>画面 (Qt)</Filter></CustomBuild>

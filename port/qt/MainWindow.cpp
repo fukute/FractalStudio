@@ -50,6 +50,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
                 statusLabel_->setText(s);
                 if (isTouchUI()) toast(s);
             });
+    connect(tabs_, &QTabWidget::currentChanged, this, [this](int i) { if (i < 2) natureInFront_ = (i == 1); });
+    connect(fractal_, &FractalPane::favoriteRequested, this, &MainWindow::saveToLibrary);
+    connect(nature_, &NaturePane::favoriteRequested, this, &MainWindow::saveToLibrary);
+    connect(library_, &LibraryPane::requestAdd, this, &MainWindow::saveToLibrary);
+    connect(library_, &LibraryPane::requestOverwrite, this, [this](const QString &id) {
+        library_->overwriteItem(id, natureInFront_ ? nature_->snapshot() : fractal_->snapshot(),
+                                natureInFront_ ? nature_->currentImage() : fractal_->currentImage());
+    });
     if (isTouchUI()) {
         connect(fractal_, &FractalPane::notice, this, &MainWindow::toast);
         connect(nature_, &NaturePane::notice, this, &MainWindow::toast);
@@ -103,7 +111,7 @@ void MainWindow::buildMenus() {
     });
 
     QAction *lib = file->addAction(QString());
-    trSet(lib, "ライブラリに保存");
+    trSet(lib, "お気に入りに追加");
     lib->setShortcut(QKeySequence("Ctrl+D"));
     connect(lib, &QAction::triggered, this, &MainWindow::saveToLibrary);
 
@@ -256,14 +264,22 @@ void MainWindow::setLanguage(fsx::Lang l) {
 }
 
 void MainWindow::saveToLibrary() {
-    bool nature = (tabs_->currentIndex() == 1);
+    const bool nature = natureInFront_;
     fsx::Snapshot s = nature ? nature_->snapshot() : fractal_->snapshot();
     QImage thumb = nature ? nature_->currentImage() : fractal_->currentImage();
 
     bool ok = false;
-    QString suggest = nature ? TQ("自然物") : TQ(s.kindName());
-    QString name = QInputDialog::getText(this, TQ("ライブラリに保存"), TQ("名前"),
+    // 名前は macOS 版と同じ付け方（自然物は種類の名前、ほかは「平面 ×倍率」）
+    QString suggest;
+    if (nature) {
+        const fsx::NaturePreset *p = fsx::NatureCatalog::byID(s.natureID);
+        suggest = p ? TQ(p->name) : TQ("自然物");
+    } else {
+        suggest = TQ(s.kindName()) + QString::fromUtf8(" ×") + QString::number(s.magnitude(), 'g', 3);
+    }
+    QString name = QInputDialog::getText(this, TQ("お気に入りに追加"), TQ("名前"),
                                          QLineEdit::Normal, suggest, &ok);
     if (!ok || name.isEmpty()) return;
     library_->addItem(name, s, thumb);
+    if (!isTouchUI() && tabs_->currentIndex() != 2) toast(TQ("お気に入りに追加しました"));
 }

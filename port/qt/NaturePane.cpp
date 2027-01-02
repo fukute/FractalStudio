@@ -17,6 +17,7 @@
 #include "BusyDialog.h"
 #include "KeepAwake.h"
 #include "DrawerLayout.h"
+#include "FavoriteButton.h"
 #include "GradientBar.h"
 #include "TouchUI.h"
 #include "Tr.h"
@@ -60,6 +61,7 @@ NaturePane::NaturePane(QWidget *parent) : QWidget(parent) {
     lv->setContentsMargins(0, 0, 0, 0);
     lv->setSpacing(2);
     lv->addWidget(view_, 1);
+    connect(new FavoriteButton(view_, 0), &QToolButton::clicked, this, &NaturePane::favoriteRequested);
     auto *row = new QHBoxLayout;
     nameLabel_ = new QLabel(left);
     statusLabel_ = new QLabel(left);

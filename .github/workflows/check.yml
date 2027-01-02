@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'fix/**']
-    paths: ['.github/workflows/check.yml', '.github/check/**', 'port/tests/save.cpp', 'FractalStudio/Core/heightfield.c', 'shared/fsx_relief.cpp']
+    paths: ['.github/workflows/check.yml', '.github/check/**', 'port/tests/save.cpp', 'port/tests/share.cpp', 'port/qt/LibraryShare.cpp', 'shared/fsx_library.cpp', 'FractalStudio/Library/**', 'FractalStudio/Core/heightfield.c', 'shared/fsx_relief.cpp']
 
 permissions:
   contents: read
@@ -71,6 +71,11 @@ jobs:
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
           mkdir -p out; QT_QPA_PLATFORM=offscreen timeout 300 build/Release/fsx_mouse.exe out/mouse.png
+      - name: お気に入りの追加と共有
+        run: |
+          export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"
+          QT_QPA_PLATFORM=offscreen timeout 200 build/Release/fsx_share.exe out 2>/dev/null || { echo "::error::お気に入りの共有"; exit 1; }
+          python .github/check/media.py images 700 out/share_*.png
       - name: 保存（ボタンからファイルまで。日本語の入った場所）
         run: |
           export PATH="$RUNNER_TEMP/Qt/$QT_VERSION/msvc2022_64/bin:$PATH"; code=0
@@ -142,6 +147,14 @@ jobs:
           xcodebuild -project FractalStudio.xcodeproj -target FractalStudio -configuration Debug SYMROOT="$PWD/build" OBJROOT="$PWD/build/obj" \
             ARCHS=arm64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
             SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=3 PRODUCT_BUNDLE_IDENTIFIER=io.github.fukute.FractalStudio build 2>&1 | grep -E "error:|\*\*"
+      - name: お気に入りの共有（Windows 版が書いた共有ファイルに合わせる）
+        run: |
+          mkdir -p out; F="$RUNNER_TEMP/共有.json"; cp .github/check/share.json "$F"
+          FSX_SAVETEST=share FSX_SHAREFILE="$F" build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/share.log 2>&1 & pid=$!
+          sleep 20; screencapture -x out/mac-share.png
+          kill $pid || echo "::error::共有：落ちた"
+          grep SHARE out/share.log; echo "SHAREFILE $(base64 -i "$F" | tr -d '\n')"
+          python3 .github/check/share.py "$F"
       - name: 保存画面を通して保存する
         run: |
           mkdir -p out "$HOME/Documents"; BAD=0

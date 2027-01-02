@@ -305,14 +305,21 @@ final class SaveCenter: ObservableObject {
         }
     }
 
+#if !os(macOS)
+    /// いちばん手前に出ている画面。シートが出ているときは、その上に出せるようにする
+    static var topController: UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = (scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first)?.rootViewController else { return nil }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+#endif
+
     /// 共有の画面を出す（iOS / iPadOS だけ）
     static func share(_ urls: [URL]) {
 #if !os(macOS)
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard !urls.isEmpty, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
-              var top = (scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first)?.rootViewController else { return }
-        // シートが出ているときは、その上に出す
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        guard !urls.isEmpty, let top = topController else { return }
         let vc = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         // iPad は吹き出しになるので、出どころを決めておく（決めないと落ちる）
         if let pop = vc.popoverPresentationController, let v = top.view {

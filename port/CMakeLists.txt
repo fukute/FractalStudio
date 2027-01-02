@@ -104,6 +104,8 @@ set(UI_SOURCES
     ${QTDIR_SRC}/KeepAwake.cpp
     ${QTDIR_SRC}/NaturePane.cpp
     ${QTDIR_SRC}/LibraryPane.cpp
+    ${QTDIR_SRC}/LibraryShare.cpp
+    ${QTDIR_SRC}/FavoriteButton.cpp
     ${QTDIR_SRC}/ImageView.cpp
     ${QTDIR_SRC}/GradientBar.cpp
     ${QTDIR_SRC}/Controls.cpp
@@ -118,6 +120,8 @@ set(UI_SOURCES
     ${QTDIR_SRC}/FractalWorker.h
     ${QTDIR_SRC}/NaturePane.h
     ${QTDIR_SRC}/LibraryPane.h
+    ${QTDIR_SRC}/LibraryShare.h
+    ${QTDIR_SRC}/FavoriteButton.h
     ${QTDIR_SRC}/ImageView.h
     ${QTDIR_SRC}/GradientBar.h
     ${QTDIR_SRC}/Controls.h
@@ -228,6 +232,9 @@ if(FSX_BUILD_TESTS)
         # 保存ボタンから実際のファイルまで
         add_executable(fsx_save ${CMAKE_CURRENT_SOURCE_DIR}/tests/save.cpp)
         target_link_libraries(fsx_save PRIVATE fsxqt Qt6::Test)
+        # お気に入りの追加と、端末どうしの共有
+        add_executable(fsx_share ${CMAKE_CURRENT_SOURCE_DIR}/tests/share.cpp)
+        target_link_libraries(fsx_share PRIVATE fsxqt Qt6::Test)
     endif()
 endif()
 

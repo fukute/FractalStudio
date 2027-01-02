@@ -119,5 +119,12 @@
   "ファイルを閉じられませんでした": "The file could not be finalised",
   "ニュートン法のように、発散ではなく収束で色を分ける式のとき": "For formulas coloured by convergence rather than escape, such as Newton's method",
   "1×1（速い）": "1×1 (fast)",
-  "4×4（きれい）": "4×4 (smoothest)"
+  "4×4（きれい）": "4×4 (smoothest)",
+
+  "＋ お気に入りに追加": "＋ Add to favourites",
+  "いま「数式」か「自然物」の画面に出ている絵を、設定ごと保存します": "Saves the image now shown in the Formula or Nature tab, with all its settings",
+  "共有ファイルを作る場所": "Where to create the shared file",
+  "共有ファイルを開く": "Open shared file",
+  "まだ保存がありません。気に入った絵が出たら「お気に入りに追加」で追加してください。": "Nothing saved yet. When you get an image you like, choose “Add to favourites”.",
+  "見つかりませんでした": "Nothing found"
 }

@@ -12,6 +12,7 @@ struct LibraryView: View {
     @ObservedObject var model: FractalModel
     @ObservedObject var nature: NatureModel
     @ObservedObject var store = LibraryStore.shared
+    @ObservedObject private var share = LibraryShare.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var search = ""
@@ -19,6 +20,9 @@ struct LibraryView: View {
     @State private var selection: UUID?
     @State private var newName = ""
     @State private var sortNewest = true
+    @State private var showShare = false
+    /// 消してよいか聞いている 1 件（共有しているときだけ聞く）
+    @State private var removing: LibraryItem?
 
     /// 絞り込みの値。保存データの kindName と突き合わせるので日本語のまま持つ
     private let kinds = ["すべて", "平面", "高低差", "3D", "ブッダブロ", "自然物"]
@@ -63,6 +67,15 @@ struct LibraryView: View {
 #if os(macOS)
         .frame(minWidth: 760, minHeight: 520)
 #endif
+        .onAppear { share.sync() }
+        .sheet(isPresented: $showShare) { LibraryShareView() }
+        .alert(T("削除しますか"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+               presenting: removing) { item in
+            Button(T("削除"), role: .destructive) { remove(item, asked: true) }
+            Button(T("キャンセル"), role: .cancel) {}
+        } message: { item in
+            Text(item.name + "\n" + T("共有しているほかの端末からも消えます。"))
+        }
     }
 
     // MARK: - 上段
@@ -156,7 +169,7 @@ struct LibraryView: View {
             Button(T("複製")) { store.duplicate(item.id) }
             Divider()
             Button(T("名前を変える…")) { selection = item.id; newName = item.name }
-            Button(T("削除"), role: .destructive) { store.remove(item.id) }
+            Button(T("削除"), role: .destructive) { remove(item) }
         }
     }
 
@@ -187,8 +200,28 @@ struct LibraryView: View {
                 let n = newName.trimmingCharacters(in: .whitespaces)
                 if !n.isEmpty { store.rename(id, to: n); newName = "" }
             }
-            Button(T("削除"), role: .destructive) { store.remove(id); selection = nil }
+            Button(T("削除"), role: .destructive) { remove(item) }
         }
+    }
+
+    private func remove(_ item: LibraryItem, asked: Bool = false) {
+        if share.isOn, !asked { removing = item; return }
+        store.remove(item.id)
+        if selection == item.id { selection = nil }
+    }
+
+    /// クラウドでの共有。いまの状態もここに出す
+    private var shareButton: some View {
+        Button { showShare = true } label: {
+            if !share.isOn {
+                Label(T("クラウドで共有…"), systemImage: "icloud")
+            } else if share.problem != nil {
+                Label(T("共有できていません"), systemImage: "exclamationmark.icloud").foregroundColor(.orange)
+            } else {
+                Label(T("共有中"), systemImage: "checkmark.icloud")
+            }
+        }
+        .help(T("お気に入りを、ほかの端末と同じ内容に保ちます"))
     }
 
     private var footer: some View {
@@ -199,9 +232,11 @@ struct LibraryView: View {
                 saveButton
                 selectionButtons
                 Spacer()
+                shareButton
                 Button(T("閉じる")) { dismiss() }
             }
 #else
+            HStack { shareButton; Spacer() }
             HStack { nameField; saveButton }
             HStack {
                 selectionButtons

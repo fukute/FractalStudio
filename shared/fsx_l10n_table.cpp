@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 1002 項目（macOS 版から 893、移植版で足したもの 109）
+// 1036 項目（macOS 版から 923、移植版で足したもの 113）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -22,6 +22,7 @@ const Entry kEntries[] = {
     {"%d秒", "%ds"},
     {"%s / %d桁", "%s / %d digits"},
     {"%s ／ 倍率 %.4g 倍 ／ %s", "%s / %.4g× / %s"},
+    {"1 台目では「共有を始める」で、クラウドのフォルダにファイルを作ります。2 台目からは「共有ファイルを開く」で、同じファイルを選びます。", "On the first device, choose “Start sharing” and create the file in a cloud folder. On every other device, choose “Open shared file” and pick the same file."},
     {"1/f ゆらぎを使う", "Use 1/f fluctuation"},
     {"1/f ゆらぎ（1=オン 0=オフ）", "1/f fluctuation (1 = on, 0 = off)"},
     {"1080p30 ／ 2×2 ／ ブラー2　（標準の約4.5倍の時間）", "1080p30 / 2×2 / blur 2  (about 4.5× standard time)"},
@@ -65,6 +66,7 @@ const Entry kEntries[] = {
     {"OpenGL を始められませんでした", "OpenGL could not be started"},
     {"PNG で保存", "Save as PNG"},
     {"SII（金色の硫黄）", "SII (golden sulphur)"},
+    {"Windows・Mac・iPhone・Android のどれからも使うなら、Google ドライブが向いています。", "Google Drive is a good choice if you use a mix of Windows, Mac, iPhone and Android."},
     {"c = 画素（マンデルブロ型）", "c = pixel (Mandelbrot)"},
     {"c の実部", "Real part of c"},
     {"c の虚部", "Imaginary part of c"},
@@ -77,18 +79,29 @@ const Entry kEntries[] = {
     {"ffmpeg を始められません", "ffmpeg could not be started"},
     {"z² + c/z（ジュリア型）", "z² + c/z (Julia)"},
     {"z₀ = 画素（ジュリア型）", "z₀ = pixel (Julia)"},
+    {"⚠ 共有できていません", "⚠ Not syncing"},
+    {"✓ 共有中", "✓ Shared"},
+    {"いま「数式」か「自然物」の画面に出ている絵を、設定ごと保存します", "Saves the image now shown in the Formula or Nature tab, with all its settings"},
+    {"いますぐ合わせる", "Sync now"},
     {"いまの版", "Current"},
     {"いまの状態で上書き", "Overwrite with current state"},
     {"いま画面に出ている場所とは別の経路です", "This path differs from the view on screen"},
     {"うろこ雲", "Mackerel sky"},
     {"おすすめのスタイルを適用", "Apply suggested style"},
     {"おまかせ", "Automatic"},
+    {"お気に入りに追加", "Add to favourites"},
+    {"お気に入りに追加しました", "Added to favourites"},
     {"お気に入りの保存と呼び出し（⌘L）", "Save and recall favourites (⌘L)"},
+    {"お気に入りの共有ファイルではありません", "This is not a shared favourites file"},
+    {"お気に入りを、ほかのパソコンやスマートフォンと同じ内容に保ちます。クラウドのフォルダに共有ファイルを 1 つ置き、どの端末のアプリもそれに合わせます。", "Keeps your favourites the same on your other computers and phones. One shared file sits in a cloud folder, and the app on every device syncs with it."},
+    {"お気に入りを、ほかの端末と同じ内容に保ちます", "Keeps your favourites the same on all your devices"},
     {"この Windows には動画の部品（Media Foundation）がありません。名前の終わりを .mov にすると書き出せます", "This Windows has no Media Foundation. Give the file a name ending in .mov to export anyway"},
     {"このアプリについて", "About"},
+    {"この場所は覚えておけませんでした。「共有ファイルを開く」で選び直してください", "This location could not be remembered. Please pick the file again with “Open shared file”"},
     {"この大きさ・画質に対応した変換器がありません", "No encoder supports this size and quality"},
     {"この条件では GPU を使えないため CPU で計算しました（摂動法・z^p + c 形・軌道統計なしのときだけ GPU になります）", "The GPU could not be used here, so this was computed on the CPU (the GPU applies only to perturbation, z^p + c formulas, and colouring without orbit statistics)"},
     {"この環境では GPU 計算を使えません（%s）", "GPU computation is unavailable in this environment (%s)"},
+    {"この端末での共有をやめる", "Stop sharing on this device"},
     {"この端末での速さ（100万画素の見込み）：GPU %.0f ミリ秒 ／ CPU %.0f ミリ秒（深い拡大では %.0f ミリ秒）。画素数と拡大率に応じて、速いほうを自動で使います。", "Speed on this device (estimate for 1 million pixels): GPU %.0f ms / CPU %.0f ms (%.0f ms at deep zoom). The faster one is chosen automatically from the pixel count and zoom depth."},
     {"ざらつきの抑制", "Grain reduction"},
     {"すばるの反射星雲", "Pleiades reflection nebula"},
@@ -110,6 +123,8 @@ const Entry kEntries[] = {
     {"ねじれ", "Twist"},
     {"ひとつ前の版の描き方と見比べます", "Compare with the previous version's rendering"},
     {"べき指数", "Exponent"},
+    {"ほかの端末と合わせました（受け取り %d 件・削除 %d 件）", "Synced with other devices (%d received, %d deleted)"},
+    {"まだ保存がありません。気に入った絵が出たら「お気に入りに追加」で追加してください。", "Nothing saved yet. When you get an image you like, choose “Add to favourites”."},
     {"まだ保存がありません。気に入った絵が出たら「現在の状態を保存」で追加してください。", "Nothing saved yet. When you get an image you like, add it with “Save current state”."},
     {"まわりも描いて画面いっぱいにする", "Extend terrain to fill the view"},
     {"もう一度押すと終了します", "Press back again to quit"},
@@ -156,6 +171,7 @@ const Entry kEntries[] = {
     {"ガス惑星（木星型）", "Gas giant (Jupiter-like)"},
     {"ガンマ", "Gamma"},
     {"ガーベラ", "Gerbera"},
+    {"キャンセル", "Cancel"},
     {"キリン模様", "Giraffe pattern"},
     {"キーフレーム", "Keyframes"},
     {"キーフレーム %d 個（3D）", "%d keyframes (3D)"},
@@ -165,6 +181,8 @@ const Entry kEntries[] = {
     {"キーフレームなし（2つ以上必要）", "No keyframes (at least two are needed)"},
     {"キーフレームを2つ以上追加してください", "Add at least two keyframes"},
     {"クイックズーム倍率 10^n", "Quick zoom factor 10^n"},
+    {"クラウドで共有", "Share via cloud"},
+    {"クラウドで共有…", "Share via cloud…"},
     {"クラシック（青と金）", "Classic (blue and gold)"},
     {"クレーター", "Craters"},
     {"グラデーションで着色", "Colour with gradient"},
@@ -364,6 +382,18 @@ const Entry kEntries[] = {
     {"全 %d 種類", "%d types in total"},
     {"全体の大きさ", "Overall size"},
     {"全削除", "Delete all"},
+    {"共有しているほかの端末からも消えます。", "It will also be deleted from the other devices sharing it."},
+    {"共有できていません", "Not syncing"},
+    {"共有を始める（1 台目）…", "Start sharing (first device)…"},
+    {"共有ファイル", "Shared file"},
+    {"共有ファイルが見つかりません", "The shared file was not found"},
+    {"共有ファイルに書き込めません", "The shared file could not be written"},
+    {"共有ファイルの中身が壊れています", "The shared file is damaged"},
+    {"共有ファイルを作る場所", "Where to create the shared file"},
+    {"共有ファイルを読めません", "The shared file could not be read"},
+    {"共有ファイルを開く", "Open shared file"},
+    {"共有ファイルを開く（2 台目から）…", "Open shared file (other devices)…"},
+    {"共有中", "Shared"},
     {"共通", "Common"},
     {"内部の色", "Interior colour"},
     {"内部も方式で塗る", "Colour the interior too"},
@@ -413,6 +443,7 @@ const Entry kEntries[] = {
     {"古代の金細工", "Ancient goldwork"},
     {"台風（衛星写真）", "Typhoon (satellite view)"},
     {"各パラメータを初期値の近くでばらつかせます", "Varies each parameter around its default"},
+    {"合わせています…", "Syncing…"},
     {"名前", "Name"},
     {"名前で探す", "Search by name"},
     {"名前を変える", "Rename"},
@@ -576,6 +607,7 @@ const Entry kEntries[] = {
     {"最大反復", "Maximum iterations"},
     {"最大反復回数", "Maximum iterations"},
     {"最小反復（短い軌道を除く）", "Minimum iterations (skip short orbits)"},
+    {"最後に合わせた時刻", "Last synced"},
     {"最後はミニマンデルブロのきわに着地", "Land at the edge of a minibrot"},
     {"最深部", "Deepest point"},
     {"月", "Moon"},
@@ -885,6 +917,7 @@ const Entry kEntries[] = {
     {"補助色2", "Secondary colour 2"},
     {"複素計算式（手入力）", "Complex formula (manual entry)"},
     {"複製", "Duplicate"},
+    {"見つかりませんでした", "Nothing found"},
     {"見上げる角度(°)", "Look-up angle (°)"},
     {"見本", "Preset"},
     {"見積もりを中断しました", "Estimation stopped"},
@@ -1012,9 +1045,10 @@ const Entry kEntries[] = {
     {"（キーフレーム %d）", " (%d keyframes)"},
     {"（有効桁 約%d桁）・反復 %d 回", " (about %d significant digits) · %d iterations"},
     {"（残り約 %s）", " (about %s remaining)"},
+    {"＋ お気に入りに追加", "＋ Add to favourites"},
 };
 
-const int kCount = 1002;
+const int kCount = 1036;
 
 }  // namespace l10n_table
 }  // namespace fsx

@@ -79,6 +79,11 @@ jobs:
               xcrun simctl io "$DEV" screenshot "out/$kind-$what-b.png" > /dev/null 2>&1
               xcrun simctl spawn "$DEV" launchctl list | grep -q $ID || { echo "::error::$kind $what：落ちた"; BAD=1; }
             done
+            # お気に入りの共有（Windows 版が書いた共有ファイルに合わせる）
+            F="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents/share.json"; cp .github/check/share.json "$F"
+            SIMCTL_CHILD_FSX_SAVETEST=share SIMCTL_CHILD_FSX_SHAREFILE="$F" xcrun simctl launch --terminate-running-process "$DEV" $ID -AppleLanguages "(ja)" -AppleLocale ja_JP
+            sleep 20; xcrun simctl io "$DEV" screenshot "out/$kind-share.png" > /dev/null 2>&1
+            python3 .github/check/share.py "$F" || BAD=1
             # いちばん大きい絵：進み具合が出て、最後まで終わるか
             SIMCTL_CHILD_FSX_SAVETEST=large xcrun simctl launch --terminate-running-process "$DEV" $ID -AppleLanguages "(ja)" -AppleLocale ja_JP
             D="$(xcrun simctl get_app_container "$DEV" $ID data)/Documents"; M=$(ls "$D"/*.png | wc -l); ok=

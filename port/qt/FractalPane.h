@@ -51,6 +51,8 @@ signals:
     void statusChanged(const QString &text);
     /// 使う人に必ず伝えたいこと（保存できた、など）
     void notice(const QString &text);
+    /// 絵の上の「お気に入りに追加」が押された
+    void favoriteRequested();
 
 private slots:
     void onProduced(const RenderResult &r);

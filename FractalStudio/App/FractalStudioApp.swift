@@ -68,6 +68,21 @@ struct ContentView: View {
             fractal.reliefCamera = Camera3D(tx: 0, ty: 0, tz: 0.05, distance: 1.1, yaw: 0.5, pitch: 1.3, fov: 45)
             try? await Task.sleep(nanoseconds: 9_000_000_000)
             fractal.saveStillImage()
+        } else if what == "share" {
+            // Windows / Linux 版が書いた共有ファイルを開き、こちらの 1 件を足して書き戻す
+            let env = ProcessInfo.processInfo.environment
+            let store = LibraryStore.shared
+            store.add(name: "Mac から", snapshot: fractal.snapshot(), thumbnail: fractal.image)
+            LibraryShare.shared.begin(URL(fileURLWithPath: env["FSX_SHAREFILE"] ?? "")) { why in
+                print("SHARE 結果", why ?? "ok", store.items.count, "件")
+                for item in store.items {
+                    print("SHARE", item.name, item.snapshot.kindName, String(format: "%.6g", item.snapshot.magnitude),
+                          "絵", store.thumbnail(item.id)?.cg?.width ?? 0)
+                }
+                fflush(stdout)
+            }
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            ui.showLibrary = true
         } else if what == "movie" {
             fractal.anim.width = 320
             fractal.anim.height = 240
@@ -82,6 +97,7 @@ struct ContentView: View {
     }
 #endif
 
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var fractal = FractalModel()
     @StateObject private var nature = NatureModel()
     @ObservedObject private var ui = AppUI.shared
@@ -102,6 +118,11 @@ struct ContentView: View {
             LibraryView(model: fractal, nature: nature)
         }
         .overlay(alignment: .top) { SaveBanner() }
+        // お気に入りの共有。別のアプリから戻ってきたときは、ほかの端末で変わっているかもしれない
+        .onAppear { LibraryShare.shared.start() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { LibraryShare.shared.sync(onlyIfFileChanged: true) } else { LibraryShare.shared.flush() }
+        }
 #if DEBUG
         .task { await saveTest() }
 #endif

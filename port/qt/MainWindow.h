@@ -23,6 +23,7 @@ protected:
 private:
     void buildMenus();
     void setLanguage(fsx::Lang l);
+    /// いま（ライブラリの画面では、その前に）見ていた絵をお気に入りに入れる
     void saveToLibrary();
     /// 電話の画面用：上の帯を使わず、タブの右端の「⋮」にまとめる
     void buildTouchMenu();
@@ -40,4 +41,5 @@ private:
     class QTimer *toastTimer_ = nullptr;
     std::vector<QAction *> touchActions_;
     QElapsedTimer backTime_;
+    bool natureInFront_ = false;   // 最後に見ていた絵が「自然物」か
 };
