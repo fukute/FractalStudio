@@ -47,7 +47,7 @@ bool FrameRenderer::render(const Scene &s, const FrameOptions &o, CancelToken *t
             if (token) token->step(parts);
         }
         if (token && token->cancelled()) return false;
-        px = b->image(s.buddha, lut);
+        px = b->image(s.buddha, s.gradient);
         return true;
     }
     int gw = 0, gh = 0;

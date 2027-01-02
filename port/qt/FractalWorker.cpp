@@ -327,7 +327,7 @@ void FractalWorker::runBuddha(const Request &r) {
     if (buddha_ && buddhaKey_ == key) {
         // 色や明るさだけが変わった。蓄積はそのままで塗り直し、足りなければ続きから足す
         auto v = show(0);
-        emitImage(r, buddha_->image(s.buddha, r.lut), w, h, Q(v.second), v.first);
+        emitImage(r, buddha_->image(s.buddha, s.gradient), w, h, Q(v.second), v.first);
     } else {
         buddha_ = fsx::BuddhaSession::create(*formula_, s.buddha, s.settings, s.region, w, h, uint32_t(r.serial * 2654435761u) | 1u);
         buddhaKey_ = key;
@@ -357,7 +357,7 @@ void FractalWorker::runBuddha(const Request &r) {
         if (!last.isValid() || double(last.elapsed()) / 1000.0 > std::max(0.4, cost * 12) || part >= 1) {
             QElapsedTimer t1;
             t1.start();
-            emitImage(r, buddha_->image(s.buddha, r.lut), w, h, Q(v.second), v.first);
+            emitImage(r, buddha_->image(s.buddha, s.gradient), w, h, Q(v.second), v.first);
             cost = double(t1.nsecsElapsed()) / 1e9;
             last.start();
         } else {

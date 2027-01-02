@@ -37,7 +37,15 @@ struct BuddhaSettings: Equatable, Codable {
     var colorG: RGB = RGB(hex: 0x33E64D)
     var colorB: RGB = RGB(hex: 0x2659FF)
     var background: RGB = RGB(hex: 0x000000)
+    /// 単層をグラデーションで塗る
     var useGradient: Bool = false
+    /// 3層をグラデーションで塗る。前に保存したライブラリには無い項目なので、省けるようにしておく
+    var layerGradient: Bool?
+    /// いまの層の数で、グラデーションを使うか
+    var gradientOn: Bool {
+        get { nebula ? layerGradient ?? false : useGradient }
+        set { if nebula { layerGradient = newValue } else { useGradient = newValue } }
+    }
     /// 動画1コマあたりの標本数（百万）
     var animMillions: Double = 6
 

@@ -133,6 +133,7 @@ enum LocalizationTable {
         ("クラシック（青と金）", "Classic (blue and gold)"),
         ("クレーター", "Craters"),
         ("グラデーションで着色", "Colour with gradient"),
+        ("3 層をグラデーションで着色", "Colour the 3 layers with gradient"),
         ("グランドキャニオン", "Grand Canyon"),
         ("グレースケール", "Greyscale"),
         ("ケヤキ", "Zelkova"),

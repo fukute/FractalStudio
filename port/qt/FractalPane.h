@@ -105,6 +105,8 @@ private:
     void setStatus(const QString &s);
     void applyPreset(int i);
     void applyGradient(int i);
+    /// 使う人がグラデーションを選び直した
+    void gradientPicked();
     void updateMethodVisibility();
     std::vector<uint32_t> currentLut() const;
 

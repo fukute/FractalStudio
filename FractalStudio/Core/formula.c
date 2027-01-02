@@ -1679,6 +1679,44 @@ static int bb_cmpf(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
+/// 3 層のグラデーションに使う、明るさをそろえた色の表（r, g, b を n 組）。
+/// 暗い色をそのまま使うと、濃い所が黒く抜けて形が分からなくなる。色あいだけを残し、
+/// 黒に近くて色あいの無い所は、両隣の色でつなぐ
+static float *bb_hues(const uint32_t *lut, int n) {
+    float *c = (float *)malloc(sizeof(float) * 3 * (size_t)n);
+    int prev = -1;                                   // 直前の、色あいのある所
+    for (int k = 0; k <= n; k++) {
+        float mx = 0;
+        if (k < n) {
+            for (int q = 0; q < 3; q++) {
+                c[3 * k + q] = ((lut[k] >> (8 * q)) & 0xFF) / 255.f;
+                mx = fmaxf(mx, c[3 * k + q]);
+            }
+            if (mx < 0.3f) continue;
+            for (int q = 0; q < 3; q++) c[3 * k + q] /= mx;
+        }
+        for (int j = prev + 1; j < k; j++) {         // 飛ばした所を埋める
+            float u = (float)(j - prev) / (float)(k - prev);
+            for (int q = 0; q < 3; q++) {
+                float b = k < n ? c[3 * k + q] : prev >= 0 ? c[3 * prev + q] : 1.f;
+                float a = prev >= 0 ? c[3 * prev + q] : b;
+                c[3 * j + q] = a + (b - a) * u;
+            }
+        }
+        prev = k;
+    }
+    return c;
+}
+
+/// 圧縮した 3 層の濃さ。返すのは平均で、mix には長い軌道の層の割合（0..1）を入れる
+static inline float bb_tones(const fc_bb *bb, size_t i, size_t N, const float *low, const float *norm, float ex, float g, float *mix) {
+    float t[3];
+    for (int L = 0; L < 3; L++) t[L] = powf(fmaxf(0.f, bb->acc[(size_t)L * N + i] - low[L]) / (norm[L] - low[L]) * ex, g);
+    float sum = t[0] + t[1] + t[2];
+    *mix = sum > 1e-6f ? (t[0] + 0.5f * t[1]) / sum : 0.f;
+    return sum / 3.f;
+}
+
 void fc_bb_render(const fc_bb *bb, const fc_bb_look *lk, uint32_t *out) {
     if (!bb || !lk || !out) return;
     size_t N = (size_t)bb->W * bb->H;
@@ -1698,6 +1736,20 @@ void fc_bb_render(const fc_bb *bb, const fc_bb_look *lk, uint32_t *out) {
     }
     float g = lk->gamma > 0.05f ? lk->gamma : 0.5f;
     float ex = lk->exposure > 0 ? lk->exposure : 1;
+    float *hue = NULL, m0 = 0, m1 = 1;
+    if (bb->p.layers == 3 && lk->lut && lk->lutN > 1) {
+        hue = bb_hues(lk->lut, lk->lutN);
+        // 層の割合は狭い範囲に固まっているので、実際の幅に合わせて広げる
+        size_t step = N / 200000 + 1, m = 0;
+        float *s = (float *)malloc(sizeof(float) * (N / step + 1)), mix;
+        for (size_t i = 0; i < N; i += step) if (bb_tones(bb, i, N, low, norm, ex, g, &mix) > 0.15f) s[m++] = mix;
+        if (m > 10) {
+            qsort(s, m, sizeof(float), bb_cmpf);
+            m0 = s[(size_t)(m * 0.02)];
+            m1 = fmaxf(m0 + 0.02f, s[(size_t)(m * 0.98)]);
+        }
+        free(s);
+    }
     for (size_t i = 0; i < N; i++) {
         float r = lk->bg[0], gg = lk->bg[1], b = lk->bg[2];
         if (bb->p.layers == 1 && lk->lut && lk->lutN > 0) {
@@ -1710,7 +1762,15 @@ void fc_bb_render(const fc_bb *bb, const fc_bb_look *lk, uint32_t *out) {
             float a = fminf(1.f, t * 3.f);
             r = r + (cr - r) * a; gg = gg + (cg - gg) * a; b = b + (cb - b) * a;
         } else {
-            for (int L = 0; L < bb->p.layers; L++) {
+            if (hue) {
+                // 色あいは濃さを主に、層の割合を少し混ぜて選ぶ（割合だけだと、薄い所のざらつきが色に出る）
+                float mix, v = bb_tones(bb, i, N, low, norm, ex, g, &mix);
+                float pos = 0.75f * fminf(1.f, v) + 0.25f * fminf(1.f, fmaxf(0.f, (mix - m0) / (m1 - m0)));
+                const float *c = hue + 3 * (int)(pos * (lk->lutN - 1));
+                v *= 1.35f;
+                float over = 0.8f * fmaxf(0.f, v - 0.85f);     // あふれた明るさは白へ
+                r += v * c[0] + over; gg += v * c[1] + over; b += v * c[2] + over;
+            } else for (int L = 0; L < bb->p.layers; L++) {
                 float t = powf(fmaxf(0.f, bb->acc[(size_t)L * N + i] - low[L]) / (norm[L] - low[L]) * ex, g);
                 r += t * lk->color[L][0]; gg += t * lk->color[L][1]; b += t * lk->color[L][2];
             }
@@ -1722,6 +1782,7 @@ void fc_bb_render(const fc_bb *bb, const fc_bb_look *lk, uint32_t *out) {
         rgb col = RGB3(r, gg, b);
         out[i] = pack_srgb(col);
     }
+    free(hue);
 }
 
 void fc_bb_free(fc_bb *bb) {

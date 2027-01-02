@@ -22,7 +22,7 @@ public:
     void run(long long samples, CancelToken *token);
     long long samples() const;
     const char *methodName() const;
-    std::vector<uint32_t> image(const BuddhaSettings &look, const std::vector<uint32_t> &lut) const;
+    std::vector<uint32_t> image(const BuddhaSettings &look, const GradientPalette &gradient) const;
     int width() const { return w_; }
     int height() const { return h_; }
 

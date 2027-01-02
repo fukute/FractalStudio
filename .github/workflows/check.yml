@@ -155,6 +155,11 @@ jobs:
           kill $pid || echo "::error::共有：落ちた"
           grep SHARE out/share.log; echo "SHAREFILE $(base64 -i "$F" | tr -d '\n')"
           python3 .github/check/share.py "$F"
+      - name: ブッダブロの配色（グラデーションを選ぶと色が変わる）
+        run: |
+          FSX_SAVETEST=buddha build/Debug/FractalStudio.app/Contents/MacOS/FractalStudio -AppleLanguages "(ja)" > out/buddha.log 2>&1 & pid=$!
+          sleep 20; screencapture -x out/mac-buddha.png; kill $pid || echo "::error::ブッダブロ：落ちた"
+          grep "BUDDHA true" out/buddha.log
       - name: 保存画面を通して保存する
         run: |
           mkdir -p out "$HOME/Documents"; BAD=0

@@ -49,7 +49,7 @@ final class BuddhaSession {
     var samples: Int64 { fc_bb_samples(ptr) }
     var methodName: String { fc_bb_method(ptr) == 2 ? T("メトロポリス法") : T("一様サンプリング") }
 
-    func image(look s: BuddhaSettings, lut: [RGB]) -> CGImage? {
+    func image(look s: BuddhaSettings, gradient: GradientPalette) -> CGImage? {
         var lk = fc_bb_look()
         func t(_ c: RGB) -> (Float, Float, Float) { (c.r, c.g, c.b) }
         if layers == 3 {
@@ -62,9 +62,16 @@ final class BuddhaSession {
         lk.blackPoint = Float(s.blackPoint)
         lk.bg = t(s.background)
         var out = [UInt32](repeating: 0, count: width * height)
-        let packed = lut.map { $0.packed }
+        var packed: [UInt32] = []
+        if layers == 3 ? s.layerGradient ?? false : s.useGradient {
+            packed = gradient.lut(1024).map { $0.packed }
+            // 表の終わりは最初の色へ戻る。3 層では、いちばん濃い所が最初の色に戻らないように、最後の色までを使う
+            if layers == 3, let last = gradient.sortedStops.last {
+                packed = Array(packed.prefix(max(2, Int((last.position * 1024).rounded(.up)))))
+            }
+        }
         packed.withUnsafeBufferPointer { lb in
-            if layers == 1 && s.useGradient && !packed.isEmpty {
+            if !packed.isEmpty {
                 lk.lut = lb.baseAddress
                 lk.lutN = Int32(packed.count)
             }
@@ -77,7 +84,7 @@ final class BuddhaSession {
 
     /// 目標の標本数まで一気に計算する（書き出し用）
     static func renderBlocking(formula: CompiledFormula, settings s: BuddhaSettings, settings2D s2: Settings2D, region: Region2D,
-                               width: Int, height: Int, samples: Int64, lut: [RGB], token: CancelToken?) -> CGImage? {
+                               width: Int, height: Int, samples: Int64, gradient: GradientPalette, token: CancelToken?) -> CGImage? {
         guard let sess = BuddhaSession(formula: formula, settings: s, settings2D: s2, region: region, width: width, height: height) else { return nil }
         // 画素数に比例して標本を増やす（基準：100万画素）
         if token?.report == nil {
@@ -92,6 +99,6 @@ final class BuddhaSession {
             }
         }
         if let token, token.isCancelled { return nil }
-        return sess.image(look: s, lut: lut)
+        return sess.image(look: s, gradient: gradient)
     }
 }

@@ -68,6 +68,13 @@ struct ContentView: View {
             fractal.reliefCamera = Camera3D(tx: 0, ty: 0, tz: 0.05, distance: 1.1, yaw: 0.5, pitch: 1.3, fov: 45)
             try? await Task.sleep(nanoseconds: 9_000_000_000)
             fractal.saveStillImage()
+        } else if what == "buddha" {
+            // 3 層のブッダブロで、グラデーションを選ぶとそのまま色が変わるか
+            fractal.mode = .buddha
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            fractal.pickGradient(GradientPalette.named("炎"))
+            print("BUDDHA", fractal.buddha.gradientOn)
+            fflush(stdout)
         } else if what == "share" {
             // Windows / Linux 版が書いた共有ファイルを開き、こちらの 1 件を足して書き戻す
             let env = ProcessInfo.processInfo.environment

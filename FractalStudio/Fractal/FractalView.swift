@@ -40,7 +40,7 @@ struct FractalView: View {
                     FormulaSection(model: model)
                     BuddhaSection(model: model)
                 }
-                GradientEditor(gradient: $model.gradient)
+                GradientEditor(gradient: Binding(get: { model.gradient }, set: { model.pickGradient($0) }))
                 if model.mode != .buddha {
                     ColorSection(model: model)
                 }
@@ -588,9 +588,12 @@ private struct BuddhaSection: View {
                     ParamRow(label: T("赤の層の最大反復"), value: intBinding($model.buddha.maxR), range: 10...50000, step: 10, digits: 0)
                     ParamRow(label: T("緑の層の最大反復"), value: intBinding($model.buddha.maxG), range: 10...50000, step: 10, digits: 0)
                     ParamRow(label: T("青の層の最大反復"), value: intBinding($model.buddha.maxB), range: 10...50000, step: 10, digits: 0)
-                    ColorPicker(T("赤の層の色"), selection: colorBinding($model.buddha.colorR), supportsOpacity: false)
-                    ColorPicker(T("緑の層の色"), selection: colorBinding($model.buddha.colorG), supportsOpacity: false)
-                    ColorPicker(T("青の層の色"), selection: colorBinding($model.buddha.colorB), supportsOpacity: false)
+                    Toggle(T("3 層をグラデーションで着色"), isOn: $model.buddha.gradientOn)
+                    if !model.buddha.gradientOn {
+                        ColorPicker(T("赤の層の色"), selection: colorBinding($model.buddha.colorR), supportsOpacity: false)
+                        ColorPicker(T("緑の層の色"), selection: colorBinding($model.buddha.colorG), supportsOpacity: false)
+                        ColorPicker(T("青の層の色"), selection: colorBinding($model.buddha.colorB), supportsOpacity: false)
+                    }
                 } else {
                     ParamRow(label: T("最大反復"), value: intBinding($model.buddha.maxIter), range: 10...100000, step: 10, digits: 0)
                     Toggle(T("グラデーションで着色"), isOn: $model.buddha.useGradient)

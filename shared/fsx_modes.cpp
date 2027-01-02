@@ -277,7 +277,7 @@ template <class V> void each(BuddhaSettings &s, V &v) {
     v("targetMillions", s.targetMillions); v("resolution", s.resolution);
     v("exposure", s.exposure); v("gamma", s.gamma); v("blackPoint", s.blackPoint);
     v("colorR", s.colorR); v("colorG", s.colorG); v("colorB", s.colorB); v("background", s.background);
-    v("useGradient", s.useGradient); v("animMillions", s.animMillions);
+    v("useGradient", s.useGradient); v("layerGradient", s.layerGradient); v("animMillions", s.animMillions);
 }
 
 template <class V> void each(ReliefSettings &s, V &v) {

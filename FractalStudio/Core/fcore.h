@@ -198,7 +198,8 @@ typedef struct {
     float gamma;              // 0.2..1
     float blackPoint;         // 0..3 薄いもやを消す強さ
     float bg[3];
-    const uint32_t *lut;      // 単層のときのグラデーション（NULL 可）
+    const uint32_t *lut;      // グラデーション（NULL なら color で塗る）。単層では濃さをそのまま色に、
+                              // 3 層では濃さと層の割合から色あいだけを取り、明るさは濃さで決める
     int lutN;
 } fc_bb_look;
 

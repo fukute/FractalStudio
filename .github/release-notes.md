@@ -16,12 +16,14 @@ Formula fractals (2D, relief 3D, solid 3D, Buddhabrot), 149 natural objects, aut
 - **クラウドで共有**：お気に入りを、Mac・iPhone・iPad・Windows・Linux・Android で同じ一覧にできます。
   Google ドライブなどのフォルダに置いた 1 つのファイルに合わせるので、ログインは要りません（ライブラリの「クラウドで共有…」）。
 - Windows・Linux・Android 版の絵の右上とライブラリに、「お気に入りに追加」ボタンを付けました。
+- **ブッダブロ**：グラデーションを選ぶと、3 層のままその配色で塗れるようになりました。
 
 ### What's new since beta2
 
 - **Share via cloud**: keep the same favourites on Mac, iPhone, iPad, Windows, Linux and Android. Every device syncs with one
   file in a cloud folder such as Google Drive, so there is no account to create (Library → “Share via cloud…”).
 - The Windows, Linux and Android apps now have an “Add to favourites” button on the canvas and in the library.
+- **Buddhabrot**: pick any gradient to colour the three-layer image with it.
 
 ### 初めて開くとき
 

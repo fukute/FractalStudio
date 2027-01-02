@@ -1,5 +1,7 @@
 #include "fsx_buddha.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 extern "C" {
@@ -63,7 +65,7 @@ const char *BuddhaSession::methodName() const {
     return fc_bb_method(static_cast<const fc_bb *>(ptr_)) == 2 ? "メトロポリス法" : "一様サンプリング";
 }
 
-std::vector<uint32_t> BuddhaSession::image(const BuddhaSettings &s, const std::vector<uint32_t> &lut) const {
+std::vector<uint32_t> BuddhaSession::image(const BuddhaSettings &s, const GradientPalette &gradient) const {
     clearVectorState();
     fc_bb_look lk = {};
     auto put = [](float *o, const RGB &c) { o[0] = c.r; o[1] = c.g; o[2] = c.b; };
@@ -74,7 +76,12 @@ std::vector<uint32_t> BuddhaSession::image(const BuddhaSettings &s, const std::v
     lk.gamma = float(s.gamma);
     lk.blackPoint = float(s.blackPoint);
     put(lk.bg, s.background);
-    if (layers_ == 1 && s.useGradient && !lut.empty()) {
+    std::vector<uint32_t> lut;
+    if (layers_ == 3 ? s.layerGradient : s.useGradient) {
+        lut = gradient.packedLut(2048);
+        // 表の終わりは最初の色へ戻る。3 層では、いちばん濃い所が最初の色に戻らないように、最後の色までを使う
+        if (layers_ == 3 && !gradient.stops.empty())
+            lut.resize(size_t(std::min(2048.0, std::max(2.0, std::ceil(gradient.sorted().back().position * 2048)))));
         lk.lut = lut.data();
         lk.lutN = int(lut.size());
     }

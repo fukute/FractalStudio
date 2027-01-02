@@ -1058,12 +1058,19 @@ final class FractalModel: ObservableObject {
         }
     }
 
+    /// 使う人がグラデーションを選び直した。ブッダブロは、層の色で塗っている間はグラデーションを使わないので、
+    /// 選んでも何も変わらないことが無いように切り替える
+    func pickGradient(_ g: GradientPalette) {
+        gradient = g
+        if mode == .buddha, !buddha.gradientOn { buddha.gradientOn = true }
+    }
+
     /// 蓄積はそのままで見た目だけ描き直す
     private func retoneBuddha() {
         guard let sess = buddhaSession else { return }
-        let look = buddha, lut = gradient.lut(1024)
+        let look = buddha, grad = gradient
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let img = sess.image(look: look, lut: lut)
+            let img = sess.image(look: look, gradient: grad)
             DispatchQueue.main.async {
                 guard let self, self.buddhaSession === sess else { return }
                 self.image = img
@@ -1078,7 +1085,7 @@ final class FractalModel: ObservableObject {
             formulaError = err
             return
         }
-        let bs = buddha, s2 = settings2D, r = region
+        let bs = buddha, s2 = settings2D, r = region, first = gradient
         let rw = max(16, Int(Double(w) * bs.resolution)), rh = max(16, Int(Double(h) * bs.resolution))
         guard let sess = BuddhaSession(formula: f, settings: bs, settings2D: s2, region: r, width: rw, height: rh,
                                        seed: UInt32.random(in: 1...UInt32.max)) else {
@@ -1105,9 +1112,9 @@ final class FractalModel: ObservableObject {
                 var img: CGImage?
                 if Date().timeIntervalSince(lastShow) > max(0.4, imageCost * 12) || sess.samples >= target {
                     let look = DispatchQueue.main.sync { self?.buddha ?? bs }
-                    let lut = DispatchQueue.main.sync { self?.gradient.lut(1024) ?? [] }
+                    let grad = DispatchQueue.main.sync { self?.gradient } ?? first
                     let t1 = Date()
-                    img = sess.image(look: look, lut: lut)
+                    img = sess.image(look: look, gradient: grad)
                     lastShow = Date()
                     imageCost = lastShow.timeIntervalSince(t1)
                 }
@@ -1492,7 +1499,7 @@ final class FractalModel: ObservableObject {
         let s3 = settings3D, cam = camera, grad = Renderer3D.gradientData(gradient)
         let rs = relief, rcam = reliefCamera
         let (gw, gh) = Self.gridSize(w, h, detail: relief.detail, maxCells: Double(RenderBudget.exportCells))
-        let bs = buddha
+        let bs = buddha, palette = gradient
         // 画素数に応じて標本を増やす（画面での目標を基準に）
         let bSamples = Int64(bs.targetMillions * 1_000_000 * max(1, Double(w * h) / max(1, Double(viewPixelSize.width * viewPixelSize.height))))
         statusText = T("画像を書き出し中…")
@@ -1531,7 +1538,7 @@ final class FractalModel: ObservableObject {
             case .buddha:
                 if let f {
                     img = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r, width: w, height: h,
-                                                       samples: bSamples, lut: lut, token: tk)
+                                                       samples: bSamples, gradient: palette, token: tk)
                 }
             }
             let ok = tk.isCancelled ? false : img.map { ImageSaver.savePNG($0, to: url) } ?? false
@@ -1626,7 +1633,7 @@ final class FractalModel: ObservableObject {
         var s2 = settings2D
         if a.draft { s2.supersample = 1 }
         let c = colors, lut = gradient.lut(1024), base = baseRegion.scale, tr = tintRange
-        let kf2 = keyframes2D, kf3 = keyframes3D, m = mode, bs = buddha
+        let kf2 = keyframes2D, kf3 = keyframes3D, m = mode, bs = buddha, palette = gradient
         let rs = relief, s3 = settings3D, grad = Renderer3D.gradientData(gradient)
         let rcam = reliefCamera
         let gw = Int(Double(w) * relief.detail), gh = Int(Double(h) * relief.detail)
@@ -1670,7 +1677,7 @@ final class FractalModel: ObservableObject {
                     if let f {
                         _ = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r,
                                                          width: w, height: h,
-                                                         samples: Int64(bs.animMillions * 1_000_000), lut: lut, token: tk)
+                                                         samples: Int64(bs.animMillions * 1_000_000), gradient: palette, token: tk)
                     }
                 }
                 times.append(Date().timeIntervalSince(start))
@@ -1919,7 +1926,7 @@ final class FractalModel: ObservableObject {
         let s3 = settings3D, grad = Renderer3D.gradientData(gradient)
         let rs = relief, rcam = reliefCamera
         let (gw, gh) = Self.gridSize(w, h, detail: relief.detail, maxCells: Double(RenderBudget.movieCells))
-        let bs = buddha
+        let bs = buddha, palette = gradient
         let tk = CancelToken()
         exportToken = tk
         exportProgress = 0
@@ -1981,7 +1988,7 @@ final class FractalModel: ObservableObject {
                             let r = Self.interpolate(kf2[seg], kf2[seg + 1], u)
                             if let f {
                                 img = BuddhaSession.renderBlocking(formula: f, settings: bs, settings2D: s2, region: r, width: w, height: h,
-                                                                   samples: Int64(bs.animMillions * 1_000_000), lut: lut, token: tk)
+                                                                   samples: Int64(bs.animMillions * 1_000_000), gradient: palette, token: tk)
                             }
                         }
                         if let img { layers.append(img) }

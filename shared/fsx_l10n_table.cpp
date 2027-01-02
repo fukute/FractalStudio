@@ -3,7 +3,7 @@
 //   足した分: port/tools/l10n_extra.json
 //   作り直す: python3 port/tools/gen_l10n.py
 //
-// 1036 項目（macOS 版から 923、移植版で足したもの 113）
+// 1037 項目（macOS 版から 924、移植版で足したもの 113）
 #include "fsx_l10n.h"
 
 namespace fsx {
@@ -34,6 +34,7 @@ const Entry kEntries[] = {
     {"1本指でなぞる: 回転 / 2本指でなぞる: 移動\nピンチ: 指の位置を中心に拡大縮小 / 長押し: その点を回転中心に", "One-finger drag: rotate / Two-finger drag: pan\nPinch: zoom around your fingers / Long press: rotate around that point"},
     {"1秒あたりの拡大（桁）", "Zoom per second (decades)"},
     {"2×2（標準）", "2×2 (standard)"},
+    {"3 層をグラデーションで着色", "Colour the 3 layers with gradient"},
     {"4K30 ／ 2×2 ／ ブラー2　（約18倍）", "4K30 / 2×2 / blur 2  (about 18×)"},
     {"4K60 ／ 3×3 ／ ブラー2　（約80倍・数日かかります）", "4K60 / 3×3 / blur 2  (about 80×, takes days)"},
     {"4×4（きれい）", "4×4 (smoothest)"},
@@ -1048,7 +1049,7 @@ const Entry kEntries[] = {
     {"＋ お気に入りに追加", "＋ Add to favourites"},
 };
 
-const int kCount = 1036;
+const int kCount = 1037;
 
 }  // namespace l10n_table
 }  // namespace fsx

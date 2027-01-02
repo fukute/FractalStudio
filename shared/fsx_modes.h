@@ -78,7 +78,10 @@ struct BuddhaSettings {
     RGB    colorG = RGB::hex(0x33E64D);
     RGB    colorB = RGB::hex(0x2659FF);
     RGB    background = RGB::hex(0x000000);
-    bool   useGradient = false;
+    bool   useGradient = false;      // 単層をグラデーションで塗る
+    bool   layerGradient = false;    // 3 層をグラデーションで塗る
+    bool   gradientOn() const { return nebula ? layerGradient : useGradient; }
+    void   setGradientOn(bool on) { (nebula ? layerGradient : useGradient) = on; }
     double animMillions = 6;         // 動画 1 コマあたりの標本数（百万）
 };
 const std::vector<const char *> &buddhaPresetNames();

@@ -522,6 +522,7 @@ QWidget *FractalPane::buildPaletteGroup() {
     v->setSpacing(3);
 
     gradientBox_ = new ChoiceBox(box);
+    gradientBox_->setObjectName("gradientBox");
     {
         std::vector<const char *> names;
         for (const fsx::GradientPalette &p : fsx::GradientPalette::presets()) names.push_back(p.name.c_str());
@@ -544,7 +545,7 @@ QWidget *FractalPane::buildPaletteGroup() {
             gradient_ = gradient_.reversed();
             gradientReversed_ = !gradientReversed_;
             gradBar_->setPalette(gradient_);
-            scheduleRender();
+            gradientPicked();
         });
         auto *rnd = new QPushButton(box);
         trSet(rnd, "ランダム");
@@ -553,7 +554,7 @@ QWidget *FractalPane::buildPaletteGroup() {
             seed = seed * 6364136223846793005ULL + 1442695040888963407ULL;
             gradient_ = fsx::GradientPalette::random(seed);
             gradBar_->setPalette(gradient_);
-            scheduleRender();
+            gradientPicked();
         });
         row->addWidget(rev);
         row->addWidget(rnd);
@@ -988,6 +989,15 @@ void FractalPane::applyGradient(int i) {
     gradient_ = ps[size_t(i)];
     if (gradientReversed_) gradient_ = gradient_.reversed();
     gradBar_->setPalette(gradient_);
+    gradientPicked();
+}
+
+void FractalPane::gradientPicked() {
+    // ブッダブロは、層の色で塗っている間はグラデーションを使わない。選んでも何も変わらないことが無いように、切り替える
+    if (mode_ == fsx::Mode::Buddha && !buddha_.gradientOn()) {
+        buddha_.setGradientOn(true);
+        buddhaPanel_->sync();
+    }
     scheduleRender();
 }
 

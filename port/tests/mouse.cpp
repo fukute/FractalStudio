@@ -182,6 +182,34 @@ int main(int argc, char **argv) {
         std::printf("      距離 %.3f → %.3f\n", c1.distance, c2.distance);
         check(c2.distance < c1.distance * 0.25, "立体：Shift + ドラッグで囲んだ所へ近づく");
     }
+
+    // ---- ブッダブロ：グラデーションを選ぶと、そのまま色が変わる（3 層でも単層でも）
+    mode->setCurrentIndex(3);
+    QTest::qWait(3000);
+    {
+        auto *grad = pane->findChild<QComboBox *>("gradientBox");
+        auto redness = [&] {
+            const QImage i = view->image().scaled(48, 48);
+            double r = 0, b = 0;
+            for (int y = 0; y < 48; y++) for (int x = 0; x < 48; x++) { r += i.pixelColor(x, y).red(); b += i.pixelColor(x, y).blue(); }
+            return r / std::max(1.0, b);
+        };
+        const double r0 = redness();
+        check(pane->snapshot().buddha.nebula && !pane->snapshot().buddha.gradientOn(), "ブッダブロ：初めは層の色で塗る");
+        grad->setCurrentIndex(1);   // 炎
+        check(pane->snapshot().buddha.layerGradient, "ブッダブロ：選ぶと、グラデーションで塗る設定に切り替わる");
+        const double r1 = QTest::qWaitFor([&] { return redness() > r0 * 2; }, 8000) ? redness() : redness();
+        grad->setCurrentIndex(2);   // 海
+        check(QTest::qWaitFor([&] { return redness() < 0.7; }, 8000), "ブッダブロ：選び直すと色が変わる");
+        std::printf("      赤／青 %.2f → 炎 %.2f → 海 %.2f\n", r0, r1, redness());
+        check(r1 > r0 * 2, "ブッダブロ：炎の色になる");
+        fsx::Snapshot s = pane->snapshot();
+        s.buddha.nebula = false;
+        pane->applySnapshot(s);
+        grad->setCurrentIndex(1);
+        check(pane->snapshot().buddha.useGradient, "ブッダブロ：単層でも切り替わる");
+        if (argc > 2) { QTest::qWait(1500); w.grab().save(argv[2]); }
+    }
     std::printf(bad ? "期待どおりでないもの %d 件\n" : "すべて期待どおり\n", bad);
     return bad ? 1 : 0;
 }

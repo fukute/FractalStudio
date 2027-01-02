@@ -152,9 +152,11 @@ BuddhaPanel::BuddhaPanel(fsx::BuddhaSettings *s, QWidget *parent) : QGroupBox(pa
     f.showWhen(f.slider("青の層の最大反復", 10, 50000, &s->maxB), three);
     f.showWhen(f.slider("最大反復", 10, 100000, &s->maxIter), one);
     f.showWhen(f.check("グラデーションで着色", &s->useGradient), one);
-    f.showWhen(f.color("赤の層", &s->colorR), three);
-    f.showWhen(f.color("緑の層", &s->colorG), three);
-    f.showWhen(f.color("青の層", &s->colorB), three);
+    f.showWhen(f.check("3 層をグラデーションで着色", &s->layerGradient), three);
+    auto layers = [s] { return s->nebula && !s->layerGradient; };
+    f.showWhen(f.color("赤の層", &s->colorR), layers);
+    f.showWhen(f.color("緑の層", &s->colorG), layers);
+    f.showWhen(f.color("青の層", &s->colorB), layers);
     f.slider("最小反復（短い軌道を除く）", 0, 1000, &s->minIter);
     f.showWhen(f.color("色", &s->colorR), [s] { return !s->nebula && !s->useGradient; });
     f.check("アンチブッダブロ（発散しない軌道）", &s->anti);
